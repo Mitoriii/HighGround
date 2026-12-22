@@ -1,0 +1,90 @@
+#pragma once
+// Keyboard and mouse bindings, kept in controls.ini next to the executable.
+// Each game action (named as in the game's manual) maps to one or more keys;
+// the keys drive the Xbox controller inputs of player 1. Controllers keep
+// their normal layout.
+
+#include <windows.h>
+
+#include <string>
+#include <vector>
+
+namespace swrots::input {
+
+// Xbox controller state produced by the keyboard (matches XINPUT_GAMEPAD's
+// meaning, with the Xbox's analog buttons).
+struct KeyboardPad {
+    WORD buttons;            // D-pad, Start, Back, thumb clicks (Xbox bit layout)
+    BYTE analog[8];          // A, B, X, Y, Black, White, left trigger, right trigger
+    SHORT lx, ly, rx, ry;    // sticks
+};
+
+// Loads `path` (creating it with the default layout if missing).
+void LoadControls(const std::wstring& path);
+// The keys bound to an action (named as in controls.ini, e.g. L"Jump"): virtual keys in their order; none when
+// unbound.
+std::vector<int> ActionKeys(const wchar_t* action);
+// Whether the mouse moves the right stick ([Mouse] RightStick).
+bool MouseIsRightStick();
+
+// For the launcher's controls page: the actions in controls.ini's order, and changes to them (each one is
+// written to controls.ini at once).
+int ActionCount();
+const wchar_t* ActionName(int index);
+// The controller input an action presses, in words ("Left trigger", "Left stick up"...).
+const char* ActionButton(int index);
+const std::vector<int>& ActionKeyList(int index);
+void SetActionKeys(int index, const std::vector<int>& keys);
+// A key's name as controls.ini writes it ("W", "Mouse1", "LCtrl"); empty for a key that cannot be bound.
+std::string KeyName(int vk);
+struct KeyboardOptions {
+    bool mouseRightStick;   // [Mouse] RightStick
+    float mouseSensitivity; // [Mouse] Sensitivity, 0.05 - 20
+    float walkSpeed;        // [Keyboard] WalkSpeed, 0.1 - 1
+};
+KeyboardOptions GetKeyboardOptions();
+void SetKeyboardOptions(const KeyboardOptions& options);
+// Every action and option back to its default.
+void ResetControls();
+
+// The on-screen button prompts: true while the player's last input was the keyboard or the mouse (keyboard prompts),
+// false while it was a controller (the game's own). [Controls] ButtonPrompts in settings.ini can hold either;
+// SWROTS_PROMPTS=keyboard|controller forces one for tests.
+bool KeyboardPrompts();
+// Current keyboard/mouse state as controller input; empty when the game
+// window is not focused.
+KeyboardPad ReadKeyboardPad();
+// Raw mouse motion while the game has the mouse (window thread): read as the right stick.
+void AddMouseMotion(LONG dx, LONG dy);
+// Mouse wheel turns while the game has the mouse (window thread), in WHEEL_DELTA units.
+void AddMouseWheel(SHORT delta);
+// Takes the mouse motion and wheel turns since the last call, for the free camera (whose input
+// the game does not get).
+void TakeMouseInput(LONG& dx, LONG& dy, LONG& wheel);
+
+// The free camera's controls: keyboard and mouse, and player 1's controller.
+struct FreeCameraControls {
+    float right, forward, up; // movement, each -1 to 1
+    float lookX, lookY;       // controller look, -1 to 1 (up is positive)
+    LONG mouseDx, mouseDy;    // mouse counts
+    float speed;              // hold multiplier: faster above 1, slower below
+    int speedSteps;           // base speed changes asked for (wheel, D-pad)
+};
+// Reads them (nothing while the game window is inactive or the debug menu is open).
+FreeCameraControls ReadFreeCameraControls();
+// A developer tool's scripted player 1 (on top of the real input): buttons held for that long ("A", "B", "X", "Y",
+// "Black", "White", "LT", "RT", "Start", "Back", "Up", "Down", "Left", "Right", several joined with '+'), and the left
+// stick held at (x, y) (-1..1) for that long. Any thread.
+void ScriptButtons(const char* buttons, double seconds);
+void ScriptStick(float x, float y, double seconds);
+// Whether player 1's input is held back from the game (the free camera has it).
+void HoldPlayerInput(bool hold);
+
+// For SWROTS_TEST_BUTTONS' screen marks (@<screen>): the front end switched screens; `matches` tells whether a mark's
+// screen name is the one switched to.
+void NoteMenuScreen(bool (*matches)(const char* name, uint32_t key), uint32_t key);
+
+// The game rebooted in-process: its controller ports are closed again.
+void ResetPortsForReboot();
+
+} // namespace swrots::input

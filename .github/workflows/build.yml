@@ -1,0 +1,91 @@
+name: Build
+
+on:
+  push:
+    branches: [main, develop]
+    tags: ['[0-9]+.[0-9]+.[0-9]+'] # a release: the version as a tag (no "v") on a commit of main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write # attach the zip to a release when a version tag is pushed
+
+jobs:
+  hygiene:
+    # No game content, binaries or personal data in the repository (tools/check_repo.py).
+    # Extra words to reject are in the repository variable HYGIENE_WORDS.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          # A pull request's own commits, not the test merge GitHub makes for it (which carries the
+          # pull request opener's account email, not one of the repository's commits).
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Check files and commits
+        env:
+          HYGIENE_WORDS: ${{ vars.HYGIENE_WORDS }}
+        run: python3 tools/check_repo.py --commits HEAD
+      - name: A release is tagged on main
+        if: github.ref_type == 'tag'
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+  build:
+    needs: hygiene
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configure (32-bit)
+        run: cmake -S . -B build -A Win32
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $name = if ($env:GITHUB_REF_TYPE -eq 'tag') { "HighGround-$env:GITHUB_REF_NAME" } else { "HighGround-$($env:GITHUB_SHA.Substring(0,7))" }
+          $dir = "package/$name"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          # What is needed to run the launcher, the licences, and the file RecompLauncher reads.
+          Copy-Item build/bin/swrots.exe, build/bin/core.dll, recomplauncher.json, README.md, LICENSE, THIRD_PARTY_NOTICES.md $dir
+          Compress-Archive -Path "$dir/*" -DestinationPath "package/$name.zip"
+          "PACKAGE=$name" >> $env:GITHUB_ENV
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.PACKAGE }}
+          path: package/${{ env.PACKAGE }}/
+
+      - name: Release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The release notes are the version's section of CHANGELOG.md ("## [X.Y.Z]" up to the next
+          # "## "), or its "## [Unreleased]" section; without either, GitHub's generated notes.
+          $tag = "${{ github.ref_name }}"
+          $notes = @()
+          foreach ($heading in "## [$tag]", "## [Unreleased]") {
+            $inSection = $false
+            foreach ($line in Get-Content CHANGELOG.md) {
+              if ($line.StartsWith("## ")) {
+                if ($inSection) { break }
+                $inSection = $line.StartsWith($heading)
+                continue
+              }
+              if ($inSection) { $notes += $line }
+            }
+            if (($notes | Where-Object { $_.Trim() }).Count -gt 0) { break }
+            $notes = @()
+          }
+          $zip = "package/${{ env.PACKAGE }}.zip"
+          if ($notes.Count -gt 0) {
+            $notes += "", "All releases: [changelog](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md)"
+            Set-Content -Path release-notes.md -Value $notes -Encoding utf8
+            gh release create $tag $zip --title $tag --notes-file release-notes.md --latest
+          } else {
+            gh release create $tag $zip --title $tag --generate-notes --latest
+          }

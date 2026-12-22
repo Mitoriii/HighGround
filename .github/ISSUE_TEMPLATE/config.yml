@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Discussions
+    url: https://github.com/Mitoriii/HighGround/discussions
+    about: Questions, mods and guides you made, setups that work (Linux, handhelds). Issues are for bugs.
+  - name: Documentation
+    url: https://github.com/Mitoriii/HighGround/tree/main/docs
+    about: Installing, settings, controls, the debug menu and modding.

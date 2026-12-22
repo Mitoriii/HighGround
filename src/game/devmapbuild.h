@@ -1,0 +1,75 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace swrots::game {
+
+// The developer test map (docs/research/levels.md): an empty, lit, flat floor under the sky, made from the bonus
+// mission Grievous Survival's level file (levels\u107_uta_grievoussurvival.slp) as the game reads it from its PAK.
+// No game code: the level file is read and edited as bytes (the format: tools/levels/slp.py, slpscene.py), with
+// the same edits as tools/levels/devmap.py (whose default output it matches byte for byte).
+
+// The level file the dev map is made from.
+constexpr const char* kDevMapSource = "levels\\u107_uta_grievoussurvival.slp";
+// The model the floor takes the place of (the cave's, whose static entry the dev map keeps).
+constexpr const char* kDevMapFloorModel = "meshes\\props\\m07\\cave\\m07_cave.msh";
+
+// A box of collision (a box brush): its centre (y from the floor), half extents and turn about the up axis.
+struct DevMapBox {
+    float cx, cy, cz, hx, hy, hz, yaw;
+};
+struct DevMapLayout {
+    // A map of a mod's own (custommaps.h): its model under meshes\ (folder and name) in the place of the floor's,
+    // where it stands on the floor, its vertex count (its baked light), and its collision boxes.
+    std::string modelFolder, modelName;
+    std::string skyFolder, skyName; // its sky: the model the level's sky backdrop draws (the other sky parts go)
+    uint32_t modelVertices = 0;
+    float modelX = 0, modelY = 0, modelZ = 0, modelYaw = 0; // modelY: from the floor
+    std::vector<DevMapBox> boxes;
+    // Its own brushes: BSP trees in the level file's format (convex volumes, their planes), in the model's
+    // coordinates, placed as the model is. With them the floor goes down under the map's lower parts.
+    std::vector<uint8_t> brushes;
+    // Its light: the model's ambient (negative: the floor's), its baked light (one colour a vertex, 0xAARRGGBB; with
+    // none, white), the characters' ambient (negative: the dev map's) and the point lights' intensity scale.
+    float modelAmbient[3] = { -1, -1, -1 };
+    std::vector<uint32_t> bakedLight;
+    float characterAmbient[3] = { -1, -1, -1 };
+    float lightScale = 1.0f;
+    // The player's own ambient (the level's "Player-only additional ambient": the player is lit by it and the point
+    // lights, not by the characters' ambient); negative: the level's.
+    float playerAmbient[3] = { -1, -1, -1 };
+    // Point lights of its own (world x, z; y from the floor) in the place of the level's (the cave's, moved to the
+    // middle); none: those.
+    struct Light {
+        float x, y, z, range, colour[3], intensity;
+    };
+    std::vector<Light> lights;
+    // How far the camera sees (the level's "Far Clip"); 0: the level's.
+    float farClip = 0;
+    // Its music: a track of the game's sound table (e.g. "mus_m13_templebattle01_lp"), played from the start (one of
+    // the level's music objects kept and pointed at it); empty: none.
+    std::string music;
+    // A Versus duel (the game's own mode): the level is a head-to-head arena, the player's start becomes player 1's
+    // spawn point and player 2's is added, `duelGap` apart across the middle (player 1 on -z, facing +z).
+    bool versus = false;
+    float duelGap = 220.0f;
+    // The Versus arena's own level file: its duel camera (ICameraControl 'Rail Tracking', its helpers and trigger
+    // bound) is taken from it, moved from the arena's fighters onto the duel's.
+    std::vector<uint8_t> duelArena;
+};
+// The ids of the objects the dev map adds for a duel.
+constexpr uint32_t kDevMapDuelId = 0x00300100;
+constexpr uint32_t kDevMapFirstBoxId = 0x00380001; // the collision boxes' brush handles
+// The floor's middle and its height (the characters stand there).
+constexpr float kDevMapMiddleX = 12750.0f, kDevMapMiddleZ = 8100.0f, kDevMapFloorY = -2557.5f;
+
+// Edits `level` (the whole level file) into the dev map, with `layout`'s characters and start when given. False
+// (level unchanged) when it is not the file expected; `report` says what was done or why not.
+bool BuildDevMapLevel(std::vector<uint8_t>& level, std::string& report, const DevMapLayout* layout = nullptr);
+
+// The dev map's floor model, written from scratch: a flat grid tiled with the cave's floor texture.
+std::vector<uint8_t> DevMapFloorModel();
+
+} // namespace swrots::game
