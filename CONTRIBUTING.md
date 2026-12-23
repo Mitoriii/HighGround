@@ -45,7 +45,7 @@ In `settings.ini` (details in [settings](docs/settings.md)):
 
 ```ini
 [Debug]
-DebugMenu=1        ; the ~ menu: the game's console, variables, switches
+DebugMenu=1        ; the developer menu (~): characters, variables, switches
 DebugDisplays=1    ; the engine's fps counter, profiler and memory display
 LogResources=1     ; every resource a level loads, with its path
 TraceSdk=1         ; the game's calls into Xbox libraries (verbose)
@@ -152,10 +152,11 @@ the Emperor's Tomb. Crash reports name game functions from it. It is never commi
 
 ## Releasing (maintainer)
 
-1. Merge `develop` into `main`. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and
-   start a new empty `## [Unreleased]` above it.
-2. Tag that commit of `main` with the version, without a "v", and push the tag:
-   `git tag 0.2.0` then `git push origin 0.2.0`.
+1. On `develop`: in `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and start a new
+   empty `## [Unreleased]` above it; put the version in `src/loader/loader.rc` (four places).
+2. Merge `develop` into `main`.
+3. Tag that commit of `main` with the version, without a "v", and push the tag:
+   `git tag X.Y.Z` then `git push origin X.Y.Z`.
 
 The *Build* action then builds the tag and publishes the release: a `.zip` with `swrots.exe`, `core.dll`, the
 licences and the read-me, and the version's section of the changelog as its notes. The launcher's **Check for

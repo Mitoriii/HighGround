@@ -5,6 +5,10 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-24
+
+The launcher in five languages, a folder for each mod, a console as in Jedi Outcast and PlayStation button prompts.
+
 ### The launcher
 
 - **In five languages.** The launcher now speaks English, French, Italian, German and Spanish. It starts in
