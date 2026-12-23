@@ -291,9 +291,13 @@ static GAME_VA(kIntroInit, 0x002CCBB0);
 static GAME_VA(kFindItem, 0x000D40C0);
 static GAME_VA(kVectorPush, 0x00013130);
 
+// What the slot held when hooked: the game's init, or another of the port's hooks (quitmenu.cpp's, which adds the
+// Quit Game row after Features), called on.
+uint32_t g_PrevIntroInit = 0;
+
 void __fastcall IntroInit(uint8_t* intro, void*)
 {
-    reinterpret_cast<void(__fastcall*)(uint8_t*, void*)>(uintptr_t(kIntroInit))(intro, nullptr);
+    reinterpret_cast<void(__fastcall*)(uint8_t*, void*)>(uintptr_t(g_PrevIntroInit))(intro, nullptr);
     __try {
         uint8_t* owner = *reinterpret_cast<uint8_t**>(intro + 8);
         uint8_t* screen = owner ? *reinterpret_cast<uint8_t**>(owner + 0x24) : nullptr;
@@ -308,7 +312,7 @@ void __fastcall IntroInit(uint8_t* intro, void*)
             &handler);
         const uint32_t count = *reinterpret_cast<uint32_t*>(list + 4);
         uint32_t* data = *reinterpret_cast<uint32_t**>(list + 8);
-        if (count >= 3 && data) { // after Multi Player: [sp, mp, online, settings, features]
+        if (count >= 3 && data) { // after Multi Player: [sp, mp, online, settings, features(, quit game)]
             const uint32_t last = data[count - 1];
             for (uint32_t i = count - 1; i > 2; --i)
                 data[i] = data[i - 1];
@@ -2764,9 +2768,18 @@ void InstallOnlineMenu()
         LOG_WARN("Online menu: the HUD's vitals are not as expected; the duel's names do not fade with it");
     }
     InstallVoteRows();
-    if (SlotIs(kIntroVtable, 0, kIntroInit)) {
+    { // the main menu's intro: the game's init, or the port's Quit Game hook already there (called on)
         const uint32_t hook = uint32_t(reinterpret_cast<uintptr_t>(&IntroInit));
-        PatchBytes(kIntroVtable, &hook, 4);
+        const uint32_t now = *reinterpret_cast<const uint32_t*>(uintptr_t(kIntroVtable));
+        MEMORY_BASIC_INFORMATION where = {};
+        const bool ours = now != hook && VirtualQuery(reinterpret_cast<const void*>(uintptr_t(now)), &where, sizeof(where)) &&
+            where.AllocationBase == GetModuleHandleW(L"core.dll");
+        if (now == kIntroInit || ours) {
+            g_PrevIntroInit = now;
+            PatchBytes(kIntroVtable, &hook, 4);
+        } else if (now != hook) {
+            LOG_WARN("Online menu: the main menu's intro is not as expected; Online shows without it");
+        }
     }
     std::memcpy(g_ValueVtable, reinterpret_cast<const void*>(uintptr_t(kOnOffVtable)), sizeof g_ValueVtable);
     g_OnOffDraw = reinterpret_cast<DrawFn>(uintptr_t(g_ValueVtable[3]));

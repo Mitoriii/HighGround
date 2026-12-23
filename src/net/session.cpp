@@ -2609,7 +2609,9 @@ void BuildPackageLocked()
     p.insert(p.end(), args.begin(), args.end());
     PutU32(p, uint32_t(files.size()));
     for (const auto& [name, data] : files) {
-        const std::string narrow(name.begin(), name.end());
+        std::string narrow; // (the package's own files: their names are plain ASCII)
+        for (const wchar_t c : name)
+            narrow += char(c);
         PutU32(p, uint32_t(narrow.size()));
         p.insert(p.end(), narrow.begin(), narrow.end());
         PutU32(p, uint32_t(data.size()));
