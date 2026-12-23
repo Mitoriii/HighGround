@@ -46,12 +46,15 @@ press it.
 ## Mods
 
 - **Browse** lists the mods approved in the [HighGround-mods](https://github.com/Mitoriii/HighGround-mods)
-  repository, with their picture, author, version, size and description. **Install** downloads the mod,
-  checks that it is exactly the file that was approved (its SHA-256), and copies its files into `mods\`.
-  **Update** appears when the list has a newer version.
-- **Installed** lists what the launcher installed, each with **Remove**, which deletes exactly the files the
-  mod brought. **Install a mod from a file** installs a `.zip` of your own or from someone you trust (it is
-  not checked by anyone). Files you put into `mods\` yourself are counted and left alone.
+  repository, with their picture, author, version, size, the date they were published and the date of their
+  last update, and their description. **Install** downloads the mod,
+  checks that it is exactly the file that was approved (its SHA-256), and gives it a folder of its own,
+  `mods\<id>\`. **Update** appears when the list has a newer version.
+- **Installed** lists the mods, each with **Remove** (deletes its folder), **Turn off** / **Turn on** (its
+  files stay, the game does not read them) and **Move up** / **Move down**: when two mods have the same file,
+  the one higher in the list wins. **Install a mod from a file** installs a `.zip` of your own or from someone
+  you trust (it is not checked by anyone). Files you put into `mods\` itself are counted and left alone; they
+  win over every mod.
 - **Make or share a mod** explains the format below and links to the repository.
 
 The launcher only goes online on this page, and only to GitHub: for the list, the pictures and the mods you
@@ -68,15 +71,27 @@ A `.zip` with, at its top (or inside one folder):
 | everything else | The mod's files, laid out as under `mods\` (see [getting started](modding/getting-started.md)) |
 
 - `id`: 2 to 48 lowercase letters, digits, `-` or `_`; it names the mod for good (a new version keeps it).
-- `category`: `Gameplay`, `Characters`, `Maps`, `Skins`, `Audio` or `Other`.
+- `category`: `Gameplay`, `Characters`, `Maps`, `Skins`, `Weapons` (hilts, blasters), `Music`, `Audio` (voices
+  and sounds), `Interface` (menus, HUD, fonts) or `Other`.
 - A mod is game data. The launcher refuses a `.zip` that contains programs or scripts (`.exe`, `.dll`,
   `.bat`, `.cmd`, `.ps1`, `.vbs`, `.js`, `.msi`, `.lnk`, `.reg` and the like) or links.
-- Two mods that change the same file cannot be installed together, and a mod never replaces a file you put
-  into `mods\` yourself: the launcher says which file is in the way.
+- Optional: `"published"` and `"updated"`, dates as `YYYY-MM-DD`, shown for a mod installed from a file (a mod
+  installed from the list gets the list's dates).
+- `id` may not be the name of one of the game's own folders (`characters`, `maps`, `meshes`, `interfc`...).
 
-What the launcher installed is recorded in `launcher\installed\<id>\` (the mod's `mod.json`, its picture, and
-`files.txt`, the list of its files). Deleting a mod's files by hand is harmless; **Remove** then clears its
-record.
+### Where mods live
+
+Each mod has its folder, `mods\<id>\`, with its `mod.json`, its picture and its files laid out as under
+`mods\` (`mods\<id>\characters\...`, `mods\<id>\maps\...`). Any folder of `mods\` that has a `mod.json` is a
+mod: unpacking a mod's `.zip` there by hand works too, and deleting the folder removes it.
+
+A file is taken from the first place that has it: `mods\` itself (your own loose files), then the mods from
+the top of the **Installed** list down. That order, and which mods are off, is kept in `mods\load_order.txt`:
+one folder name per line, a leading `-` for a mod that is off; mods it does not name come last, by name.
+Two mods that change the same file can therefore both be installed: the higher one wins for that file.
+
+A mod installed by HighGround 0.1.0, whose files were copied into `mods\` itself (recorded in
+`launcher\installed\<id>\`), is still listed and removed as before; updating it moves it into its folder.
 
 ### Another catalogue
 

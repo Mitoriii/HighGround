@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "core/log.h"
+#include "core/modroots.h"
 #include "game/characters.h"
 #include "game/freecam.h"
 #include "game/custommaps.h"
@@ -293,7 +294,9 @@ void InstallDevMap(const std::wstring& gameData, const std::wstring& mods)
     // starts with (mods\ overrides the disc's)
     g_Arguments = kernel::LaunchArguments();
     if (g_Arguments.empty()) {
-        g_Arguments = ReadText(mods + L"\\Default_Xbox.cfg");
+        (void)mods; // (its folders: modroots, set from it)
+        if (const std::wstring file = modroots::FindFile(L"\\Default_Xbox.cfg"); !file.empty())
+            g_Arguments = ReadText(file);
         if (g_Arguments.empty())
             g_Arguments = ReadText(gameData + L"\\Default_Xbox.cfg");
     }
@@ -320,7 +323,7 @@ void InstallDevMap(const std::wstring& gameData, const std::wstring& mods)
         static const wchar_t* const kOwn[3] = { L"\\load_a.stx", L"\\load_b.stx", L"\\load_c.stx" };
         bool all = true;
         for (int i = 0; i < 3; ++i)
-            all = ReadFileBytes(mods + L"\\maps\\" + std::wstring(g_Map->id.begin(), g_Map->id.end()) + kOwn[i],
+            all = ReadFileBytes(modroots::FindFile(L"\\maps\\" + std::wstring(g_Map->id.begin(), g_Map->id.end()) + kOwn[i]),
                 g_LoadPictures[i]) && all;
         if (!all)
             for (auto& picture : g_LoadPictures)

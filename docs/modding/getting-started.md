@@ -3,7 +3,11 @@
 ## The mods folder
 
 `mods\` sits next to `swrots.exe`.
-A file in `mods\` replaces the game file with the same relative path. Paths are the ones the
+A file in `mods\` replaces the game file with the same relative path. A mod can also have a folder of its
+own, `mods\<id>\` with a `mod.json` at its top (what the launcher makes when it installs one): the game
+reads it exactly as it reads `mods\`, so everything below that says `mods\...` also works as
+`mods\<id>\...`. A file is taken from `mods\` itself first, then from the mods in the launcher's order
+(see [where mods live](../launcher.md#where-mods-live)); the launcher can turn a mod's folder off. Paths are the ones the
 game uses on the disc (the `D:` drive), for example:
 
 | Game file | Mod file |
@@ -30,7 +34,7 @@ LogResources=0         ; 1: log every resource read, with its path and type id
 Console=0              ; 1: open a console window showing the log
 ```
 
-`logs\swrots.log` (next to the exe) lists every file a mod replaced (`Mod override:` for disc files,
+`logs\swrots.log` (next to the exe) lists the mods' folders it reads (`Mods:`) and every file a mod replaced (`Mod override:` for disc files,
 `Loose resource:` for PAK resources). It also shows the engine's own warnings as `[engine] ...`
 lines. The retail game normally discards these, but they are the first place to look when a
 mod does not work.

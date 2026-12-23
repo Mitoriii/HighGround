@@ -25,8 +25,8 @@ No PAK rebuilding or disc image editing is needed.
 
 - **Share your own work as a mod for the launcher**: a `.zip` with a `mod.json`, a picture and your files
   (new models, hilts, textures and music you made yourself), in the [format the launcher
-  installs](../launcher.md#what-a-mod-is). Players install it in one click, or drop its files into their
-  `mods\` folder.
+  installs](../launcher.md#what-a-mod-is). Players install it in one click, or unpack it into a folder of
+  its own in their `mods\` folder (`mods\<id>\`).
 - **Have it listed in the launcher**: propose it in the
   [HighGround-mods](https://github.com/Mitoriii/HighGround-mods) repository. Approved mods appear on the
   launcher's Mods page for everyone.

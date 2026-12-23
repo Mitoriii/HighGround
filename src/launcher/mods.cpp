@@ -15,12 +15,14 @@
 #include <thread>
 
 #include "core/log.h"
+#include "core/modroots.h"
 #include "launcher/json.h"
 #include "launcher/net.h"
 
 namespace swrots::launcher {
 
-const char* const kModCategories[6] = { "Gameplay", "Characters", "Maps", "Skins", "Audio", "Other" };
+const char* const kModCategories[9] = { "Gameplay", "Characters", "Maps", "Skins", "Weapons", "Music", "Audio",
+    "Interface", "Other" };
 
 namespace {
 
@@ -320,7 +322,53 @@ bool SafeRelative(const std::wstring& path)
     return true;
 }
 
-std::vector<ModInfo> ReadInstalled()
+// A mod's folder's files, mod.json and the preview left out.
+int CountFiles(const std::wstring& folder, uint64_t* bytes = nullptr);
+
+// A date as YYYY-MM-DD, "" for anything else.
+std::string Date(const std::string& text)
+{
+    if (text.size() != 10)
+        return {};
+    for (size_t i = 0; i < 10; ++i)
+        if ((i == 4 || i == 7) ? text[i] != '-' : !isdigit(static_cast<unsigned char>(text[i])))
+            return {};
+    return text;
+}
+
+// The mods that have a folder of their own (mods\<id>\mod.json), in load order.
+std::vector<ModInfo> ReadFolders()
+{
+    std::vector<ModInfo> mods;
+    for (const modroots::Entry& entry : modroots::ReadLoadOrder(ModsDir())) {
+        const std::wstring dir = ModsDir() + L"\\" + entry.id;
+        std::vector<uint8_t> bytes;
+        Json json;
+        std::string jsonError;
+        std::wstring error;
+        ModInfo mod;
+        if (!ReadWholeFile(dir + L"\\mod.json", bytes, 1 << 20) ||
+            !ParseJson(std::string(bytes.begin(), bytes.end()), json, jsonError) || !ReadCommon(json, mod, error)) {
+            // a folder put there by hand whose mod.json is not right: listed by its folder's name, so it can be
+            // turned off or removed
+            mod = ModInfo();
+            mod.name = Utf8(entry.id);
+            mod.description = "Its mod.json could not be read.";
+            mod.category = "Other";
+        }
+        mod.id = Utf8(entry.id); // the folder is what the game and the load order go by
+        mod.approved = json.Bool("approved");
+        mod.added = Date(json.Text("published"));
+        mod.updated = Date(json.Text("updated"));
+        mod.enabled = entry.enabled;
+        mod.fileCount = CountFiles(dir, &mod.size);
+        mods.push_back(std::move(mod));
+    }
+    return mods;
+}
+
+// The mods installed the earlier way (a record in launcher\installed\<id>\, their files in mods\ itself).
+std::vector<ModInfo> ReadFlat()
 {
     std::vector<ModInfo> mods;
     WIN32_FIND_DATAW data;
@@ -342,14 +390,52 @@ std::vector<ModInfo> ReadInstalled()
             Wide(mod.id) != name)
             continue;
         mod.approved = json.Bool("approved");
-        mod.added = json.Text("installed");
         for (const std::wstring& file : ReadLines(dir + L"\\files.txt"))
-            if (SafeRelative(file))
+            if (SafeRelative(file)) {
+                WIN32_FILE_ATTRIBUTE_DATA info;
+                if (GetFileAttributesExW((ModsDir() + L"\\" + file).c_str(), GetFileExInfoStandard, &info))
+                    mod.size += uint64_t(info.nFileSizeHigh) << 32 | info.nFileSizeLow;
                 mod.files.push_back(file);
+            }
+        mod.flat = true;
+        mod.fileCount = int(mod.files.size());
         mods.push_back(std::move(mod));
     } while (FindNextFileW(find, &data));
     FindClose(find);
     std::sort(mods.begin(), mods.end(), [](const ModInfo& a, const ModInfo& b) { return _stricmp(a.name.c_str(), b.name.c_str()) < 0; });
+    return mods;
+}
+
+bool IsExtra(const std::wstring& lowerPath)
+{
+    return lowerPath == L"mod.json" || lowerPath == L"preview.png" || lowerPath == L"preview.jpg" || lowerPath == L"preview.jpeg";
+}
+
+int CountFiles(const std::wstring& folder, uint64_t* bytes)
+{
+    std::vector<Entry> files;
+    Walk(folder, L"", files);
+    int count = 0;
+    for (const Entry& file : files) {
+        if (IsExtra(Lower(file.path)))
+            continue;
+        ++count;
+        if (bytes)
+            *bytes += file.size;
+    }
+    return count;
+}
+
+// Everything installed: the flat mods (mods\ itself is read first), then the mods' folders in load order. A mod
+// that has both (it should not) is listed by its folder.
+std::vector<ModInfo> ReadInstalled()
+{
+    std::vector<ModInfo> folders = ReadFolders(), mods;
+    for (ModInfo& flat : ReadFlat())
+        if (std::none_of(folders.begin(), folders.end(), [&](const ModInfo& m) { return _stricmp(m.id.c_str(), flat.id.c_str()) == 0; }))
+            mods.push_back(std::move(flat));
+    for (ModInfo& folder : folders)
+        mods.push_back(std::move(folder));
     return mods;
 }
 
@@ -363,11 +449,18 @@ void Rescan()
     std::vector<Entry> files;
     Walk(ModsDir(), L"", files);
     int loose = 0;
-    for (const Entry& file : files)
-        if (!owned.count(Lower(file.path)))
+    for (const Entry& file : files) {
+        const std::wstring lower = Lower(file.path);
+        // a mod's folder's files are that mod's; the load order is the launcher's
+        const std::wstring top = lower.substr(0, lower.find(L'\\'));
+        if (lower == Lower(modroots::kLoadOrderFile) || (top.size() < lower.size() &&
+                std::any_of(mods.begin(), mods.end(), [&](const ModInfo& m) { return !m.flat && Lower(Wide(m.id)) == top; })))
+            continue;
+        if (!owned.count(lower))
             ++loose;
+    }
     for (const ModInfo& mod : mods) {
-        const std::wstring preview = PreviewIn(InstalledDir() + L"\\" + Wide(mod.id));
+        const std::wstring preview = PreviewIn(mod.flat ? InstalledDir() + L"\\" + Wide(mod.id) : ModsDir() + L"\\" + Wide(mod.id));
         if (!preview.empty())
             OfferPicture("installed:" + mod.id, preview);
     }
@@ -416,7 +509,10 @@ bool ParseCatalogue(const std::vector<uint8_t>& bytes, std::vector<ModInfo>& mod
             LOG_WARN("Mods: a catalogue entry was skipped (%ls)", why.empty() ? L"its id is used twice" : why.c_str());
             continue;
         }
-        mod.added = Clip(item.Text("added"), 10);
+        mod.added = Date(item.Text("added"));
+        mod.updated = Date(item.Text("updated"));
+        if (mod.updated <= mod.added) // (only a later version's date is one)
+            mod.updated.clear();
         mod.download = Resolve(item.Text("download"));
         mod.image = Resolve(item.Text("image"));
         mod.sha256 = item.Text("sha256");
@@ -523,9 +619,24 @@ void RefreshCatalogue()
 
 // --- Installing and removing --------------------------------------------------------------------------------
 
-// Deletes the files a mod brought, then the folders they leave empty, then its record.
+// The load order as it is, with one change made by `change`, written back.
+void ChangeLoadOrder(const std::function<void(std::vector<modroots::Entry>&)>& change)
+{
+    std::vector<modroots::Entry> order = modroots::ReadLoadOrder(ModsDir());
+    change(order);
+    modroots::WriteLoadOrder(ModsDir(), order);
+}
+
+// Removes a mod: its folder, or for a flat one the files it brought, then the folders they leave empty, then
+// its record.
 void RemoveFiles(const ModInfo& mod)
 {
+    if (!mod.flat) {
+        if (!mod.id.empty() && Exists(ModsDir() + L"\\" + Wide(mod.id) + L"\\mod.json")) // (a mod's folder, nothing else)
+            DeleteTree(ModsDir() + L"\\" + Wide(mod.id));
+        ChangeLoadOrder([](std::vector<modroots::Entry>&) {}); // (a folder that is gone leaves the order)
+        return;
+    }
     std::set<std::wstring> folders;
     for (const std::wstring& file : mod.files) {
         DeleteFileW((ModsDir() + L"\\" + file).c_str());
@@ -622,6 +733,9 @@ std::wstring InstallZip(const std::wstring& zip, const ModInfo* expected, bool& 
     if (expected && expected->id != mod.id)
         return L"The download is not the mod the list names (\"" + Wide(mod.id) + L"\" instead of \"" + Wide(expected->id) + L"\").";
     mod.approved = expected != nullptr;
+    // its dates: the catalogue's, else the ones its author wrote in its mod.json
+    mod.added = expected ? expected->added : Date(json.Text("published"));
+    mod.updated = expected ? expected->updated : Date(json.Text("updated"));
 
     // Its files: everything but mod.json and the preview.
     std::vector<Entry> entries, files;
@@ -630,7 +744,7 @@ std::wstring InstallZip(const std::wstring& zip, const ModInfo* expected, bool& 
     uint64_t total = 0;
     for (const Entry& entry : entries) {
         const std::wstring lower = Lower(entry.path);
-        if (lower == L"mod.json" || lower == L"preview.png" || lower == L"preview.jpg" || lower == L"preview.jpeg")
+        if (IsExtra(lower))
             continue;
         if (entry.link)
             return L"The mod contains a link (" + entry.path + L"), which the launcher does not install.";
@@ -646,60 +760,62 @@ std::wstring InstallZip(const std::wstring& zip, const ModInfo* expected, bool& 
     if (total > kMaxInstalledBytes)
         return L"The mod is larger than the launcher accepts.";
 
-    // Nothing of another mod's, or of the player's, is replaced.
+    // Its own folder, mods\<id>\: an earlier version's goes first (its place in the load order and whether it is
+    // on are kept); a folder of that name that is not a mod (the player's own files) is left alone.
+    const std::wstring folder = ModsDir() + L"\\" + Wide(mod.id);
     std::vector<ModInfo> installed = ReadInstalled();
     const ModInfo* previous = nullptr;
-    std::set<std::wstring> own;
     for (const ModInfo& other : installed)
-        if (other.id == mod.id) {
+        if (_stricmp(other.id.c_str(), mod.id.c_str()) == 0)
             previous = &other;
-            for (const std::wstring& file : other.files)
-                own.insert(Lower(file));
-        }
-    for (const Entry& file : files) {
-        const std::wstring lower = Lower(file.path);
-        if (own.count(lower) || !Exists(ModsDir() + L"\\" + file.path))
-            continue;
-        for (const ModInfo& other : installed)
-            for (const std::wstring& theirs : other.files)
-                if (Lower(theirs) == lower)
-                    return L"It changes the same file as the installed mod \"" + Wide(other.name) + L"\" (" + file.path +
-                           L"). Remove that mod first.";
-        return L"mods\\" + file.path + L" already exists and was not installed by the launcher. Move it away first.";
-    }
+    // (the folders the game itself reads in mods\ are not a mod's name)
+    for (const char* taken : { "characters", "maps", "meshes", "interfc", "audio", "dialogue", "pak", "gameinfo", "movies",
+             "fonts", "scripts", "anims", "effects", "levels", "sound", "text" })
+        if (mod.id == taken)
+            return L"\"" + Wide(mod.id) + L"\" is the name of one of the game's own folders: the mod needs another id.";
+    if (!previous && Exists(folder))
+        return L"mods\\" + Wide(mod.id) + L" already exists and is not a mod (it has no mod.json). Move it away first.";
+    const std::vector<modroots::Entry> orderBefore = modroots::ReadLoadOrder(ModsDir());
     if (previous) {
         Note(L"Removing version " + Wide(previous->version));
         RemoveFiles(*previous);
     }
-
-    // Copy, remembering what was copied.
-    std::wstring list;
     for (const Entry& file : files) {
-        const std::wstring to = ModsDir() + L"\\" + file.path;
+        const std::wstring to = folder + L"\\" + file.path;
         MakeDirectories(Parent(to));
         if (!CopyFileW((root + L"\\" + file.path).c_str(), to.c_str(), TRUE)) {
-            RemoveFiles(mod);
+            DeleteTree(folder);
             return L"Could not copy " + file.path + L" (is the drive full?).";
         }
-        mod.files.push_back(file.path);
-        list += file.path + L"\r\n";
-        Note(L"mods\\" + file.path);
+        Note(L"mods\\" + Wide(mod.id) + L"\\" + file.path);
     }
-    const std::wstring record = InstalledDir() + L"\\" + Wide(mod.id);
+    mod.fileCount = int(files.size());
+    const std::wstring record = folder;
     MakeDirectories(record);
     const std::string text = "{\r\n  \"id\": " + JsonQuote(mod.id) + ",\r\n  \"name\": " + JsonQuote(mod.name) +
         ",\r\n  \"version\": " + JsonQuote(mod.version) + ",\r\n  \"author\": " + JsonQuote(mod.author) +
         ",\r\n  \"description\": " + JsonQuote(mod.description) + ",\r\n  \"category\": " + JsonQuote(mod.category) +
+        (mod.added.empty() ? "" : ",\r\n  \"published\": " + JsonQuote(mod.added)) +
+        (mod.updated.empty() ? "" : ",\r\n  \"updated\": " + JsonQuote(mod.updated)) +
         ",\r\n  \"installed\": " + JsonQuote(Today()) + ",\r\n  \"approved\": " + (mod.approved ? "true" : "false") + "\r\n}\r\n";
-    const std::string listText = Utf8(list);
-    if (!WriteWholeFile(record + L"\\mod.json", text.data(), text.size()) ||
-        !WriteWholeFile(record + L"\\files.txt", listText.data(), listText.size())) {
-        RemoveFiles(mod);
-        return L"Could not write the mod's record in launcher\\installed.";
+    if (!WriteWholeFile(record + L"\\mod.json", text.data(), text.size())) { // (what makes the folder a mod)
+        DeleteTree(folder);
+        return L"Could not write the mod's mod.json in mods\\" + Wide(mod.id) + L".";
     }
     const std::wstring preview = PreviewIn(root);
     if (!preview.empty())
         CopyFileW(preview.c_str(), (record + L"\\preview" + Extension(preview)).c_str(), FALSE);
+    // its place in the load order: an earlier version's, else the last (the mods already there keep winning)
+    ChangeLoadOrder([&](std::vector<modroots::Entry>& order) {
+        const auto same = [&](const modroots::Entry& e) { return _wcsicmp(e.id.c_str(), Wide(mod.id).c_str()) == 0; };
+        const auto before = std::find_if(orderBefore.begin(), orderBefore.end(), same);
+        const auto now = std::find_if(order.begin(), order.end(), same);
+        if (before == orderBefore.end() || now == order.end())
+            return;
+        const modroots::Entry entry = { now->id, before->enabled };
+        order.erase(now);
+        order.insert(order.begin() + std::min<ptrdiff_t>(before - orderBefore.begin(), ptrdiff_t(order.size())), entry);
+    });
     ok = true;
     return Wide(mod.name) + L" " + Wide(mod.version) + (previous ? L" is updated." : L" is installed.") +
            L" It takes effect the next time the game starts.";
@@ -765,12 +881,47 @@ void Remove(const std::string id)
         SetActivity(L"Removing " + Wide(mod.name) + L"...");
         for (const std::wstring& file : mod.files)
             Note(L"Removed mods\\" + file);
+        if (!mod.flat)
+            Note(L"Removed mods\\" + Wide(mod.id));
         RemoveFiles(mod);
         Rescan();
         Finish(Wide(mod.name) + L" is removed.", false);
         SetActivity(L"");
         return;
     }
+    Rescan();
+}
+
+void SetEnabled(const std::string id, bool enabled)
+{
+    BeginOperation();
+    bool found = false;
+    ChangeLoadOrder([&](std::vector<modroots::Entry>& order) {
+        for (modroots::Entry& entry : order)
+            if (_wcsicmp(entry.id.c_str(), Wide(id).c_str()) == 0) {
+                entry.enabled = enabled;
+                found = true;
+            }
+    });
+    Rescan();
+    if (found)
+        Finish(enabled ? L"Turned on. It takes effect the next time the game starts."
+                       : L"Turned off: its files stay, the game no longer reads them from its next start.", false);
+}
+
+void Move(const std::string id, int by)
+{
+    BeginOperation();
+    ChangeLoadOrder([&](std::vector<modroots::Entry>& order) {
+        for (size_t i = 0; i < order.size(); ++i) {
+            if (_wcsicmp(order[i].id.c_str(), Wide(id).c_str()) != 0)
+                continue;
+            const ptrdiff_t to = ptrdiff_t(i) + by;
+            if (to >= 0 && to < ptrdiff_t(order.size()))
+                std::swap(order[i], order[size_t(to)]);
+            break;
+        }
+    });
     Rescan();
 }
 
@@ -855,6 +1006,8 @@ void ModsRefreshCatalogue() { Queue(&RefreshCatalogue); }
 void ModsInstall(const ModInfo& entry) { Queue([entry] { InstallFromCatalogue(entry); }); }
 void ModsInstallFile(const std::wstring& zip) { Queue([zip] { InstallFromFile(zip); }); }
 void ModsRemove(const std::string& id) { Queue([id] { Remove(id); }); }
+void ModsSetEnabled(const std::string& id, bool enabled) { Queue([id, enabled] { SetEnabled(id, enabled); }); }
+void ModsMove(const std::string& id, int by) { Queue([id, by] { Move(id, by); }); }
 void ModsRescan() { Queue(&Rescan); }
 
 bool ModsTakePicture(ModPicture& picture)
