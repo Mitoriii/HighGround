@@ -67,9 +67,12 @@ title (under New Game and Load Game). Both ask first, in the game's own Yes/No p
 The buttons the game shows (menu footers, tips, the HUD's prompts, the pause screen's combat chart) follow the
 device you used last: after a key or the mouse they show the keys bound above, as key caps in the game's own
 style and font (mouse buttons as a mouse with that button lit, the arrow keys as arrows); after a controller
-button or stick, the Xbox buttons again. Tips that tell you to "pull" a trigger say "press" with the keyboard (the
-game's own PlayStation 2 wording). `[Controls] ButtonPrompts` in settings.ini (`Auto`, `Keyboard`, `Controller`)
-fixes one look. The caps are made from your bindings when first shown (kept in `cache\prompts`).
+button or stick, the controller's own: the game's Xbox buttons with an Xbox controller, and with a PlayStation
+controller (DualShock 4, DualSense) its buttons: Cross, Circle, Square and Triangle, L1, R1, L2, R2, L3, R3, Options
+and Share (the d-pad and the sticks keep the game's pictures). Tips that tell you to "pull" a trigger say "press" with the keyboard and with a
+PlayStation controller (the game's own PlayStation 2 wording). `[Controls] ButtonPrompts` in settings.ini (`Auto`,
+`Keyboard`, `Controller`, `PlayStation`, `Xbox`) fixes one look: `PlayStation` is for a PlayStation controller that
+Windows sees as an Xbox one (Steam Input, DS4Windows), which cannot be told apart. The caps are made from your bindings when first shown (kept in `cache\prompts`).
 
 How it works (`src/game/prompts.cpp`): every button icon is a 32x32 picture of the game's (the menus'
 `s_buttons_xbox_*` and d-pad pictures, the tips' `xboxtipbutton-NN`) loaded and drawn through its texture

@@ -33,6 +33,13 @@ What changed in each release of HighGround, newest first. Downloads are on the
 - The developer menu (`[Debug] DebugMenu=1`) keeps its Characters and Game tabs; its Console tab became the
   console.
 
+### Controllers
+
+- **PlayStation button prompts.** With a PlayStation controller (DualShock 4, DualSense) the menus, tips and HUD
+  show its buttons (Cross, Circle, Square, Triangle, L1, R1, L2, R2...) instead of the Xbox ones. An Xbox controller
+  keeps the game's own, the keyboard its keys. `ButtonPrompts` in settings.ini (and the launcher's Settings) can
+  fix `PlayStation` or `Xbox`.
+
 ## [0.1.0] - 2026-12-23
 
 The first release of HighGround: *Star Wars: Episode III - Revenge of the Sith* (original Xbox) running

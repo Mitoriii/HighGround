@@ -28,7 +28,8 @@ struct Settings {
     int fpsLimit = 30;        // 30 (original) or 60 (experimental)
     std::string language = "Auto"; // the console language the game sees: Auto (the disc's: French for the French
                               // release, English otherwise), English, French, German, Italian or Spanish
-    int buttonPrompts = -1;   // on-screen buttons: -1 the last device used, 0 the controller's, 1 the keyboard's
+    int buttonPrompts = -1;   // on-screen buttons: -1 the last device used, 0 the controller's, 1 the keyboard's,
+                              // 2 a PlayStation controller's, 3 an Xbox controller's
 };
 
 const Settings& GetSettings();

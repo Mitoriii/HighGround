@@ -48,9 +48,13 @@ void SetKeyboardOptions(const KeyboardOptions& options);
 void ResetControls();
 
 // The on-screen button prompts: true while the player's last input was the keyboard or the mouse (keyboard prompts),
-// false while it was a controller (the game's own). [Controls] ButtonPrompts in settings.ini can hold either;
-// SWROTS_PROMPTS=keyboard|controller forces one for tests.
+// false while it was a controller. [Controls] ButtonPrompts in settings.ini can hold either;
+// SWROTS_PROMPTS=keyboard|controller|playstation|xbox forces one for tests.
 bool KeyboardPrompts();
+// With a controller's prompts: true while that controller is a PlayStation one (its own symbols are shown), false
+// for an Xbox or compatible one (the game's own pictures). ButtonPrompts can hold either too (PlayStation, Xbox): a
+// PlayStation controller that Windows sees as an Xbox one (Steam Input, DS4Windows) is not told apart otherwise.
+bool PlayStationPrompts();
 // Current keyboard/mouse state as controller input; empty when the game
 // window is not focused.
 KeyboardPad ReadKeyboardPad();
