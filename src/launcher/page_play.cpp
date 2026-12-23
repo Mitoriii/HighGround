@@ -11,6 +11,7 @@
 #include "core/log.h"
 #include "core/xbe.h"
 #include "game/release.h"
+#include "launcher/lang.h"
 #include "launcher/net.h"
 #include "launcher/ui.h"
 
@@ -66,7 +67,7 @@ void FinishJob()
     if (g_Job == Job::Install) {
         if (p.ok) {
             CreateGameShortcuts(g_Ui.exeDir, g_StartMenu, g_Desktop);
-            g_Outcome = L"The game is installed. Have fun!";
+            g_Outcome = Tw("The game is installed. Have fun!");
             g_OutcomeIsError = false;
             g_Image.clear();
             // The game's emblem is now next to the executable: the window takes it.
@@ -75,12 +76,12 @@ void FinishJob()
                     GetSystemMetrics(SM_CYICON), LR_LOADFROMFILE))
                 SendMessageW(g_Ui.window, WM_SETICON, ICON_BIG, LPARAM(image));
         } else {
-            g_Outcome = p.cancel ? L"The installation was cancelled. Nothing was left behind."
-                                 : L"The installation could not finish. " + p.error;
+            g_Outcome = p.cancel ? Tw("The installation was cancelled. Nothing was left behind.")
+                                 : Tw("The installation could not finish. {0}", { p.error });
             g_OutcomeIsError = !p.cancel;
         }
     } else {
-        g_Outcome = p.ok ? L"The game is uninstalled." : p.error;
+        g_Outcome = p.ok ? Tw("The game is uninstalled.") : p.error;
         g_OutcomeIsError = !p.ok;
     }
     g_ReleaseRead = false;
@@ -106,7 +107,7 @@ void OutcomeLog()
         return;
     ImGui::Dummy(ImVec2(0, S(8)));
     ImGui::PushFont(g_Ui.caption);
-    MutedText("What was done:");
+    MutedText(T("What was done:"));
     ImGui::PopFont();
     LogBox("outcome-log", g_OutcomeLog, ImVec2(0, std::max(S(110), ImGui::GetContentRegionAvail().y - S(4))));
 }
@@ -115,8 +116,8 @@ void Running()
 {
     SetupProgress& p = *g_Progress;
     const bool installing = g_Job == Job::Install;
-    PageTitle(installing ? "Installing" : "Uninstalling",
-        installing ? "The game's files are being copied from your disc image." : nullptr);
+    PageTitle(installing ? T("Installing") : T("Uninstalling"),
+        installing ? T("The game's files are being copied from your disc image.") : nullptr);
     std::wstring status;
     std::vector<std::wstring> log;
     {
@@ -131,7 +132,7 @@ void Running()
     SaberBar(fraction, ImVec2(ImGui::GetContentRegionAvail().x, S(72)));
     ImGui::PushFont(g_Ui.bold);
     if (total && installing)
-        ImGui::Text("%.0f%%   (%.2f of %.2f GB)", 100.0 * fraction, done / 1e9, total / 1e9);
+        ImGui::TextUnformatted(Tf("{0}%   ({1} of {2} GB)", { NumberText(100.0 * fraction, 0), NumberText(done / 1e9, 2), NumberText(total / 1e9, 2) }).c_str());
     else if (total)
         ImGui::Text("%.0f%%", 100.0 * fraction);
     else
@@ -146,7 +147,7 @@ void Running()
     LogBox("log", log, ImVec2(0, std::max(S(120), ImGui::GetContentRegionAvail().y - buttons)));
     if (installing) {
         ImGui::BeginDisabled(p.cancel);
-        if (ImGui::Button(p.cancel ? "Stopping..." : "Cancel", ImVec2(S(150), 0)))
+        if (ImGui::Button(Label(p.cancel ? "Stopping..." : "Cancel", "cancel").c_str(), ImVec2(S(150), 0)))
             p.cancel = true;
         ImGui::EndDisabled();
     }
@@ -159,33 +160,33 @@ void UninstallDialog()
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(S(560), 0));
-    if (!ImGui::BeginPopupModal("Uninstall the game", nullptr, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoResize))
+    if (!ImGui::BeginPopupModal(Label("Uninstall the game", "uninstall").c_str(), nullptr, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoResize))
         return;
-    ImGui::TextWrapped("The game's files (the GameData folder, about 2.5 GB) are deleted. Your disc image is not "
-                       "touched. What else do you want to remove?");
+    ImGui::TextWrapped("%s", T("The game's files (the GameData folder, about 2.5 GB) are deleted. Your disc image is not "
+                             "touched. What else do you want to remove?"));
     ImGui::Dummy(ImVec2(0, S(4)));
-    ImGui::Checkbox("Cache (rebuilt when the game needs it)", &g_Uninstall.cache);
-    ImGui::Checkbox("Start menu and desktop shortcuts, and the game's icon", &g_Uninstall.shortcuts);
-    ImGui::Checkbox("Saved games", &g_Uninstall.saves);
-    ImGui::Checkbox("Settings and key bindings (settings.ini, controls.ini)", &g_Uninstall.settings);
-    ImGui::Checkbox("Mods (the mods folder and the launcher's list)", &g_Uninstall.mods);
-    ImGui::Checkbox("Logs and screenshots", &g_Uninstall.logs);
+    ImGui::Checkbox(Label("Cache (rebuilt when the game needs it)", "cache").c_str(), &g_Uninstall.cache);
+    ImGui::Checkbox(Label("Start menu and desktop shortcuts, and the game's icon", "shortcuts").c_str(), &g_Uninstall.shortcuts);
+    ImGui::Checkbox(Label("Saved games", "saves").c_str(), &g_Uninstall.saves);
+    ImGui::Checkbox(Label("Settings and key bindings (settings.ini, controls.ini)", "settings").c_str(), &g_Uninstall.settings);
+    ImGui::Checkbox(Label("Mods (the mods folder and the launcher's list)", "mods").c_str(), &g_Uninstall.mods);
+    ImGui::Checkbox(Label("Logs and screenshots", "logs").c_str(), &g_Uninstall.logs);
     ImGui::Dummy(ImVec2(0, S(4)));
     ImGui::PushFont(g_Ui.caption);
-    MutedText("HighGround itself (swrots.exe, core.dll) stays, so you can install again. To remove it too, delete its "
-              "folder afterwards.");
+    MutedText(T("HighGround itself (swrots.exe, core.dll) stays, so you can install again. To remove it too, delete its "
+                "folder afterwards."));
     // The line is always there, so the buttons do not move under the pointer.
     ImGui::PushStyleColor(ImGuiCol_Text, colour::kBad);
-    ImGui::TextUnformatted(g_Uninstall.saves ? "Your saved games will be deleted for good." : " ");
+    ImGui::TextUnformatted(g_Uninstall.saves ? T("Your saved games will be deleted for good.") : " ");
     ImGui::PopStyleColor();
     ImGui::PopFont();
     ImGui::Dummy(ImVec2(0, S(6)));
-    if (DangerButton("Uninstall", ImVec2(S(150), 0))) {
+    if (DangerButton(T("Uninstall"), ImVec2(S(150), 0))) {
         ImGui::CloseCurrentPopup();
         StartUninstall();
     }
     ImGui::SameLine();
-    if (ImGui::Button("Cancel", ImVec2(S(150), 0)) || CancelPressed())
+    if (ImGui::Button(T("Cancel"), ImVec2(S(150), 0)) || CancelPressed())
         ImGui::CloseCurrentPopup();
     ImGui::SetItemDefaultFocus();
     ImGui::EndPopup();
@@ -202,21 +203,21 @@ void Installed()
         if (xbe.Load(g_Ui.gameData + L"\\default.xbe", error) && game::FindRelease(xbe.Md5Hex(), &release))
             g_Release = game::ReleaseName(release);
     }
-    PageTitle("Play", "Star Wars: Episode III - Revenge of the Sith");
+    PageTitle(T("Play"), T("Star Wars: Episode III - Revenge of the Sith"));
     Outcome();
 
     ImGui::PushStyleColor(ImGuiCol_ChildBg, colour::kCard);
     if (BeginPanel("game", ImVec2(0, 0), ImVec2(S(18), S(14)), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY)) {
         if (g_Release.empty()) {
             ImGui::PushStyleColor(ImGuiCol_Text, colour::kBad);
-            ImGui::TextWrapped("The installed game files are not a release HighGround supports. Uninstall, then install "
-                               "again from your disc image.");
+            ImGui::TextWrapped("%s", T("The installed game files are not a release HighGround supports. Uninstall, then "
+                                     "install again from your disc image."));
             ImGui::PopStyleColor();
         } else {
-            ImGui::Text("Release: %s", g_Release.c_str());
+            ImGui::TextUnformatted(Tf("Release: {0}", { g_Release }).c_str());
         }
         ImGui::PushFont(g_Ui.caption);
-        MutedText(("Game files: " + Utf8(g_Ui.gameData)).c_str());
+        MutedText(Tf("Game files: {0}", { Utf8(g_Ui.gameData) }).c_str());
         ImGui::PopFont();
     }
     ImGui::EndChild();
@@ -225,7 +226,7 @@ void Installed()
     ImGui::Dummy(ImVec2(0, S(14)));
     ImGui::BeginDisabled(g_Release.empty());
     ImGui::PushFont(g_Ui.title);
-    if (AccentButton("PLAY", ImVec2(S(300), S(76))))
+    if (AccentButton(Label("PLAY", "play").c_str(), ImVec2(S(300), S(76))))
         g_Ui.play = true;
     ImGui::PopFont();
     ImGui::EndDisabled();
@@ -233,17 +234,17 @@ void Installed()
         ImGui::SetKeyboardFocusHere(-1);
     ImGui::SetItemDefaultFocus();
     ImGui::PushFont(g_Ui.caption);
-    MutedText("Mods and settings take effect when the game starts. A shortcut to \"swrots.exe --play\" starts the game "
-              "without this window.");
+    MutedText(T("Mods and settings take effect when the game starts. A shortcut to \"swrots.exe --play\" starts the game "
+                "without this window."));
     ImGui::PopFont();
 
     ImGui::Dummy(ImVec2(0, S(14)));
-    if (ImGui::Button("Open the game's folder"))
+    if (ImGui::Button(T("Open the game's folder")))
         ShellExecuteW(g_Ui.window, L"open", g_Ui.exeDir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     ImGui::SameLine();
-    if (ImGui::Button("Uninstall...")) {
+    if (ImGui::Button(T("Uninstall..."))) {
         g_Uninstall = UninstallOptions();
-        ImGui::OpenPopup("Uninstall the game");
+        ImGui::OpenPopup("###uninstall");
     }
     UninstallDialog();
     OutcomeLog();
@@ -255,16 +256,16 @@ void NotInstalled()
         g_ImageFromCommandLine = true;
         g_Image = g_Ui.installImage;
     }
-    PageTitle("Install", "The game is not installed yet.");
+    PageTitle(T("Install"), T("The game is not installed yet."));
     Outcome();
-    ImGui::TextWrapped("HighGround needs the game's files from your own copy of Star Wars: Episode III - Revenge of the "
-                       "Sith for Xbox: an .iso or .xiso disc image, or a .7z, .zip or .rar archive containing one. The "
-                       "North American and the PAL releases are supported.");
-    ImGui::TextWrapped("The files are copied into the GameData folder next to swrots.exe (about 2.5 GB; an archive "
-                       "needs as much again while it is unpacked). Your disc image is only read.");
+    ImGui::TextWrapped("%s", T("HighGround needs the game's files from your own copy of Star Wars: Episode III - Revenge of "
+                             "the Sith for Xbox: an .iso or .xiso disc image, or a .7z, .zip or .rar archive containing "
+                             "one. The North American and the PAL releases are supported."));
+    ImGui::TextWrapped("%s", T("The files are copied into the GameData folder next to swrots.exe (about 2.5 GB; an archive "
+                             "needs as much again while it is unpacked). Your disc image is only read."));
 
-    SectionTitle("1. Your disc image");
-    if (ImGui::Button("Choose the disc image...")) {
+    SectionTitle(T("1. Your disc image"));
+    if (ImGui::Button(T("Choose the disc image..."))) {
         const std::wstring chosen = ChooseDiscImage(g_Ui.window);
         if (!chosen.empty())
             g_Image = chosen;
@@ -273,18 +274,18 @@ void NotInstalled()
         ImGui::SetKeyboardFocusHere(-1);
     ImGui::SameLine();
     if (g_Image.empty())
-        MutedText("No file chosen");
+        MutedText(T("No file chosen"));
     else
         ImGui::TextWrapped("%s", Utf8(g_Image).c_str());
 
-    SectionTitle("2. Shortcuts");
-    ImGui::Checkbox("Add the game to the Start menu", &g_StartMenu);
-    ImGui::Checkbox("Add a shortcut to the desktop", &g_Desktop);
+    SectionTitle(T("2. Shortcuts"));
+    ImGui::Checkbox(Label("Add the game to the Start menu", "startmenu").c_str(), &g_StartMenu);
+    ImGui::Checkbox(Label("Add a shortcut to the desktop", "desktop").c_str(), &g_Desktop);
 
-    SectionTitle("3. Install");
+    SectionTitle(T("3. Install"));
     ImGui::BeginDisabled(g_Image.empty());
     ImGui::PushFont(g_Ui.bold);
-    if (AccentButton("Install", ImVec2(S(220), S(48))))
+    if (AccentButton(T("Install"), ImVec2(S(220), S(48))))
         StartInstall();
     ImGui::PopFont();
     ImGui::EndDisabled();

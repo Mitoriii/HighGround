@@ -17,6 +17,7 @@
 #include "core/log.h"
 #include "core/modroots.h"
 #include "launcher/json.h"
+#include "launcher/lang.h"
 #include "launcher/net.h"
 
 namespace swrots::launcher {
@@ -206,11 +207,11 @@ bool ReadCommon(const Json& json, ModInfo& mod, std::wstring& error)
     mod.description = Clip(json.Text("description"), 2000);
     mod.category = Category(json.Text("category"));
     if (!ValidId(mod.id)) {
-        error = L"its \"id\" must be 2 to 48 lowercase letters, digits, '-' or '_' (found \"" + Wide(Clip(mod.id, 60)) + L"\")";
+        error = Tw("its \"id\" must be 2 to 48 lowercase letters, digits, '-' or '_' (found \"{0}\")", { Wide(Clip(mod.id, 60)) });
         return false;
     }
     if (mod.name.empty()) {
-        error = L"it has no \"name\"";
+        error = Tw("it has no \"name\"");
         return false;
     }
     return true;
@@ -493,12 +494,12 @@ bool ParseCatalogue(const std::vector<uint8_t>& bytes, std::vector<ModInfo>& mod
     Json json;
     std::string jsonError;
     if (!ParseJson(std::string(bytes.begin(), bytes.end()), json, jsonError)) {
-        error = L"The mod list could not be read (" + Wide(jsonError) + L").";
+        error = Tw("The mod list could not be read ({0}).", { Wide(jsonError) });
         return false;
     }
     const Json* list = json.Find("mods");
     if (!list || list->type != Json::Type::Array) {
-        error = L"The mod list could not be read (no \"mods\").";
+        error = Tw("The mod list could not be read (no \"mods\").");
         return false;
     }
     std::set<std::string> seen;
@@ -578,7 +579,7 @@ void FetchPictures(const std::vector<ModInfo>& mods)
 
 void RefreshCatalogue()
 {
-    SetActivity(L"Loading the list of mods...");
+    SetActivity(Tw("Loading the list of mods..."));
     const std::wstring saved = CacheDir() + L"\\catalogue.json";
     std::vector<uint8_t> bytes;
     std::wstring error, note;
@@ -592,7 +593,7 @@ void RefreshCatalogue()
     } else {
         fresh = ReadWholeFile(g_Catalogue, bytes, kMaxCatalogue);
         if (!fresh)
-            error = L"Could not read " + g_Catalogue;
+            error = Tw("Could not read {0}", { g_Catalogue });
     }
     std::vector<ModInfo> mods;
     bool loaded = fresh && ParseCatalogue(bytes, mods, error);
@@ -600,7 +601,7 @@ void RefreshCatalogue()
         std::wstring ignored;
         mods.clear();
         loaded = ParseCatalogue(bytes, mods, ignored);
-        note = error + L" Showing the list saved by an earlier visit.";
+        note = error + L" " + Tw("Showing the list saved by an earlier visit.");
     } else if (!loaded) {
         note = error;
     }
@@ -685,7 +686,7 @@ std::wstring InstallZip(const std::wstring& zip, const ModInfo* expected, bool& 
 {
     ok = false;
     if (Extension(zip) != L".zip")
-        return L"A mod is a .zip file.";
+        return Tw("A mod is a .zip file.");
     const std::wstring staging = CacheDir() + L"\\staging";
     DeleteTree(staging);
     MakeDirectories(staging);
@@ -695,7 +696,7 @@ std::wstring InstallZip(const std::wstring& zip, const ModInfo* expected, bool& 
     } cleanup { staging };
     Note(L"Unpacking " + zip.substr(zip.find_last_of(L"\\/") + 1));
     if (!RunTar(L"-xf \"" + zip + L"\" -C \"" + staging + L"\""))
-        return g_Transfer.cancel ? L"Cancelled." : L"The .zip could not be unpacked (it may be damaged).";
+        return g_Transfer.cancel ? Tw("Cancelled.") : Tw("The .zip could not be unpacked (it may be damaged).");
 
     // mod.json at the top, or in the one folder the zip holds.
     std::wstring root = staging;
@@ -719,7 +720,7 @@ std::wstring InstallZip(const std::wstring& zip, const ModInfo* expected, bool& 
         if (folders.size() == 1 && others == 0 && Exists(staging + L"\\" + folders[0] + L"\\mod.json"))
             root = staging + L"\\" + folders[0];
         else
-            return L"This .zip is not a mod: it has no mod.json at its top.";
+            return Tw("This .zip is not a mod: it has no mod.json at its top.");
     }
     std::vector<uint8_t> bytes;
     Json json;
@@ -727,11 +728,11 @@ std::wstring InstallZip(const std::wstring& zip, const ModInfo* expected, bool& 
     ModInfo mod;
     std::wstring why;
     if (!ReadWholeFile(root + L"\\mod.json", bytes, 1 << 20) || !ParseJson(std::string(bytes.begin(), bytes.end()), json, jsonError))
-        return L"The mod's mod.json could not be read (" + Wide(jsonError) + L").";
+        return Tw("The mod's mod.json could not be read ({0}).", { Wide(jsonError) });
     if (!ReadCommon(json, mod, why))
-        return L"The mod's mod.json is not valid: " + why + L".";
+        return Tw("The mod's mod.json is not valid: {0}.", { why });
     if (expected && expected->id != mod.id)
-        return L"The download is not the mod the list names (\"" + Wide(mod.id) + L"\" instead of \"" + Wide(expected->id) + L"\").";
+        return Tw("The download is not the mod the list names (\"{0}\" instead of \"{1}\").", { Wide(mod.id), Wide(expected->id) });
     mod.approved = expected != nullptr;
     // its dates: the catalogue's, else the ones its author wrote in its mod.json
     mod.added = expected ? expected->added : Date(json.Text("published"));
@@ -740,25 +741,25 @@ std::wstring InstallZip(const std::wstring& zip, const ModInfo* expected, bool& 
     // Its files: everything but mod.json and the preview.
     std::vector<Entry> entries, files;
     if (!Walk(root, L"", entries))
-        return L"The mod has too many files.";
+        return Tw("The mod has too many files.");
     uint64_t total = 0;
     for (const Entry& entry : entries) {
         const std::wstring lower = Lower(entry.path);
         if (IsExtra(lower))
             continue;
         if (entry.link)
-            return L"The mod contains a link (" + entry.path + L"), which the launcher does not install.";
+            return Tw("The mod contains a link ({0}), which the launcher does not install.", { entry.path });
         const std::wstring extension = Extension(entry.path);
         for (const wchar_t* refused : kRefused)
             if (extension == refused)
-                return L"The mod contains a program or script (" + entry.path + L"), which the launcher does not install.";
+                return Tw("The mod contains a program or script ({0}), which the launcher does not install.", { entry.path });
         total += entry.size;
         files.push_back(entry);
     }
     if (files.empty())
-        return L"The mod has no files besides its mod.json.";
+        return Tw("The mod has no files besides its mod.json.");
     if (total > kMaxInstalledBytes)
-        return L"The mod is larger than the launcher accepts.";
+        return Tw("The mod is larger than the launcher accepts.");
 
     // Its own folder, mods\<id>\: an earlier version's goes first (its place in the load order and whether it is
     // on are kept); a folder of that name that is not a mod (the player's own files) is left alone.
@@ -772,9 +773,9 @@ std::wstring InstallZip(const std::wstring& zip, const ModInfo* expected, bool& 
     for (const char* taken : { "characters", "maps", "meshes", "interfc", "audio", "dialogue", "pak", "gameinfo", "movies",
              "fonts", "scripts", "anims", "effects", "levels", "sound", "text" })
         if (mod.id == taken)
-            return L"\"" + Wide(mod.id) + L"\" is the name of one of the game's own folders: the mod needs another id.";
+            return Tw("\"{0}\" is the name of one of the game's own folders: the mod needs another id.", { Wide(mod.id) });
     if (!previous && Exists(folder))
-        return L"mods\\" + Wide(mod.id) + L" already exists and is not a mod (it has no mod.json). Move it away first.";
+        return Tw("mods\\{0} already exists and is not a mod (it has no mod.json). Move it away first.", { Wide(mod.id) });
     const std::vector<modroots::Entry> orderBefore = modroots::ReadLoadOrder(ModsDir());
     if (previous) {
         Note(L"Removing version " + Wide(previous->version));
@@ -785,7 +786,7 @@ std::wstring InstallZip(const std::wstring& zip, const ModInfo* expected, bool& 
         MakeDirectories(Parent(to));
         if (!CopyFileW((root + L"\\" + file.path).c_str(), to.c_str(), TRUE)) {
             DeleteTree(folder);
-            return L"Could not copy " + file.path + L" (is the drive full?).";
+            return Tw("Could not copy {0} (is the drive full?).", { file.path });
         }
         Note(L"mods\\" + Wide(mod.id) + L"\\" + file.path);
     }
@@ -800,7 +801,7 @@ std::wstring InstallZip(const std::wstring& zip, const ModInfo* expected, bool& 
         ",\r\n  \"installed\": " + JsonQuote(Today()) + ",\r\n  \"approved\": " + (mod.approved ? "true" : "false") + "\r\n}\r\n";
     if (!WriteWholeFile(record + L"\\mod.json", text.data(), text.size())) { // (what makes the folder a mod)
         DeleteTree(folder);
-        return L"Could not write the mod's mod.json in mods\\" + Wide(mod.id) + L".";
+        return Tw("Could not write the mod's mod.json in mods\\{0}.", { Wide(mod.id) });
     }
     const std::wstring preview = PreviewIn(root);
     if (!preview.empty())
@@ -817,14 +818,15 @@ std::wstring InstallZip(const std::wstring& zip, const ModInfo* expected, bool& 
         order.insert(order.begin() + std::min<ptrdiff_t>(before - orderBefore.begin(), ptrdiff_t(order.size())), entry);
     });
     ok = true;
-    return Wide(mod.name) + L" " + Wide(mod.version) + (previous ? L" is updated." : L" is installed.") +
-           L" It takes effect the next time the game starts.";
+    return Tw(previous ? "{0} {1} is updated. It takes effect the next time the game starts."
+                       : "{0} {1} is installed. It takes effect the next time the game starts.",
+        { Wide(mod.name), Wide(mod.version) });
 }
 
 void InstallFromCatalogue(const ModInfo entry)
 {
     BeginOperation();
-    SetActivity(L"Downloading " + Wide(entry.name) + L"...");
+    SetActivity(Tw("Downloading {0}...", { Wide(entry.name) }));
     g_Transfer.done = 0;
     g_Transfer.total = entry.size;
     g_Transfer.cancel = false;
@@ -839,18 +841,19 @@ void InstallFromCatalogue(const ModInfo entry)
         g_Downloading = false;
     }
     if (ok && !entry.sha256.empty()) {
-        SetActivity(L"Checking " + Wide(entry.name) + L"...");
+        SetActivity(Tw("Checking {0}...", { Wide(entry.name) }));
         const std::string hash = Sha256File(zip);
         if (hash != entry.sha256) {
             ok = false;
-            error = hash.empty() ? L"The downloaded file could not be read."
-                                 : L"The downloaded file is not the one that was approved (its SHA-256 differs). Nothing was installed.";
+            error = hash.empty() ? Tw("The downloaded file could not be read.")
+                                 : Tw("The downloaded file is not the one that was approved (its SHA-256 differs). Nothing "
+                                      "was installed.");
         } else {
             Note(L"SHA-256 matches the approved file");
         }
     }
     if (ok) {
-        SetActivity(L"Installing " + Wide(entry.name) + L"...");
+        SetActivity(Tw("Installing {0}...", { Wide(entry.name) }));
         error = InstallZip(zip, &entry, ok);
     }
     if (IsWeb(entry.download))
@@ -864,7 +867,7 @@ void InstallFromFile(const std::wstring zip)
 {
     BeginOperation();
     g_Transfer.cancel = false;
-    SetActivity(L"Installing " + zip.substr(zip.find_last_of(L"\\/") + 1) + L"...");
+    SetActivity(Tw("Installing {0}...", { zip.substr(zip.find_last_of(L"\\/") + 1) }));
     bool ok = false;
     const std::wstring outcome = InstallZip(zip, nullptr, ok);
     Rescan();
@@ -878,14 +881,14 @@ void Remove(const std::string id)
     for (const ModInfo& mod : ReadInstalled()) {
         if (mod.id != id)
             continue;
-        SetActivity(L"Removing " + Wide(mod.name) + L"...");
+        SetActivity(Tw("Removing {0}...", { Wide(mod.name) }));
         for (const std::wstring& file : mod.files)
             Note(L"Removed mods\\" + file);
         if (!mod.flat)
             Note(L"Removed mods\\" + Wide(mod.id));
         RemoveFiles(mod);
         Rescan();
-        Finish(Wide(mod.name) + L" is removed.", false);
+        Finish(Tw("{0} is removed.", { Wide(mod.name) }), false);
         SetActivity(L"");
         return;
     }
@@ -905,8 +908,8 @@ void SetEnabled(const std::string id, bool enabled)
     });
     Rescan();
     if (found)
-        Finish(enabled ? L"Turned on. It takes effect the next time the game starts."
-                       : L"Turned off: its files stay, the game no longer reads them from its next start.", false);
+        Finish(enabled ? Tw("Turned on. It takes effect the next time the game starts.")
+                       : Tw("Turned off: its files stay, the game no longer reads them from its next start."), false);
 }
 
 void Move(const std::string id, int by)
@@ -991,7 +994,7 @@ ModsSnapshot ModsRead()
 std::wstring ModsActivity()
 {
     std::lock_guard<std::mutex> g(g_Lock);
-    return g_Activity.empty() && !g_Tasks.empty() ? L"Working..." : g_Activity;
+    return g_Activity.empty() && !g_Tasks.empty() ? Tw("Working...") : g_Activity;
 }
 
 float ModsProgress()

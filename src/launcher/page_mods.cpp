@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <map>
 
+#include "launcher/lang.h"
 #include "launcher/mods.h"
 #include "launcher/net.h"
 #include "launcher/ui.h"
@@ -110,14 +111,16 @@ void Preview(const std::string& key, const std::string& name, float width)
 
 const char* const kDot = "  \xC2\xB7  "; // a middle dot between facts
 
-// A date (YYYY-MM-DD) as "20 Dec 2026".
+// A date (YYYY-MM-DD) as "20 Dec 2026", in the launcher's language.
 std::string DateText(const std::string& date)
 {
-    static const char* const kMonths[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+    static const char* const kMonths[] = { N_("Jan"), N_("Feb"), N_("Mar"), N_("Apr"), N_("May"), N_("Jun"), N_("Jul"),
+        N_("Aug"), N_("Sep"), N_("Oct"), N_("Nov"), N_("Dec") };
     int year = 0, month = 0, day = 0;
     if (sscanf(date.c_str(), "%d-%d-%d", &year, &month, &day) != 3 || month < 1 || month > 12 || day < 1 || day > 31)
         return date;
-    return std::to_string(day) + " " + kMonths[month - 1] + " " + std::to_string(year);
+    // {0} the day, {1} the month's short name, {2} the year
+    return Tf("{0} {1} {2}", { std::to_string(day), T(kMonths[month - 1]), std::to_string(year) });
 }
 
 // "Published 20 Dec 2026 · Updated 4 Jan 2027" (what is known of it).
@@ -125,37 +128,61 @@ std::string DatesText(const ModInfo& mod)
 {
     std::string text;
     if (!mod.added.empty())
-        text = "Published " + DateText(mod.added);
+        text = Tf("Published {0}", { DateText(mod.added) });
     if (!mod.updated.empty())
-        text += (text.empty() ? "" : kDot) + ("Updated " + DateText(mod.updated));
+        text += (text.empty() ? "" : kDot) + Tf("Updated {0}", { DateText(mod.updated) });
     return text;
+}
+
+// A category's name in the launcher's language (mods name theirs in English).
+const char* CategoryText(const std::string& category)
+{
+    static const char* const kNames[] = { N_("Gameplay"), N_("Characters"), N_("Maps"), N_("Skins"), N_("Weapons"),
+        N_("Music"), N_("Audio"), N_("Interface"), N_("Other") };
+    for (const char* name : kNames)
+        if (category == name)
+            return T(name);
+    return category.c_str();
+}
+
+float BadgeWidth(const char* text)
+{
+    ImGui::PushFont(g_Ui.caption);
+    const float width = ImGui::CalcTextSize(text).x + S(14);
+    ImGui::PopFont();
+    return width;
 }
 
 // A mod's labels on one line: its category, where it comes from, and its state.
 void Badges(const ModInfo& mod, bool approved, bool installed, bool off)
 {
-    Badge(mod.category.c_str(), colour::kAccent);
-    ImGui::SameLine(0, S(6));
+    // On one line while they fit; a label that does not goes to the next line.
+    bool first = true;
+    const auto badge = [&first](const char* text, ImU32 tint) {
+        if (!first) {
+            ImGui::SameLine(0, S(6));
+            if (BadgeWidth(text) > ImGui::GetContentRegionAvail().x)
+                ImGui::NewLine();
+        }
+        first = false;
+        Badge(text, tint);
+    };
+    badge(CategoryText(mod.category), colour::kAccent);
     if (approved)
-        Badge("Approved", colour::kGood);
+        badge(T("Approved"), colour::kGood);
     else
-        Badge("From a file", colour::kMuted);
-    if (installed) {
-        ImGui::SameLine(0, S(6));
-        Badge("Installed", colour::kMuted);
-    }
-    if (off) {
-        ImGui::SameLine(0, S(6));
-        Badge("Off", colour::kBad);
-    }
+        badge(T("From a file"), colour::kMuted);
+    if (installed)
+        badge(T("Installed"), colour::kMuted);
+    if (off)
+        badge(T("Off"), colour::kBad);
 }
 
 std::string SizeText(uint64_t bytes)
 {
-    char text[32]; // always in MB; a small mod's with two decimals
-    snprintf(text, sizeof text, bytes >= 10 << 20 ? "%.0f MB" : bytes >= 1 << 20 ? "%.1f MB" : "%.2f MB",
-        std::max(bytes / 1048576.0, bytes ? 0.01 : 0.0));
-    return text;
+    // always in MB; a small mod's with two decimals
+    const double size = std::max(bytes / 1048576.0, bytes ? 0.01 : 0.0);
+    return Tf("{0} MB", { NumberText(size, bytes >= 10 << 20 ? 0 : bytes >= 1 << 20 ? 1 : 2) });
 }
 
 std::string Lowered(std::string text)
@@ -199,14 +226,14 @@ void Card(const ModInfo& mod, float width, float height, bool busy)
         ImGui::PopFont();
         Badges(mod, true, installed != nullptr, installed && !installed->enabled);
         ImGui::PushFont(g_Ui.caption);
-        std::string facts = "by " + mod.author + kDot + "v" + mod.version;
+        std::string facts = Tf("by {0}", { mod.author }) + kDot + "v" + mod.version;
         if (mod.size)
             facts += kDot + SizeText(mod.size);
         MutedText(facts.c_str());
         if (!mod.added.empty()) // (each date on its line: both do not fit a card's width)
-            MutedText(("Published " + DateText(mod.added)).c_str());
+            MutedText(Tf("Published {0}", { DateText(mod.added) }).c_str());
         if (!mod.updated.empty())
-            MutedText(("Updated " + DateText(mod.updated)).c_str());
+            MutedText(Tf("Updated {0}", { DateText(mod.updated) }).c_str());
         ImGui::PopFont();
 
         // The description takes the whole lines that fit above the button; the rest is in a tooltip.
@@ -228,13 +255,13 @@ void Card(const ModInfo& mod, float width, float height, bool busy)
 
         ImGui::BeginDisabled(busy);
         if (!installed) {
-            if (AccentButton("Install", ImVec2(-FLT_MIN, 0)))
+            if (AccentButton(Label("Install", "action").c_str(), ImVec2(-FLT_MIN, 0)))
                 ModsInstall(mod);
         } else if (installed->version != mod.version) {
-            if (AccentButton(("Update to v" + mod.version).c_str(), ImVec2(-FLT_MIN, 0)))
+            if (AccentButton((Tf("Update to v{0}", { mod.version }) + "###action").c_str(), ImVec2(-FLT_MIN, 0)))
                 ModsInstall(mod);
         } else {
-            if (ImGui::Button("Remove", ImVec2(-FLT_MIN, 0)))
+            if (ImGui::Button(Label("Remove", "action").c_str(), ImVec2(-FLT_MIN, 0)))
                 g_ConfirmRemove = mod.id;
         }
         ImGui::EndDisabled();
@@ -246,25 +273,30 @@ void Card(const ModInfo& mod, float width, float height, bool busy)
 
 void Browse(bool busy)
 {
-    ImGui::SetNextItemWidth(S(240));
-    ImGui::InputTextWithHint("##search", "Search mods...", g_Search, sizeof g_Search);
+    ImGui::SetNextItemWidth(S(220));
+    ImGui::InputTextWithHint("##search", T("Search mods..."), g_Search, sizeof g_Search);
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(S(150));
-    if (ImGui::BeginCombo("##category", g_Category ? kModCategories[g_Category - 1] : "All categories")) {
-        if (ImGui::Selectable("All categories", g_Category == 0))
+    ImGui::SetNextItemWidth(S(200));
+    if (ImGui::BeginCombo("##category", g_Category ? CategoryText(kModCategories[g_Category - 1]) : T("All categories"))) {
+        if (ImGui::Selectable(T("All categories"), g_Category == 0))
             g_Category = 0;
         for (int i = 0; i < int(std::size(kModCategories)); ++i)
-            if (ImGui::Selectable(kModCategories[i], g_Category == i + 1))
+            if (ImGui::Selectable(CategoryText(kModCategories[i]), g_Category == i + 1))
                 g_Category = i + 1;
         ImGui::EndCombo();
     }
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(S(170));
-    static const char* const kSorts[] = { "Featured first", "Newest first", "By name" };
-    ImGui::Combo("##sort", &g_Sort, kSorts, 3);
+    ImGui::SetNextItemWidth(S(200));
+    static const char* const kSorts[] = { N_("Featured first"), N_("Newest first"), N_("By name") };
+    if (ImGui::BeginCombo("##sort", T(kSorts[g_Sort]))) {
+        for (int i = 0; i < 3; ++i)
+            if (ImGui::Selectable(T(kSorts[i]), g_Sort == i))
+                g_Sort = i;
+        ImGui::EndCombo();
+    }
     ImGui::SameLine();
     ImGui::BeginDisabled(busy);
-    if (ImGui::Button("Refresh"))
+    if (ImGui::Button(T("Refresh")))
         ModsRefreshCatalogue();
     ImGui::EndDisabled();
 
@@ -275,10 +307,10 @@ void Browse(bool busy)
     }
     if (!g_Mods.catalogueLoaded) {
         if (g_Mods.catalogueNote.empty())
-            MutedText("Loading the list of mods...");
+            MutedText(T("Loading the list of mods..."));
         else
-            MutedText("The list of approved mods comes from the HighGround-mods repository on GitHub. Mods you already "
-                      "have can still be installed from a file, on the Installed tab.");
+            MutedText(T("The list of approved mods comes from the HighGround-mods repository on GitHub. Mods you already "
+                        "have can still be installed from a file, on the Installed tab."));
         return;
     }
 
@@ -301,9 +333,9 @@ void Browse(bool busy)
         return std::max(a->added, a->updated) > std::max(b->added, b->updated);
     });
     if (shown.empty()) {
-        MutedText(g_Mods.catalogue.empty() ? "No mod has been approved yet. Yours could be the first: see \"Make or share "
-                                             "a mod\"."
-                                           : "No mod matches.");
+        MutedText(g_Mods.catalogue.empty() ? T("No mod has been approved yet. Yours could be the first: see \"Make or "
+                                               "share a mod\".")
+                                           : T("No mod matches."));
         return;
     }
 
@@ -328,8 +360,11 @@ std::wstring ChooseZip()
     wchar_t file[MAX_PATH] = {};
     OPENFILENAMEW ofn = { sizeof(ofn) };
     ofn.hwndOwner = g_Ui.window;
-    ofn.lpstrTitle = L"Choose a mod";
-    ofn.lpstrFilter = L"Mods (*.zip)\0*.zip\0";
+    const std::wstring title = Tw("Choose a mod");
+    std::wstring filter = Tw("Mods (*.zip)");
+    filter.append(L"\0*.zip\0", 7);
+    ofn.lpstrTitle = title.c_str();
+    ofn.lpstrFilter = filter.c_str();
     ofn.lpstrFile = file;
     ofn.nMaxFile = MAX_PATH;
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR;
@@ -339,33 +374,33 @@ std::wstring ChooseZip()
 void InstalledTab(bool busy)
 {
     ImGui::BeginDisabled(busy);
-    if (AccentButton("Install a mod from a file...")) {
+    if (AccentButton(Label("Install a mod from a file...", "fromfile").c_str())) {
         const std::wstring zip = ChooseZip();
         if (!zip.empty())
             ModsInstallFile(zip);
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button("Open the mods folder")) {
+    if (ImGui::Button(Label("Open the mods folder", "folder").c_str())) {
         const std::wstring folder = g_Ui.exeDir + L"\\mods";
         CreateDirectoryW(folder.c_str(), nullptr);
         ShellExecuteW(g_Ui.window, L"open", folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     }
     ImGui::SameLine();
     ImGui::BeginDisabled(busy);
-    if (ImGui::Button("Look again"))
+    if (ImGui::Button(T("Look again")))
         ModsRescan();
     ImGui::EndDisabled();
     ImGui::PushFont(g_Ui.caption);
-    MutedText("A mod from a file has not been checked by anyone: install only what you trust. The launcher never "
-              "installs programs or scripts, only game data.");
+    MutedText(T("A mod from a file has not been checked by anyone: install only what you trust. The launcher never "
+                "installs programs or scripts, only game data."));
     ImGui::PopFont();
 
     if (ImGui::BeginChild("installed", ImVec2(0, 0))) {
         if (g_Mods.installed.empty())
-            MutedText("No mod is installed. A mod gets a folder of its own in the mods folder.");
+            MutedText(T("No mod is installed. A mod gets a folder of its own in the mods folder."));
         else if (g_Mods.installed.size() > 1)
-            MutedText("When two mods have the same file, the one higher in this list wins.");
+            MutedText(T("When two mods have the same file, the one higher in this list wins."));
         for (size_t row = 0; row < g_Mods.installed.size(); ++row) {
             const ModInfo& mod = g_Mods.installed[row];
             ImGui::PushID(mod.id.c_str());
@@ -388,7 +423,7 @@ void InstalledTab(bool busy)
                 std::string dates = DatesText(mod);
                 if (dates.empty() && entry && entry->version == mod.version)
                     dates = DatesText(*entry);
-                const std::string facts = "by " + (mod.author.empty() ? std::string("?") : mod.author) + kDot + "v" +
+                const std::string facts = Tf("by {0}", { mod.author.empty() ? std::string("?") : mod.author }) + kDot + "v" +
                     (mod.version.empty() ? std::string("?") : mod.version) + kDot + SizeText(mod.size) +
                     (dates.empty() ? "" : kDot + dates);
                 MutedText(facts.c_str());
@@ -396,15 +431,15 @@ void InstalledTab(bool busy)
                 const ModInfo* listed = FindCatalogue(mod.id);
                 ImGui::BeginDisabled(busy);
                 if (listed && listed->version != mod.version) {
-                    if (AccentButton(("Update to v" + listed->version).c_str()))
+                    if (AccentButton((Tf("Update to v{0}", { listed->version }) + "###update").c_str()))
                         ModsInstall(*listed);
                     ImGui::SameLine();
                 }
-                if (ImGui::Button("Remove"))
+                if (ImGui::Button(Label("Remove", "remove").c_str()))
                     g_ConfirmRemove = mod.id;
                 if (!mod.flat) { // (a mod of an earlier version, its files in the mods folder itself, is always read)
                     ImGui::SameLine();
-                    if (ImGui::Button(mod.enabled ? "Turn off" : "Turn on"))
+                    if (ImGui::Button(Label(mod.enabled ? "Turn off" : "Turn on", "onoff").c_str()))
                         ModsSetEnabled(mod.id, !mod.enabled);
                     const bool up = row > 0 && !g_Mods.installed[row - 1].flat;
                     const bool down = row + 1 < g_Mods.installed.size();
@@ -413,14 +448,14 @@ void InstalledTab(bool busy)
                     if (ImGui::ArrowButton("up", ImGuiDir_Up))
                         ModsMove(mod.id, -1);
                     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                        ImGui::SetTooltip("Move up: it wins over the mods below it");
+                        ImGui::SetTooltip("%s", T("Move up: it wins over the mods below it"));
                     ImGui::EndDisabled();
                     ImGui::SameLine(0, S(4));
                     ImGui::BeginDisabled(!down);
                     if (ImGui::ArrowButton("down", ImGuiDir_Down))
                         ModsMove(mod.id, +1);
                     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                        ImGui::SetTooltip("Move down");
+                        ImGui::SetTooltip("%s", T("Move down"));
                     ImGui::EndDisabled();
                 }
                 ImGui::EndDisabled();
@@ -432,11 +467,13 @@ void InstalledTab(bool busy)
         }
         if (g_Mods.looseFiles) {
             ImGui::Dummy(ImVec2(0, S(6)));
-            char text[200];
-            snprintf(text, sizeof text, "%d other file%s in the mods folder itself %s not brought by a mod (your own "
-                                        "files). They win over every mod, and the launcher leaves them alone.",
-                g_Mods.looseFiles, g_Mods.looseFiles == 1 ? "" : "s", g_Mods.looseFiles == 1 ? "was" : "were");
-            MutedText(text);
+MutedText(g_Mods.looseFiles == 1
+                          ? T("1 other file in the mods folder itself was not brought by a mod (your own file). It wins over "
+                              "every mod, and the launcher leaves it alone.")
+                          : Tf("{0} other files in the mods folder itself were not brought by a mod (your own files). They "
+                               "win over every mod, and the launcher leaves them alone.",
+                                { std::to_string(g_Mods.looseFiles) })
+                                .c_str());
         }
     }
     ImGui::EndChild();
@@ -448,77 +485,85 @@ void HowTo()
 {
     if (!ImGui::BeginChild("howto", ImVec2(0, 0)))
         return ImGui::EndChild();
-    SectionTitle("What a mod is");
-    ImGui::TextWrapped("The game reads any file in the mods folder in place of its own file of the same name and folder: "
-                       "characters, maps, textures, sounds, text. A mod is a .zip that holds those files laid out as in "
-                       "the mods folder, a mod.json that describes it, and a picture:");
+    SectionTitle(T("What a mod is"));
+    ImGui::TextWrapped("%s", T("The game reads any file in the mods folder in place of its own file of the same name and "
+                             "folder: characters, maps, textures, sounds, text. A mod is a .zip that holds those files "
+                             "laid out as in the mods folder, a mod.json that describes it, and a picture:"));
     if (ImGui::BeginTable("layout", 2, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg)) {
         ImGui::TableSetupColumn("file", ImGuiTableColumnFlags_WidthFixed, S(190));
         ImGui::TableSetupColumn("what", ImGuiTableColumnFlags_WidthStretch);
         static const char* const kRows[][2] = {
             { "mod.json", "{ \"id\": \"my-mod\", \"name\": \"My mod\", \"version\": \"1.0\", \"author\": \"You\", "
                           "\"category\": \"Characters\", \"description\": \"What it changes.\" }" },
-            { "preview.jpg", "A 16:9 picture shown in this list (optional; preview.png works too)." },
-            { "characters\\..., maps\\...", "The mod's files, in the folders they have in the mods folder." },
+            { "preview.jpg", N_("A 16:9 picture shown in this list (optional; preview.png works too).") },
+            { "characters\\..., maps\\...", N_("The mod's files, in the folders they have in the mods folder.") },
         };
         for (const auto& row : kRows) {
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(row[0]);
             ImGui::TableNextColumn();
-            ImGui::TextWrapped("%s", row[1]);
+            ImGui::TextWrapped("%s", T(row[1]));
         }
         ImGui::EndTable();
     }
-    ImGui::TextWrapped("Categories: Gameplay, Characters, Maps, Skins, Weapons, Music, Audio, Interface, Other. The id is 2 to 48 lowercase letters, "
-                       "digits, '-' or '_', and never changes between versions.");
+    ImGui::TextWrapped("%s", T("The category is one of these, written in English: Gameplay, Characters, Maps, Skins, "
+                             "Weapons, Music, Audio, Interface, Other. The id is 2 to 48 lowercase letters, digits, '-' "
+                             "or '_', and never changes between versions."));
 
-    SectionTitle("Installing");
-    ImGui::TextWrapped("Installing gives the mod a folder of its own in the mods folder (mods\\<its id>); removing it "
-                       "deletes that folder. A mod can be turned off without removing it. When two mods have the same "
-                       "file, the one higher in the Installed list wins. A folder with a mod.json that you put into the "
-                       "mods folder yourself is a mod too. Mods take effect the next time the game starts.");
+    SectionTitle(T("Installing"));
+    ImGui::TextWrapped("%s", T("Installing gives the mod a folder of its own in the mods folder (mods\\<its id>); removing "
+                             "it deletes that folder. A mod can be turned off without removing it. When two mods have "
+                             "the same file, the one higher in the Installed list wins. A folder with a mod.json that "
+                             "you put into the mods folder yourself is a mod too. Mods take effect the next time the "
+                             "game starts."));
 
-    SectionTitle("Sharing");
-    ImGui::TextWrapped("Approved mods are listed in the HighGround-mods repository on GitHub. To propose yours, open a "
-                       "\"Submit a mod\" issue there with the .zip and a picture. Once it has been looked at and "
-                       "approved, it appears on the Browse tab for everyone, with its SHA-256 so the launcher installs "
-                       "exactly the file that was approved.");
+    SectionTitle(T("Sharing"));
+    ImGui::TextWrapped("%s", T("Approved mods are listed in the HighGround-mods repository on GitHub. To propose yours, "
+                             "open a \"Submit a mod\" issue there with the .zip and a picture. Once it has been looked "
+                             "at and approved, it appears on the Browse tab for everyone, with its SHA-256 so the "
+                             "launcher installs exactly the file that was approved."));
     ImGui::Dummy(ImVec2(0, S(4)));
-    if (AccentButton("Open HighGround-mods"))
+    if (AccentButton(Label("Open HighGround-mods", "repository").c_str()))
         ShellExecuteW(g_Ui.window, L"open", kRepository, nullptr, nullptr, SW_SHOWNORMAL);
     ImGui::SameLine();
-    if (ImGui::Button("Open the modding guide"))
+    if (ImGui::Button(Label("Open the modding guide", "guide").c_str()))
         ShellExecuteW(g_Ui.window, L"open", kGuide, nullptr, nullptr, SW_SHOWNORMAL);
     ImGui::EndChild();
 }
 
 void RemoveDialog()
 {
-    if (!g_ConfirmRemove.empty() && !ImGui::IsPopupOpen("Remove the mod"))
-        ImGui::OpenPopup("Remove the mod");
+    if (!g_ConfirmRemove.empty() && !ImGui::IsPopupOpen("###removemod"))
+        ImGui::OpenPopup("###removemod");
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(S(460), 0));
-    if (!ImGui::BeginPopupModal("Remove the mod", nullptr, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoResize))
+    if (!ImGui::BeginPopupModal(Label("Remove the mod", "removemod").c_str(), nullptr, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoResize))
         return;
     const ModInfo* mod = FindInstalled(g_ConfirmRemove);
     bool close = !mod;
     if (mod) {
+        const std::string count = std::to_string(mod->fileCount);
+        std::string question;
         if (mod->flat)
-            ImGui::TextWrapped("Remove \"%s\"? The %d file%s it brought into the mods folder will be deleted.", mod->name.c_str(),
-                mod->fileCount, mod->fileCount == 1 ? "" : "s");
+            question = mod->fileCount == 1
+                ? Tf("Remove \"{0}\"? The file it brought into the mods folder will be deleted.", { mod->name })
+                : Tf("Remove \"{0}\"? The {1} files it brought into the mods folder will be deleted.", { mod->name, count });
         else
-            ImGui::TextWrapped("Remove \"%s\"? Its folder mods\\%s and the %d file%s in it will be deleted. To keep "
-                               "it for later, turn it off instead.", mod->name.c_str(), mod->id.c_str(), mod->fileCount,
-                mod->fileCount == 1 ? "" : "s");
+            question = mod->fileCount == 1
+                ? Tf("Remove \"{0}\"? Its folder mods\\{1} and the file in it will be deleted. To keep it for later, "
+                     "turn it off instead.", { mod->name, mod->id })
+                : Tf("Remove \"{0}\"? Its folder mods\\{1} and the {2} files in it will be deleted. To keep it for "
+                     "later, turn it off instead.", { mod->name, mod->id, count });
+        ImGui::TextWrapped("%s", question.c_str());
         ImGui::Dummy(ImVec2(0, S(6)));
-        if (DangerButton("Remove", ImVec2(S(140), 0))) {
+        if (DangerButton(T("Remove"), ImVec2(S(140), 0))) {
             ModsRemove(mod->id);
             close = true;
         }
         ImGui::SameLine();
-        if (ImGui::Button("Cancel", ImVec2(S(140), 0)) || CancelPressed())
+        if (ImGui::Button(T("Cancel"), ImVec2(S(140), 0)) || CancelPressed())
             close = true;
         ImGui::SetItemDefaultFocus();
     }
@@ -542,14 +587,14 @@ void ModsPage()
     const std::wstring activity = ModsActivity();
     const bool busy = !activity.empty();
 
-    PageTitle("Mods");
+    PageTitle(T("Mods"));
     // One line, always there so the page does not jump: what is running, or how the last request ended.
     if (busy) {
         const float progress = ModsProgress();
         ImGui::TextUnformatted(Utf8(activity).c_str());
         if (progress >= 0.0f) {
             ImGui::SameLine();
-            if (ImGui::SmallButton("Cancel"))
+            if (ImGui::SmallButton(T("Cancel")))
                 ModsCancel();
             SaberBar(progress, ImVec2(ImGui::GetContentRegionAvail().x, S(30)));
         }
@@ -558,21 +603,20 @@ void ModsPage()
         ImGui::TextWrapped("%s", Utf8(g_Mods.message).c_str());
         ImGui::PopStyleColor();
     } else {
-        MutedText("Mods replace or add game files. They take effect the next time the game starts.");
+        MutedText(T("Mods replace or add game files. They take effect the next time the game starts."));
     }
 
     if (ImGui::BeginTabBar("mods")) {
-        if (ImGui::BeginTabItem("Browse")) {
+        if (ImGui::BeginTabItem(Label("Browse", "browse").c_str())) {
             Browse(busy);
             ImGui::EndTabItem();
         }
-        char installed[48];
-        snprintf(installed, sizeof installed, "Installed (%d)###installed", int(g_Mods.installed.size()));
-        if (ImGui::BeginTabItem(installed)) {
+        const std::string installed = Tf("Installed ({0})", { std::to_string(g_Mods.installed.size()) }) + "###installed";
+        if (ImGui::BeginTabItem(installed.c_str())) {
             InstalledTab(busy);
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Make or share a mod")) {
+        if (ImGui::BeginTabItem(Label("Make or share a mod", "howto").c_str())) {
             HowTo();
             ImGui::EndTabItem();
         }

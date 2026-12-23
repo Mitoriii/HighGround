@@ -5,6 +5,12 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ## [Unreleased]
 
+### The launcher
+
+- **In five languages.** The launcher now speaks English, French, Italian, German and Spanish. It starts in
+  the language of Windows when it has it (English otherwise), and the menu at the foot of the sidebar changes
+  the language at any time; the choice is kept in `settings.ini` (`[Launcher] Language=`).
+
 ### Mods
 
 - **A folder per mod.** The launcher now installs each mod into its own folder, `mods\<id>\`, instead of

@@ -1,9 +1,8 @@
 # The launcher
 
 `swrots.exe` opens a launcher before the game: **Play** (or **Install**), **Settings**, **Controls** and
-**Mods**. It works with the mouse, the keyboard (arrows, Enter, Esc) or a controller (D-pad or left stick, A, B). It is in
-English for now; its language menu already lists French, Italian, German and Spanish, greyed out until they
-are translated. (The game's own language is a [setting](settings.md).)
+**Mods**. It works with the mouse, the keyboard (arrows, Enter, Esc) or a controller (D-pad or left stick, A, B). It
+speaks English, French, Italian, German and Spanish: see [Language](#language).
 
 To start the game without the launcher, run `swrots.exe --play`: for a shortcut of your own, Steam, or another
 launcher. Without the game files there is nothing to play, so the launcher opens anyway.
@@ -36,6 +35,20 @@ Two tabs; changes are written at once, as on the Settings page.
 - **Controller**: the controller's layout, for reference. It is the game's own and is not changed here.
 
 `settings.ini` and `controls.ini` can still be edited by hand.
+
+## Language
+
+The launcher starts in the language of Windows when it has it (French, Italian, German, Spanish), and in
+English otherwise. The menu at the foot of the sidebar changes it at any time, at once; the choice is kept in
+`settings.ini`:
+
+```ini
+[Launcher]
+Language=French   ; English, French, Italian, German or Spanish; without this line, the language of Windows
+```
+
+This is the launcher's language only. The game's own language is a [setting](settings.md) (**Game language**),
+and what a mod says about itself is shown as its author wrote it.
 
 ## Version and updates
 
@@ -113,3 +126,18 @@ page (`page_play.cpp`, `page_settings.cpp`, `page_mods.cpp`), the mod manager wi
 Installing and uninstalling the game are `src/core/install.cpp`. When **Play** is pressed, the launcher starts
 `swrots.exe --play` and exits, so the game runs in a process of its own. The launcher writes
 `logs\launcher.log`; the game's own logs are not touched by it.
+
+### Translations
+
+Every text the launcher shows is written in English in the code and passed through `T()` (`lang.h`); a
+language is a list of "English text, its text" pairs in `src/launcher/lang_<code>.cpp`. A text a language does
+not have is shown in English, so nothing breaks when a text is added.
+
+- To correct a translation, edit its line in `lang_fr.cpp`, `lang_it.cpp`, `lang_de.cpp` or `lang_es.cpp`.
+- To add a text, write it in English inside `T("...")` (or `Tf`, `Tw`, `Label`, or `N_("...")` for an entry of
+  a list translated where it is shown), then add it to each language. `{0}`, `{1}`... stand for what the
+  launcher fills in, and may change places in a translation.
+- To add a language, copy a `lang_*.cpp`, translate it, and add it to `Language`, `kNames`, `kKeys`, the list
+  of tables and `SystemLanguage()` in `lang.h` / `lang.cpp`.
+- `python tools/check_translations.py` tells what each language is missing, what it no longer needs, and where
+  `{0}` differs from the English; `--list` prints every English text.
