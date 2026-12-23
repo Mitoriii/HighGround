@@ -25,7 +25,7 @@
 #include "game/aliases.h"
 #include "game/characters.h"
 #include "game/classsetup.h"
-#include "game/revan.h"
+#include "game/borrowedmoves.h"
 #include "game/customchars.h"
 #include "game/custommaps.h"
 #include "game/devmap.h"
@@ -179,7 +179,7 @@ static void StartGame(const void* launchData)
     game::InstallGameFixes();
     game::InstallClassSetup();
     game::InstallCustomCharacters(g_Boot.paths.mods, g_Boot.paths.gameData, g_Boot.paths.cache);
-    game::InstallRevan();
+    game::InstallBorrowedMoves();
     game::InstallVersus();
     game::InstallRoster();
     game::InstallAnimationAliases();

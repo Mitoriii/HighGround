@@ -1,4 +1,4 @@
-// Other duelists' moves for custom characters on Serra Keto's class (see revan.h).
+// Other duelists' moves for custom characters on Serra Keto's class (see borrowedmoves.h).
 //
 // The game's own per-character sequence substitution (0x173AB0 cdecl (A, B), in a character's script turn: when the
 // character's script asks for A, B plays; each class's Init makes its own, e.g. Count Dooku's grapple throws instead of
@@ -18,7 +18,7 @@
 // Its event tree gets Dooku's lightning and grapple sounds (s_serra: entries she has not, keyed by sequences she never
 // plays and his grapple animations), its attack table his grapple rows for the computer.
 
-#include "game/revan.h"
+#include "game/borrowedmoves.h"
 
 #include <windows.h>
 
@@ -145,7 +145,7 @@ struct Fighter {
     uint32_t palmBlast = 0, launchBlast = 0; // the palm blast effect slots (as Dooku's instance +0x434 / +0x438)
     bool player = false;
     ULONGLONG lastStorm = 0, nextLook = 0;
-    bool storm = false;                      // asked for in its turn, made in RevanFrame
+    bool storm = false;                      // asked for in its turn, made in BorrowedMovesFrame
     ULONGLONG armedAt = 0;                   // the storm from then on (not in a duel's intro or a round's start)
     bool roundEnded = false;
 };
@@ -285,7 +285,7 @@ bool __fastcall DookuGrabLaunch(uint8_t* self, void*, uint32_t, uint32_t)
 // The storm's cast: a hand raised (the lightning's own start, Serra's ForceStun animation), handed back after.
 bool __fastcall StormCast(uint8_t* self, void*, uint32_t, uint32_t)
 {
-    if (Declare(&g_StormHandle, "Revan_ForceStorm", "Dooku_Frc_Light_In", 0.8f)) {
+    if (Declare(&g_StormHandle, "Custom_ForceStorm", "Dooku_Frc_Light_In", 0.8f)) {
         *reinterpret_cast<uint8_t*>(uintptr_t(Va(0x00696531))) = 1;
         *reinterpret_cast<uint8_t*>(uintptr_t(Va(0x00696537))) = 1;
         *reinterpret_cast<const char**>(uintptr_t(Va(0x006964B8))) = kDuelMapTag;
@@ -297,7 +297,7 @@ bool __fastcall StormCast(uint8_t* self, void*, uint32_t, uint32_t)
     return Finish(0x7E02);
 }
 
-int __cdecl RevanSequences(const char* shortName, ClassSequenceFn* fns, int max)
+int __cdecl BorrowedMovesSequences(const char* shortName, ClassSequenceFn* fns, int max)
 {
     if (_stricmp(shortName, "Serra") != 0 || max < 3)
         return 0;
@@ -310,7 +310,7 @@ int __cdecl RevanSequences(const char* shortName, ClassSequenceFn* fns, int max)
     if (std::any_of(customs.begin(), customs.end(), [](const CustomCharacter& c) { return Wants(c) && c.forceStorm; }))
         fns[count++] = &StormCast;
     if (count)
-        LOG_INFO("Revan: %d moves added to Serra's class", count);
+        LOG_INFO("Borrowed moves: %d moves added to Serra's class", count);
     return count;
 }
 
@@ -320,7 +320,7 @@ void Substitute(uint8_t* classObject, uint32_t from, uint16_t toHandle, const ch
     uint8_t* a = RecordOf(At<uint16_t>(classObject, from));
     uint8_t* b = RecordOf(toHandle);
     if (!a || !b) {
-        LOG_WARN("Revan: %s not made (a sequence missing)", what);
+        LOG_WARN("Borrowed moves: %s not made (a sequence missing)", what);
         return;
     }
     Call(kSubstitute, a, b);
@@ -371,7 +371,7 @@ uint8_t* NearestEnemy(uint8_t* self, float range, std::vector<uint8_t*>* all)
     return best;
 }
 
-void RevanTurn(uint8_t* inst, uint8_t* classObject)
+void BorrowedMovesTurn(uint8_t* inst, uint8_t* classObject)
 {
     {
         uint8_t* character = ScriptCharacter();
@@ -401,7 +401,7 @@ void RevanTurn(uint8_t* inst, uint8_t* classObject)
                 Substitute(classObject, kGrabLaunch, g_LaunchHandle, "Grab_Launch_GB_Human -> Dooku_Grab_Launch_GB");
                 MakePalmBlasts(f);
             }
-            LOG_INFO("Revan: %s fights with%s%s%s", custom->className.c_str(), custom->lightning ? " lightning" : "",
+            LOG_INFO("Borrowed moves: %s fights with%s%s%s", custom->className.c_str(), custom->lightning ? " lightning" : "",
                 DookuGrapples(*custom) ? " Dooku's grapples" : "", custom->forceStorm ? " Force Storm" : "");
         }
         if (custom->lightning)
@@ -437,7 +437,7 @@ void __cdecl SerraRulesHook(uint8_t* inst, uint8_t* classObject)
 {
     reinterpret_cast<void(__cdecl*)(uint8_t*, uint8_t*)>(uintptr_t(kSerraRules))(inst, classObject);
     __try {
-        RevanTurn(inst, classObject);
+        BorrowedMovesTurn(inst, classObject);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
     }
 }
@@ -464,12 +464,12 @@ void AddDookuSounds(std::vector<uint8_t>& data)
     std::vector<uint8_t> donor;
     if (!ReadDiscResource("meshes\\chars\\common\\s_dooku.xbl_xml", donor) &&
         !ReadDiscResource("meshes\\chars\\common\\s_dooku.xml", donor)) {
-        LOG_WARN("Revan: Dooku's event tree is not on the disc; his lightning stays quieter");
+        LOG_WARN("Borrowed moves: Dooku's event tree is not on the disc; his lightning stays quieter");
         return;
     }
     const size_t before = data.size();
     if (AppendEventEntries(data, donor, &DookuSoundEntry))
-        LOG_INFO("Revan: Serra's event tree gets Dooku's lightning and grapple sounds (%zu -> %zu bytes)", before, data.size());
+        LOG_INFO("Borrowed moves: Serra's event tree gets Dooku's lightning and grapple sounds (%zu -> %zu bytes)", before, data.size());
 }
 
 // Dooku's grapple rows (the computer offers moves by their rows) in Serra's attack table: the names she lacks.
@@ -506,7 +506,7 @@ void AddDookuRows(std::vector<uint8_t>& data)
 
 } // namespace
 
-void InstallRevan()
+void InstallBorrowedMoves()
 {
     g_Fighters.clear();
     g_Strikes.clear();
@@ -519,17 +519,17 @@ void InstallRevan()
     const int32_t rel = int32_t(kSerraRules) - int32_t(kSerraRulesCall + 5);
     std::memcpy(call + 1, &rel, 4);
     if (!MatchesCode(kSerraRulesCall, call, 5)) {
-        LOG_WARN("Revan: unexpected code at Serra's rules; no other moves for her class's custom characters");
+        LOG_WARN("Borrowed moves: unexpected code at Serra's rules; no other moves for her class's custom characters");
         return;
     }
     PatchCall(kSerraRulesCall, reinterpret_cast<const void*>(&SerraRulesHook), 5);
-    AddClassSequences(&RevanSequences);
+    AddClassSequences(&BorrowedMovesSequences);
     RegisterResourcePatch("meshes\\chars\\common\\s_serra.xml", &AddDookuSounds);
     if (std::any_of(customs.begin(), customs.end(), [](const CustomCharacter& c) { return DookuGrapples(c); }))
         RegisterResourcePatch("meshes\\chars\\common\\a_serra.csv", &AddDookuRows);
 }
 
-void RevanFrame()
+void BorrowedMovesFrame()
 {
     if (g_Fighters.empty() && g_Strikes.empty() && g_Sparks.empty())
         return;
@@ -553,13 +553,13 @@ void RevanFrame()
             f.storm = false;
             std::vector<uint8_t*> nearby;
             NearestEnemy(character, kStormRange * 1.5f, &nearby);
-            if (At<float>(character, kCharacterHealth) > 0 && !nearby.empty() && PlaySequence(character, "Revan_ForceStorm")) {
+            if (At<float>(character, kCharacterHealth) > 0 && !nearby.empty() && PlaySequence(character, "Custom_ForceStorm")) {
                 for (int i = 0; i < kStrikes; ++i)
                 {
                     uint8_t* target = nearby[size_t(i) % nearby.size()];
                     g_Strikes.push_back({ character, f.id, target, At<uint32_t>(target, 4), now + kFirstStrikeMs + ULONGLONG(i) * kStrikeGapMs });
                 }
-                LOG_INFO("Revan: Force Storm on %zu enemies", nearby.size());
+                LOG_INFO("Borrowed moves: Force Storm on %zu enemies", nearby.size());
             }
         }
         ++it;

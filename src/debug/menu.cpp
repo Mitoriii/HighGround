@@ -17,7 +17,7 @@
 #include "debug/console.h"
 #include "game/characters.h"
 #include "game/customchars.h"
-#include "game/revan.h"
+#include "game/borrowedmoves.h"
 #include "game/custommaps.h"
 #include "game/devmap.h"
 #include "game/freecam.h"
@@ -1124,7 +1124,7 @@ void MenuAfterFrame()
     game::CharactersFrame();
     game::CustomCharactersFrame();
     game::PlayerFrame();
-    game::RevanFrame();
+    game::BorrowedMovesFrame();
     game::DevMapFrame();
 }
 
