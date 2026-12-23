@@ -48,7 +48,7 @@ More: [installing](docs/install.md), [the launcher](docs/launcher.md), and [Linu
   high-DPI displays.
 - **Widescreen**: the game's own 16:9, or true widescreen at any shape (21:9, 32:9; experimental).
 - **Keyboard and mouse**, Xbox and PlayStation controllers (DualShock 4, DualSense) with rumble. The button
-  prompts show your keys after you use the keyboard or mouse.
+  prompts follow what you use: your keys, the Xbox buttons or the PlayStation ones.
 - **No restarts**: level changes and mission restarts happen in the same window, like on the console.
 - **Quit Game** in the menus, for a way out of fullscreen without Alt+F4: on the main menu (under Features) and
   on the screen after the title (under New Game and Load Game). It asks first, in the game's own Yes/No popup.
@@ -61,22 +61,25 @@ More: [installing](docs/install.md), [the launcher](docs/launcher.md), and [Linu
 ### Play your way
 
 - **Any character in story levels**, in any costume or body, changed on the spot from the
-  [debug menu](docs/debug-menu.md)'s Characters tab (or `player IAnakin duel`).
-- **Spawn any character** on your side or against you (`spawn IVader`), and remove them again (`despawn`).
-- **Your own saber colour** (`saber red`, or any colour), which power-ups no longer change.
-- **Free camera** (`freecam`), without the game's shake and zoom. With `set timeScale 0` and `set hud 0`, a simple
+  [console](docs/debug-menu.md) (`/playermodel IAnakin duel`) or the developer menu's Characters tab. Like the
+  commands below, it needs the cheats on: `/helpusobi 1`.
+- **Spawn any character** on your side or against you (`/npc spawn IVader`), and remove them again (`/npc remove`).
+- **Your own saber colour** (`/sabercolor red`, or any colour), which power-ups no longer change.
+- **Free camera** (`/freecam`), without the game's shake and zoom. With `/set timeScale 0` and `/set hud 0`, a simple
   photo mode.
-- **Developer map** (`devmap`): an empty, lit floor to test anything without a mission in the way.
-- **Unlock everything** with the developers' own cheat, `unlockprofile`.
+- **Developer map** (`/devmap`): an empty, lit floor to test anything without a mission in the way.
+- **Unlock everything** with the developers' own cheat, `/unlockprofile`.
 
 ### Launcher
 
 - **[A launcher](docs/launcher.md)** in front of the game, usable with a mouse, keyboard or controller:
   install from your disc image (with a lightsaber for a progress bar), play, or uninstall and choose what goes.
 - **Every setting and key binding** on its Settings and Controls pages, instead of editing `.ini` files.
+- **In five languages**: English, French, Italian, German and Spanish, changed at any time.
 - **A mod manager**: browse the mods approved in
   [HighGround-mods](https://github.com/Mitoriii/HighGround-mods), install or remove them in one click, or
-  install a mod from a `.zip` of your own.
+  install a mod from a `.zip` of your own. Each mod has its own folder, and can be turned off or moved up and down
+  the list when two change the same file.
 - **The version you have**, and a **Check for update** button that compares it with the latest release.
 
 ### Modding
@@ -169,10 +172,11 @@ work, never the game's own files.
 
 ## Roadmap
 
-- PlayStation button icons for PlayStation controllers.
+- **Online play**, in progress: Versus and the game's own two-player Cooperative missions, over the Internet or a
+  local network, with room codes and a list of public rooms.
 - Proper 60 fps and higher (the engine has fixed-step simulation to build on).
-- The launcher in French, Italian, German and Spanish.
-- An in-game settings menu, keyboard as its own player for versus modes, more controllers.
+- An in-game settings menu, keyboard as its own player for versus modes.
+- Nintendo Switch controllers, with their own button prompts.
 - More versus fighters from the disc (the framework for Yoda's slot takes more), and a darker player-2
   bust and HUD portrait for Sith Yoda.
 - Character tools: spawned characters that follow you (as the first mission's Obi-Wan does), and
