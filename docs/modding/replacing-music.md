@@ -109,7 +109,7 @@ files. Share the edit, for example the cut points, and these steps. Post them in
 - **Only same-length names can be swapped** in a level file, and only two tracks are used by no level:
   `mus_ingamebattle02_lp` and `mus_m02b_hallwaybattle01_lp`. A level's cues that name the same track can't
   be given different music: in the duels, the start and the last rounds both play `mus_m14_dotforch_lp`.
-- **An edited level file can crash the game.** In our tests (v0.3.1 and v0.4.0, starting straight into
+- **An edited level file can crash the game.** In our tests (starting straight into
   the level with `map:` in `mods\Default_Xbox.cfg`), the game crashed as it loaded a level file from
   `mods\levels\`, even an unchanged dumped one. Replacing tracks by name, as above, works in every level.
   Giving a level its own track (repointing) needs this to be fixed or better understood.

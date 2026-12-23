@@ -155,7 +155,7 @@ the Emperor's Tomb. Crash reports name game functions from it. It is never commi
 1. Merge `develop` into `main`. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and
    start a new empty `## [Unreleased]` above it.
 2. Tag that commit of `main` with the version, without a "v", and push the tag:
-   `git tag 0.7.0` then `git push origin 0.7.0`.
+   `git tag 0.2.0` then `git push origin 0.2.0`.
 
 The *Build* action then builds the tag and publishes the release: a `.zip` with `swrots.exe`, `core.dll`, the
 licences and the read-me, and the version's section of the changelog as its notes. The launcher's **Check for

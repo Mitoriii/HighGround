@@ -3,8 +3,7 @@
 HighGround is a Windows program, but runs on Linux through Proton (Steam's compatibility layer). These
 steps were performed, reviewed, and submitted by community member chatgipity. Hardware tested includes
 a ROG Ally X handheld, a Lenovo Yoga Slim 7i laptop, and an AMD Ryzen 7 5700X3D desktop. Each device was
-running Bazzite 44, a Fedora-based Linux OS, and tested with Proton Experimental on each release from
-v0.2.1 to v0.3.1. Another user reported playing on a Steam Deck LCD (SteamOS) using Proton GE 10-24.
+running Bazzite 44, a Fedora-based Linux OS, and tested with Proton Experimental. Another user reported playing on a Steam Deck LCD (SteamOS) using Proton GE 10-24.
 
 You need your own copy of the game as an `.iso` ([installing](install.md)). Use the `.iso` itself rather
 than an archive: unpacking archives relies on a Windows tool that Proton may not have.
@@ -46,5 +45,5 @@ The game files, saves, settings and mods stay.
 
 ## Reporting a problem
 
-Include `logs/swrots.log` from that folder. Since v0.3.1 it records the Proton (Wine) version, the GPU,
+Include `logs/swrots.log` from that folder. It records the Proton (Wine) version, the GPU,
 the sound output and the frame rate, so please say which Proton you chose too.
