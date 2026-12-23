@@ -31,8 +31,21 @@ bool ReadGameVariable(const char* name, std::string& value);
 // Sets a game variable, as `set` does. Game thread.
 bool WriteGameVariable(const char* name, const std::string& value);
 
-// Queues a command line (any thread); it runs on the game thread at the next frame.
+// Queues a command line (any thread); it runs on the game thread at the next frame. This is the debug
+// menu's way in: the line is a command as it is, without the console's "/" and whatever the cheats' state.
 void QueueConsoleCommand(const std::string& line);
+// Queues a line typed in the console (any thread): a command starts with "/", and all but a few need the
+// cheats turned on first (/helpusobi 1).
+void QueueTypedCommand(const std::string& line);
+// Whether /helpusobi 1 was typed since the game started.
+bool CheatsEnabled();
+// What can be typed after the "/", sorted by name: for the console's Tab key and its suggestions.
+struct TypedCommandInfo {
+    std::string name;
+    std::string usage; // "<class> [<costume>]   what it does"; empty for an earlier name kept for habit
+    bool free;         // works without the cheats
+};
+const std::vector<TypedCommandInfo>& TypedCommands();
 
 // Game thread, between frames: runs the queued commands.
 void RunQueuedConsoleCommands();

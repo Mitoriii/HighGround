@@ -86,7 +86,8 @@ More: [installing](docs/install.md), [the launcher](docs/launcher.md), and [Linu
 - **[Custom characters](docs/modding/custom-characters.md)** with their own select-screen slot, model, voice,
   sabers, Force powers and intro (`mods\characters`).
 - **[Custom maps](docs/modding/custom-maps.md)** for Versus and the developer map (`mods\maps`).
-- **[Debug menu](docs/debug-menu.md)** with the game's own hidden console and debug displays.
+- **[Console](docs/debug-menu.md)** as in Jedi Outcast (Shift + ², `/helpusobi 1` for the cheats), and a developer menu
+  with the game's own hidden variables and debug displays.
 
 ## Controls
 
@@ -112,7 +113,7 @@ Keys can be rebound, and the mouse sensitivity and walk speed changed, on the la
 | [Linux and Steam Deck](docs/linux.md) | Playing through Proton (community guide) |
 | [Settings](docs/settings.md) | Window, graphics, frame rate, developer options |
 | [Controls](docs/controls.md) | Keyboard, mouse and controllers |
-| [Debug menu](docs/debug-menu.md) | The game's console, variables and debug displays |
+| [Console and developer menu](docs/debug-menu.md) | The console, its cheats, the game's variables and debug displays |
 | [Modding](docs/modding/README.md) | Loose-file mods, dumping assets, textures, character swaps |
 | [How it works](docs/architecture.md) | The port's design, for the curious and for contributors |
 | [Changelog](CHANGELOG.md) | What changed in each release |

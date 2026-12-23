@@ -1,7 +1,78 @@
-# Debug menu and console
+# Console and developer menu
 
-A developer overlay for testing and modding: the game's console, playing as and spawning any
-character, and your character's data and quick helpers. Enable it in `settings.ini`:
+Two overlays for cheating, testing and modding: the **console**, always there, and the **developer menu**
+(lists and sliders for the same things), which a setting turns on.
+
+## Console
+
+Press **Shift + ²** (the key left of 1: `²` on a French keyboard, `~` on a US one) in game to bring the console
+down over the top half of the picture, as in Jedi Outcast; **²** alone, the same keys or **Esc** send it back. While it is
+open the game gets no keyboard or mouse input.
+
+- A command starts with a slash: `/help`.
+- While a command is typed, the commands it can become are listed under the console, each with its arguments
+  and what it does. **Up / Down** move through them and **Tab** takes the highlighted one. Once the name is
+  typed, the list keeps that command's arguments in view.
+- Commands that act on the running level (`/god`, `/give`, `/npc kill all`, `/sabercolor`...) answer "Unable to run
+  this command." outside a mission and during cutscenes, as every cheat does while the cheats are off.
+- On an empty line, **Up / Down** recall earlier lines; **Page Up / Page Down** read back.
+- Only a few commands work at first. Type **`/helpusobi 1`** to turn the cheats on (`/helpusobi 0` turns them
+  off); they stay on until the game is closed, and the console's last line then shows `[cheats]`.
+
+Always available:
+
+| Command | What it does |
+|---|---|
+| `/helpusobi <1\|0>` | turns the cheats on or off |
+| `/help` (or `/cmdlist`) | lists the commands, and every command the game registered |
+| `/clear` | empties the console |
+| `/screenshot [name]` | saves the game's picture, without the console, to `screenshots\<name>.png` (no name: the date and time) |
+| `/quit` | closes the game |
+
+With the cheats on. The first column is what Jedi Outcast calls it, where it has such a command:
+
+| Command | Jedi Outcast | What it does |
+|---|---|---|
+| `/god` | `god` | you take no damage; again, back to normal |
+| `/give health`, `/give force`, `/give all` | `give ...` | fills your health, your Force, or both |
+| `/kill` | `kill` | your character falls at once, as by a killing blow (a mission's Game Over) |
+| `/setforceall <0-3>` | `setForceAll` | your Force powers' level (the game's `forcelevel` and `forcepowerlevel`) |
+| `/setsaberoffense <0-3>` | `setSaberOffense` | your combat moves' level (the game's `combatskilllevel`) |
+| `/sabercolor <red\|green\|blue\|purple\|<r> <g> <b>\|off>` | `saberColor` | your saber's colour, its own only, at once (see below) |
+| `/npc spawn <class> [<costume>] [skin <set>] [mesh <mesh>] [ally\|enemy\|neutral\|riot] [scale <size>]` | `npc spawn` | a character in front of you, at once (see below) |
+| `/npc kill all` | `npc kill all` | every other character of the level falls |
+| `/npc remove` | | removes the characters you spawned in this level |
+| `/npc list` | | every character in the level: side, AI controller, health, distance, target |
+| `/playermodel [<class>\|- [<costume>] [skin <set>] [mesh <mesh>\|off]\|off]` | `playermodel` | plays story levels as another character, costume, texture set or body (see below) |
+| `/timescale [<speed>]` | `timescale` | the game's speed: 1 normal, 0.5 half |
+| `/devmap [<map>]`, `/map <map>` | `devmap`, `map` | the game restarts into the developer map: an empty, lit, flat floor under the sky with nothing on it but you; with a map's name, a [custom map](modding/custom-maps.md) on it |
+| `/map_restart` | `map_restart` | restarts the running mission (as the pause menu's Restart Mission does) |
+| `/cvarlist [text]` | `cvarlist` | lists every variable (name, type, current value), or those whose name contains `text` |
+| `/set <variable> <value>`, `/get <variable>`, `/toggle <variable>` | `set` | changes, shows or flips one of the game's variables, e.g. `/set hud 0` |
+| `/infiniteforce [on\|off]` | | your Force stays full |
+| `/scale [<size>] [spawned]` | | your size (or the last spawned character's): `/scale 2` a giant, 1 your own |
+| `/freecam [on\|off]` | | the free camera (see below); alone, turns it on or off |
+| `/versus <class> <class> [map <map>] [rounds <n>]` | | a Versus duel, you against the computer, on the developer map or a [custom map](modding/custom-maps.md#in-versus) |
+| `/duelist [<slot> <class>]` | | lists the versus select screen's fighters, or puts a character class in a slot (see below) |
+| `/variants <class>` | | lists a character class's costumes and texture sets |
+| `/meshes [text]` | | lists the character bodies on the disc and under `mods\` (those containing the text) |
+| `/autorestart [on\|off]` | | whether a `/playermodel` change applies at once during a mission: live, or by restarting it (on by default) |
+| `/unlockprofile` | | the game's developer cheat: unlocks everything in the signed-in profile (story, fighters, arenas, bonus missions, concept art); the game saves it with the profile, so back up `saves\` first to keep your progress |
+| `/memory`, `/peek <hex offset> [count]`, `/team [spawned] [<hex teams>]`, `/findrefs [spawned]` | | research: memory use, your character's raw fields, teams and AI data, and where the game keeps pointers to a character |
+| anything else | | runs through the game's own console: the game's commands |
+
+Jedi Outcast's `noclip`, `notarget` and `undying` have no equivalent in this game: `/freecam` flies the view
+without moving you, and `/set aiDisabled true` stops every character.
+
+The rest of this page writes the commands by the port's own names, which the console understands too, except
+`player`: typed, it is `/playermodel` only (`/playermodel IVader`). `spawn` is `/npc spawn`, `despawn` is `/npc remove`, `characters` is `/npc list`,
+`saber` is `/sabercolor`, `restart` is `/map_restart`, `listvars` is `/cvarlist`. Typed in the console they
+need the slash and the cheats like any other (`/spawn IVader`).
+
+## Developer menu
+
+Lists, buttons and sliders for the same tools, for modders. Enable it in `settings.ini` (or the launcher's
+**Settings**, *Debug menu*):
 
 ```ini
 [Debug]
@@ -10,47 +81,9 @@ MenuKey=~         ; the key that opens it: ~ (default), F1-F24, Insert, Home, a 
 DebugDisplays=1   ; lets the engine draw its fps counter, profiler and memory display
 ```
 
-Press **~** (the key left of 1) in game to open or close it. While it is open the game gets no keyboard or mouse input
-and the cursor is free; click into the game after closing it to take the mouse back.
-
-## Console tab
-
-The game's own console, whose window the Xbox release left out. Its colours are those of the
-engine's debug windows in Indiana Jones and the Emperor's Tomb and Marc Ecko's Getting Up (same engine). Type a command and press Enter;
-Up/Down recall earlier commands.
-
-| Command | What it does |
-|---|---|
-| `help` | lists these commands and every command the game registered |
-| `listvars [text]` | lists every variable (name, type, current value), or those whose name contains `text` |
-| `get <variable>` | shows one variable |
-| `set <variable> <value>` | changes a variable, e.g. `set timeScale 0.5`, `set god true` |
-| `<variable>=<value>` | the same, in the `vars_xbox.cfg` form |
-| `toggle <variable>` | flips an on/off variable |
-| `duelist [<slot> <class>]` | lists the versus select screen's fighters, or puts a character class in a slot (see below) |
-| `player [<class>\|- [<costume>] [skin <set>] [mesh <mesh>\|off]\|off]` | plays story levels as another character, costume, texture set or body (see below) |
-| `saber [red\|green\|blue\|purple\|<r> <g> <b>\|off]` | the player's saber colour, its own only, at once (see below) |
-| `spawn <class> [<costume>] [skin <set>] [mesh <mesh>] [ally\|enemy\|neutral\|riot] [scale <size>]` | a character in front of you, at once (see below) |
-| `infiniteforce [on\|off]` | your Force stays full |
-| `peek <hex offset> [count]` | research: your character's fields from that offset, as hex and as numbers, in the console and log |
-| `team [spawned] [<hex teams>]` | research: your (or the last spawned character's) teams and AI data |
-| `findrefs [spawned]` | research: where the game keeps pointers to your character (or the last spawned one), with the type of the object holding each, in the console and log |
-| `memory` | the game's memory use and the characters spawned in this level (as the Game tab) |
-| `scale [<size>] [spawned]` | your size (or the last spawned character's): `scale 2` a giant, `scale 0.5` half size, 1 your own |
-| `characters` | every character in the level: side, AI controller, health, distance, target |
-| `despawn` | removes the characters you spawned in this level (the Characters tab's Remove spawned) |
-| `restart` | restarts the running mission (as the pause menu's Restart Mission does) |
-| `versus <class> <class> [map <map>] [rounds <n>]` | a Versus duel, you against the computer, on the developer map or a [custom map](modding/custom-maps.md#in-versus) |
-| `kill` | your character falls at once, as by a killing blow: to see what a defeat does (a mission's Game Over) |
-| `devmap [<map>]` | the game restarts into the developer map: an empty, lit, flat floor under the sky with nothing on it but you, to test anything (see the [Game tab](#game-tab)); with a map's name, a [custom map](modding/custom-maps.md) on it |
-| `autorestart [on\|off]` | whether a `player` change applies at once during a mission: live, or by restarting it (on by default) |
-| `variants <class>` | lists a character class's costumes and texture sets |
-| `meshes [text]` | lists the character bodies on the disc and under `mods\` (those containing the text) |
-| `unlockprofile` | the game's developer cheat: unlocks everything in the signed-in profile (story, fighters, arenas, bonus missions, concept art); the game saves it with the profile, so back up `saves\` first to keep your progress |
-| `freecam [on\|off]` | the free camera (see below); alone, turns it on or off |
-| `screenshot [name]` | saves the game's picture as the window shows it, without the debug menu, to `screenshots\<name>.png` (no name: the date and time) |
-| `clear` | empties the console (also the Clear button) |
-| anything else | runs through the game's console: the game's own commands |
+Press its key in game to open or close it (alone: with Shift, the key left of 1 is the console's; while the
+console is open, that key closes the console first). Its
+buttons need neither the slash nor the cheats. What a command printed is in the console.
 
 Variables take effect immediately. To set them at every start, put them in `mods\vars_xbox.cfg`
 (`name=value`, one per line). The full list with descriptions is in
@@ -227,7 +260,7 @@ fighters.
 **If something goes wrong.**
 
 - *Nothing happens after Apply or `player`*: look at the lines the command printed (under the
-  Characters tab's buttons, or in the Console tab). An unknown class, costume or set is refused there.
+  Characters tab's buttons, or in the console). An unknown class, costume or set is refused there.
 - *The game freezes or crashes on a combination*: close it; the choice is not saved, so the next start
   is normal. A crash leaves `logs\swrots.log` with the details (and `logs\Message.log`, the game's
   own error report). If a restart cannot stop the game, the port starts the game process again,
@@ -295,7 +328,7 @@ The buttons:
 - **Restart mission** restarts the running mission (greyed out outside a mission).
 - **Apply at once** is `autorestart`: off, Apply only sets the character for the next level start.
 
-What a command printed (the choice, or why it was refused) is in the Console tab.
+What a command printed (the choice, or why it was refused) is in the console.
 
 **Spawn** uses the Play-as picks above (class, costume, skin and body), with **How many** (1 to 5), **Side** (*Default*: its class's own; *Ally*, *Enemy*, *Neutral*, *Riot*: as
 `spawn ... ally|enemy|neutral|riot`), **Size** and **Spawn** (`spawn`, once per character). **Remove spawned** (`despawn`) removes the
@@ -343,7 +376,9 @@ switches, in one place.
     set (+0x1C, as `vars_xbox.cfg` uses) and the variable objects' Get / TypeName methods.
 - Console tables (variables at console +0x1C, commands at +0x2B4) are hash tables of 37 buckets of
   `{value, name, next}` nodes.
-- Commands are queued by the menu and run on the game thread after a frame is presented.
+- Commands are queued and run on the game thread after a frame is presented. A line typed in the console goes
+  through `RunTyped` first (the slash, the cheats, Jedi Outcast's names); the developer menu's buttons queue
+  the port's commands as they are.
 - New port commands go in `RunPortCommand` (`src/debug/console.cpp`).
 - The character commands (`player`, `variants`, `meshes`, `restart`, `autorestart`, `duelist`) need no
   engine console object, so they also run while it does not exist (in the menus' early life, during

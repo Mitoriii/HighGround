@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -24,6 +25,7 @@
 #include "game/game.h"
 #include "imgui.h"
 #include "kernel/kernel.h"
+#include "version.h"
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
@@ -35,8 +37,14 @@ UINT g_ToggleKey = VK_OEM_3; // the ~ / ` key on US layouts
 std::string g_KeyName = "~";
 bool g_SwallowChar = false;  // window thread: the character the toggle key types
 
-bool g_Enabled = false;
-std::atomic<bool> g_Open = false;
+bool g_Enabled = false;           // the developer menu ([Debug] DebugMenu=1)
+std::atomic<bool> g_Open = false; // the developer menu
+// The console: always there, Shift + the key left of 1 (² on a French keyboard, ~ on a US one), as in
+// Jedi Outcast.
+std::atomic<bool> g_ConsoleOpen = false;
+constexpr UINT kConsoleScanCode = 0x29;
+float g_ConsoleDrop = 0.0f; // game thread: how far it has come down (0-1)
+int g_Scale = 0;            // the overlay's whole-number scale (UpdateScale)
 bool g_Ready = false;       // ImGui backends initialized (game thread)
 bool g_JustOpened = false;  // game thread: focus the console input
 
@@ -118,6 +126,19 @@ int HistoryCallback(ImGuiInputTextCallbackData* data)
     return 0;
 }
 
+// A line typed in the console: "/" and the cheats apply.
+void SubmitTyped(const std::string& line)
+{
+    if (line.empty())
+        return;
+    if (g_History.empty() || g_History.back() != line)
+        g_History.push_back(line);
+    g_HistoryPos = -1;
+    QueueTypedCommand(line);
+    g_ScrollToBottom = true;
+}
+
+// A command of the developer menu's own (its buttons): run as it is.
 void Submit(const std::string& line)
 {
     if (line.empty())
@@ -151,52 +172,171 @@ ImVec4 LineColor(LineKind kind)
     return ImGui::GetStyleColorVec4(ImGuiCol_Text);
 }
 
-void ConsoleTab()
+// The commands a line being typed can still become: those whose name starts with what follows the "/"
+// (the earlier names only once typed in full), or the one command already typed, for its arguments.
+std::vector<const TypedCommandInfo*> Suggestions(const char* input)
+{
+    std::vector<const TypedCommandInfo*> found;
+    if (input[0] != '/' && input[0] != '\\')
+        return found;
+    std::string start = input + 1;
+    const size_t space = start.find(' ');
+    const bool whole = space != std::string::npos; // the name is typed: its arguments are next
+    start = start.substr(0, space);
+    for (char& c : start)
+        c = char(tolower(static_cast<unsigned char>(c)));
+    for (const TypedCommandInfo& command : TypedCommands()) {
+        if (whole ? command.name == start : command.name.compare(0, start.size(), start) == 0 && !command.usage.empty())
+            found.push_back(&command);
+    }
+    return found;
+}
+
+int g_Suggested = 0; // the suggestion Tab takes (Up / Down move it while the list shows)
+
+// Tab takes the highlighted suggestion; Up and Down move through the suggestions while a name is being
+// typed, and through the earlier lines otherwise.
+int InputCallback(ImGuiInputTextCallbackData* data)
+{
+    const std::string typed(data->Buf, size_t(data->BufTextLen));
+    const bool naming = !typed.empty() && typed.find(' ') == std::string::npos;
+    const std::vector<const TypedCommandInfo*> suggestions = naming ? Suggestions(typed.c_str()) : std::vector<const TypedCommandInfo*>();
+    if (data->EventFlag == ImGuiInputTextFlags_CallbackEdit) {
+        g_Suggested = 0;
+        return 0;
+    }
+    if (data->EventFlag == ImGuiInputTextFlags_CallbackHistory) {
+        if (suggestions.size() < 2 || g_HistoryPos != -1)
+            return HistoryCallback(data);
+        const int count = int(suggestions.size());
+        g_Suggested = (g_Suggested + (data->EventKey == ImGuiKey_UpArrow ? count - 1 : 1)) % count;
+        return 0;
+    }
+    if (data->EventFlag != ImGuiInputTextFlags_CallbackCompletion || suggestions.empty())
+        return 0;
+    const TypedCommandInfo& taken = *suggestions[size_t(std::clamp(g_Suggested, 0, int(suggestions.size()) - 1))];
+    data->DeleteChars(0, data->BufTextLen);
+    data->InsertChars(0, ("/" + taken.name + " ").c_str());
+    g_Suggested = 0;
+    return 0;
+}
+
+// Under the console, while a command is typed: what it can become, the one Tab takes highlighted, each
+// with its arguments and what it does.
+void DrawSuggestions(const ImVec2& at, float width, float scale)
+{
+    const std::vector<const TypedCommandInfo*> suggestions = Suggestions(g_Input);
+    if (suggestions.empty())
+        return;
+    const bool naming = strchr(g_Input, ' ') == nullptr;
+    const int count = int(suggestions.size()), shown = std::min(count, 8);
+    const int picked = naming ? std::clamp(g_Suggested, 0, count - 1) : -1;
+    const int first = std::clamp(picked - shown + 1, 0, count - shown); // the highlighted one stays in view
+    const float line = ImGui::GetTextLineHeightWithSpacing(), pad = 6.0f * scale;
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    const ImVec2 low(at.x, at.y), high(at.x + width, at.y + line * float(shown) + pad * 2.0f);
+    draw->AddRectFilled(low, high, IM_COL32(5, 8, 20, 225));
+    draw->AddRect(low, high, IM_COL32(230, 160, 40, 120));
+    float nameWidth = 0.0f;
+    for (int i = first; i < first + shown; ++i)
+        nameWidth = std::max(nameWidth, ImGui::CalcTextSize(("/" + suggestions[size_t(i)]->name).c_str()).x);
+    for (int i = first; i < first + shown; ++i) {
+        const TypedCommandInfo& command = *suggestions[size_t(i)];
+        const float y = at.y + pad + line * float(i - first);
+        if (i == picked)
+            draw->AddRectFilled(ImVec2(at.x + 1, y - 1), ImVec2(at.x + width - 1, y + line - 1), IM_COL32(230, 160, 40, 60));
+        const bool locked = !command.free && !CheatsEnabled();
+        draw->AddText(ImVec2(at.x + pad, y), locked ? IM_COL32(150, 150, 150, 255) : IM_COL32(255, 255, 255, 255),
+            ("/" + command.name).c_str());
+        draw->AddText(ImVec2(at.x + pad + nameWidth + 10.0f * scale, y), IM_COL32(170, 175, 190, 255),
+            command.usage.c_str());
+    }
+    if (count > shown) {
+        char more[32];
+        snprintf(more, sizeof(more), "%d / %d", picked + 1, count);
+        const ImVec2 size = ImGui::CalcTextSize(more);
+        draw->AddText(ImVec2(high.x - size.x - pad, high.y - size.y - pad * 0.5f), IM_COL32(150, 150, 150, 255), more);
+    }
+}
+
+// The console, as Jedi Outcast's: it comes down over the top half of the picture, the lines above, the
+// input line under them, a coloured line closing it.
+void BuildConsole()
 {
     UpdateLog();
-
-    if (ImGui::Button("help"))
-        Submit("help");
-    ImGui::SameLine();
-    if (ImGui::Button("listvars"))
-        Submit("listvars");
-    ImGui::SameLine();
-    if (ImGui::Button("Clear")) {
-        ClearConsole();
-        g_Log.clear();
-    }
-    ImGui::SameLine();
-    ImGui::TextDisabled("set <variable> <value>, e.g. set god true");
-
-    const float inputHeight = ImGui::GetFrameHeightWithSpacing();
-    if (ImGui::BeginChild("log", ImVec2(0, -inputHeight), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar)) {
-        ImGuiListClipper clipper;
-        clipper.Begin(int(g_Log.size()));
-        while (clipper.Step()) {
-            for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
-                const ConsoleLine& line = g_Log[i];
-                ImGui::PushStyleColor(ImGuiCol_Text, LineColor(line.kind));
-                ImGui::TextUnformatted(line.text.c_str());
-                ImGui::PopStyleColor();
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    g_ConsoleDrop = std::min(1.0f, g_ConsoleDrop + ImGui::GetIO().DeltaTime * 5.0f);
+    const float scale = float(std::max(1, g_Scale));
+    const float height = std::floor(viewport->WorkSize.y * 0.5f * g_ConsoleDrop);
+    ImGui::SetNextWindowPos(viewport->WorkPos);
+    ImGui::SetNextWindowSize(ImVec2(viewport->WorkSize.x, std::max(height, ImGui::GetFrameHeight() * 2.0f)));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f * scale, 4.0f * scale));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.02f, 0.03f, 0.08f, 0.88f));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
+    if (ImGui::Begin("##console", nullptr,
+            ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                ImGuiWindowFlags_NoBringToFrontOnFocus)) {
+        const float line = ImGui::GetFrameHeightWithSpacing();
+        if (ImGui::BeginChild("log", ImVec2(0, -line - 3.0f * scale), ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar)) {
+            ImGuiListClipper clipper;
+            clipper.Begin(int(g_Log.size()));
+            while (clipper.Step()) {
+                for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
+                    const ConsoleLine& entry = g_Log[i];
+                    ImGui::PushStyleColor(ImGuiCol_Text, LineColor(entry.kind));
+                    ImGui::TextUnformatted(entry.text.c_str());
+                    ImGui::PopStyleColor();
+                }
             }
+            // Page Up / Page Down read back; a new line or a command brings the end back.
+            const float page = ImGui::GetWindowHeight() * 0.8f;
+            if (ImGui::IsKeyPressed(ImGuiKey_PageUp))
+                ImGui::SetScrollY(std::max(0.0f, ImGui::GetScrollY() - page));
+            else if (ImGui::IsKeyPressed(ImGuiKey_PageDown))
+                ImGui::SetScrollY(std::min(ImGui::GetScrollMaxY(), ImGui::GetScrollY() + page));
+            else if (g_ScrollToBottom)
+                ImGui::SetScrollHereY(1.0f);
+            g_ScrollToBottom = false;
         }
-        if (g_ScrollToBottom)
-            ImGui::SetScrollHereY(1.0f);
-        g_ScrollToBottom = false;
-    }
-    ImGui::EndChild();
+        ImGui::EndChild();
 
-    ImGui::TextUnformatted(">");
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(-FLT_MIN);
-    if (g_JustOpened)
-        ImGui::SetKeyboardFocusHere();
-    if (ImGui::InputText("##input", g_Input, sizeof(g_Input),
-            ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackHistory, HistoryCallback)) {
-        Submit(g_Input);
-        g_Input[0] = '\0';
-        ImGui::SetKeyboardFocusHere(-1);
+        // The input line: "]", what is typed, and the port's version at its right end.
+        char version[64];
+        snprintf(version, sizeof(version), "HighGround %s%s", SWROTS_VERSION, CheatsEnabled() ? "  [cheats]" : "");
+        const float versionWidth = ImGui::CalcTextSize(version).x;
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("]");
+        ImGui::SameLine(0, 2.0f * scale);
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - versionWidth - 12.0f * scale);
+        // The console keeps the keyboard unless the developer menu, open with it, has a field in use.
+        if (g_JustOpened || (!g_Open && !ImGui::IsAnyItemActive()))
+            ImGui::SetKeyboardFocusHere();
+        if (ImGui::InputText("##input", g_Input, sizeof(g_Input),
+                ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackHistory |
+                    ImGuiInputTextFlags_CallbackCompletion | ImGuiInputTextFlags_CallbackEdit,
+                InputCallback)) {
+            SubmitTyped(g_Input);
+            g_Input[0] = '\0';
+        }
+        ImGui::SameLine();
+        ImGui::SetCursorPosX(ImGui::GetWindowWidth() - versionWidth - 8.0f * scale);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("%s", version);
+
+        // The line that closes it.
+        const ImVec2 low = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
+        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(low.x, low.y + size.y - 2.0f * scale), ImVec2(low.x + size.x, low.y + size.y),
+            IM_COL32(230, 160, 40, 255));
+        if (g_ConsoleDrop >= 1.0f)
+            DrawSuggestions(ImVec2(low.x + 8.0f * scale, low.y + size.y + 2.0f * scale),
+                std::min(size.x - 16.0f * scale, 900.0f * scale), scale);
     }
+    ImGui::End();
+    ImGui::PopStyleColor(3);
+    ImGui::PopStyleVar(3);
 }
 
 // --- Characters tab ----------------------------------------------------------------------------
@@ -756,7 +896,6 @@ void ApplyTheme()
 
 // The menu's pixel font is only sharp at whole multiples of its 13 px, rendered at that size
 // (stretching it with FontGlobalScale blurs it): 1x up to about 1440 lines, then 2x, 3x.
-int g_Scale = 0;
 ImFont* g_BigFont = nullptr;
 IDirect3DDevice9* g_MenuDevice = nullptr;
 ImGuiStyle g_BaseStyle;
@@ -797,12 +936,8 @@ void BuildMenu()
     ImGui::SetNextWindowSize(ImVec2(viewport->WorkSize.x * 0.6f, viewport->WorkSize.y * 0.6f), cond);
     ImGui::SetNextWindowBgAlpha(0.9f);
     // The engine's own source path for its console, as the title.
-    if (ImGui::Begin("CONSOLE  (F:\\Slayer\\ENGINE\\EConsole\\console.cpp)###debugmenu")) {
+    if (ImGui::Begin("DEVELOPER MENU###debugmenu")) {
         if (ImGui::BeginTabBar("tabs")) {
-            if (ImGui::BeginTabItem("Console")) {
-                ConsoleTab();
-                ImGui::EndTabItem();
-            }
             if (ImGui::BeginTabItem("Characters")) {
                 CharactersTab();
                 ImGui::EndTabItem();
@@ -815,7 +950,6 @@ void BuildMenu()
         }
     }
     ImGui::End();
-    g_JustOpened = false;
 }
 
 // Key names for [Debug] MenuKey.
@@ -864,13 +998,25 @@ void ConfigureMenu(bool enabled, const wchar_t* key)
         LOG_INFO("Debug menu enabled (%s)", g_KeyName.c_str());
 }
 
-bool MenuOpen() { return g_Open; }
+bool MenuOpen() { return g_Open || g_ConsoleOpen; }
 
 bool MenuWindowMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, LRESULT* result)
 {
-    if (!g_Enabled)
-        return false;
-    if (msg == WM_KEYDOWN && wParam == g_ToggleKey) {
+    // The console: Shift and the key left of 1, whatever the layout prints on it. Open, the key alone closes
+    // it (it is not a character to type there), and so does Esc.
+    const bool consoleKey = msg == WM_KEYDOWN && ((lParam >> 16) & 0xFF) == kConsoleScanCode && !(lParam & (1 << 24)) &&
+        (GetKeyState(VK_SHIFT) < 0 || g_ConsoleOpen);
+    if (consoleKey || (msg == WM_KEYDOWN && wParam == VK_ESCAPE && g_ConsoleOpen && !g_Open)) {
+        if (!(lParam & (1 << 30))) { // not an auto-repeat
+            g_ConsoleOpen = !g_ConsoleOpen;
+            if (g_ConsoleOpen)
+                g_OpenedSinceLastFrame = true;
+        }
+        g_SwallowChar = true;
+        *result = 0;
+        return true;
+    }
+    if (g_Enabled && msg == WM_KEYDOWN && wParam == g_ToggleKey) {
         if (!(lParam & (1 << 30))) { // not an auto-repeat
             g_Open = !g_Open;
             if (g_Open)
@@ -887,7 +1033,7 @@ bool MenuWindowMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, LRESUL
     }
     if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN)
         g_SwallowChar = false;
-    if (!g_Open)
+    if (!MenuOpen())
         return false;
     if (msg == WM_SETCURSOR && LOWORD(lParam) == HTCLIENT) {
         SetCursor(LoadCursorW(nullptr, IDC_ARROW));
@@ -906,8 +1052,6 @@ bool MenuWindowMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, LRESUL
 
 void MenuDeviceCreated(IDirect3DDevice9* device, HWND window)
 {
-    if (!g_Enabled)
-        return;
     if (!ImGui::GetCurrentContext()) {
         IMGUI_CHECKVERSION();
         ImGui::CreateContext();
@@ -933,7 +1077,9 @@ void MenuDeviceReleasing()
 
 void RenderMenu()
 {
-    if (!g_Ready || !g_Open)
+    if (!g_ConsoleOpen)
+        g_ConsoleDrop = 0.0f;
+    if (!g_Ready || !MenuOpen())
         return;
     if (g_OpenedSinceLastFrame.exchange(false)) {
         g_JustOpened = true;
@@ -962,7 +1108,11 @@ void RenderMenu()
         target->Release();
     }
     ImGui::NewFrame();
-    BuildMenu();
+    if (g_Open)
+        BuildMenu();
+    if (g_ConsoleOpen)
+        BuildConsole();
+    g_JustOpened = false;
     ImGui::Render();
     ImGui_ImplDX9_RenderDrawData(ImGui::GetDrawData());
 }
