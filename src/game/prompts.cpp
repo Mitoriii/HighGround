@@ -1138,6 +1138,12 @@ bool ButtonPicture(bool keyboard, const char* label, void*& picture, int& width,
     spec.look = Look::Menu;
     spec.kind = keyboard ? Kind::Text : Kind::Pill;
     spec.text = label;
+    if (!keyboard && input::PlayStationPrompts()) { // Start and Back by that controller's names, as in the tips
+        const int icon = std::strcmp(label, "START") == 0 ? TipFirst + 8 : std::strcmp(label, "BACK") == 0 ? TipFirst + 9 : -1;
+        CapSpec named;
+        if (icon >= 0 && PlayStationSpecFor(icon, named))
+            spec.text = named.text;
+    }
     const Cap* cap = CapOf(spec);
     if (!cap)
         return false;

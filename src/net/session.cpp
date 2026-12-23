@@ -3032,14 +3032,16 @@ void NetThread(bool host, uint16_t port)
             stun = false;
         GetPrivateProfileStringW(L"Online", L"StunServer", L"stun.l.google.com:19302", ini, MAX_PATH, iniPath.c_str());
         Endpoint server;
-        const std::wstring serverName = ini;
+        std::string serverName; // (a host name is plain ASCII: anything else could not be resolved anyway)
+        for (const wchar_t* c = ini; *c; ++c)
+            serverName += char(*c < 128 ? *c : '?');
         // UPnP first (on by default: [Online] Upnp=0 off): the port opened on the router, the same port outside
         bool upnp = GetPrivateProfileIntW(L"Online", L"Upnp", 1, iniPath.c_str()) != 0;
         if (GetEnvironmentVariableA("SWROTS_ONLINE_UPNP", env, sizeof(env)) && env[0] == '0')
             upnp = false;
         if (upnp)
             UpnpMapPort(port, localAddress.ip, 2500, mapping);
-        if (stun && Resolve(std::string(serverName.begin(), serverName.end()), 3478, server)) {
+        if (stun && Resolve(serverName, 3478, server)) {
             if (!StunPublicAddress(g_S.socket, server, publicAddress, 3000))
                 LOG_WARN("Online: the STUN server did not answer");
         }

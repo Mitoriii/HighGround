@@ -1087,7 +1087,9 @@ void RenderMenu()
 {
     if (!g_ConsoleOpen)
         g_ConsoleDrop = 0.0f;
-    if (!g_Ready || !MenuOpen())
+    // With the menu and the console closed, only for the overlay: no window of ImGui's own is made then, so it takes
+    // no input (the window's messages are queued only while one of them is open).
+    if (!g_Ready || (!MenuOpen() && !OverlayShown()))
         return;
     if (g_OpenedSinceLastFrame.exchange(false)) {
         g_JustOpened = true;
