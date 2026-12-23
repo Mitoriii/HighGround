@@ -22,6 +22,8 @@
 #include "game/devmap.h"
 #include "game/freecam.h"
 #include "game/session.h"
+#include "debug/gamefont.h"
+#include "debug/onlinehud.h"
 #include "game/game.h"
 #include "imgui.h"
 #include "kernel/kernel.h"
@@ -1075,6 +1077,12 @@ void MenuDeviceReleasing()
     g_Ready = false;
 }
 
+bool OverlayShown()
+{
+    // online play's notices
+    return g_Ready && OnlineHudWanted();
+}
+
 void RenderMenu()
 {
     if (!g_ConsoleOpen)
@@ -1108,6 +1116,7 @@ void RenderMenu()
         target->Release();
     }
     ImGui::NewFrame();
+    DrawOnlineHud();
     if (g_Open)
         BuildMenu();
     if (g_ConsoleOpen)

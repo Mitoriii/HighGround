@@ -85,7 +85,7 @@ void* Detour(uint32_t address, uint32_t length, const void* hook)
     stub[length] = 0xE9;
     int32_t back = int32_t(address + length) - int32_t(uintptr_t(stub) + length + 5);
     std::memcpy(stub + length + 1, &back, 4);
-    PatchJump(address, hook);
+    PatchHook(address, hook);
     return stub;
 }
 
@@ -276,6 +276,15 @@ char __fastcall RenderFovHook(void* renderer, void* edx, float fov)
 }
 
 } // namespace
+
+bool GameCameraPlacement(float rows[16], float& fov)
+{
+    if (!g_HaveGameView)
+        return false;
+    std::memcpy(rows, g_ShownView.m, sizeof(g_ShownView.m));
+    fov = g_HaveGameFov ? g_GameFov : 0.0f;
+    return true;
+}
 
 void SetCameraAdjuster(CameraAdjuster adjuster)
 {

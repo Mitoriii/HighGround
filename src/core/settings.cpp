@@ -151,12 +151,19 @@ float PictureAspect()
 }
 
 bool TrueWidescreen() { return g_Settings.widescreen == 2 && PictureAspect() > 4.0f / 3.0f + 0.01f; }
+static const Settings* g_OwnGameplay = nullptr;
+
+void SetOwnGameplaySettings(const Settings* own) { g_OwnGameplay = own; }
 
 void SaveSettings()
 {
     if (g_Path.empty())
         return;
-    const Settings& s = g_Settings;
+    Settings s = g_Settings;
+    if (const Settings* own = g_OwnGameplay) { // an online match's: the host's gameplay settings are not this PC's
+        s.fpsLimit = own->fpsLimit;
+        s.widescreen = own->widescreen;
+    }
     WriteInt(L"Display", L"Width", s.width);
     WriteInt(L"Display", L"Height", s.height);
     WriteInt(L"Display", L"Fullscreen", s.fullscreen);

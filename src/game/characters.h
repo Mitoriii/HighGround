@@ -81,6 +81,10 @@ enum class SpawnSide { Default, Ally, Enemy, Neutral, Riot };
 int DressMirrorPlayer2(uint8_t* fighter, int variant, const std::string& mesh);
 bool SpawnCharacter(const char* className, const std::string& costume, const std::string& skin,
     const std::string& mesh, SpawnSide side, std::string& error);
+// The same at a place (a character's transform: rows right, up, forward and position, 4 floats each; null: in
+// front of the player); the character, or null with `error` set.
+uint8_t* SpawnCharacterAt(const char* className, const std::string& costume, const std::string& skin,
+    const std::string& mesh, SpawnSide side, const float* place, std::string& error);
 const char* SideName(SpawnSide side);
 
 // The running level's player, for display: its class (type name), costume, position and heading
@@ -140,6 +144,23 @@ int SpawnedCount();
 // Removes the characters spawned in the running level (those still there), as the game removes its own
 // objects. The number removed.
 int RemoveSpawned();
+// The game's own player slots (0: player 1, 1: player 2): their characters, or null.
+uint8_t* GamePlayerSlot(int slot);
+// The game's own second player (a Versus opponent, a boss fight's boss, a two-player bonus mission's second
+// character), or null.
+uint8_t* GamePlayer2();
+// A health change before it is made, which it may change (online play's damage rules): the change to make. Null
+// removes it.
+using DamageFilter = float (*)(uint8_t* character, float change);
+void SetDamageFilter(DamageFilter filter);
+// A health change made as the game makes one (its death when it reaches 0), without the filter (online play: the
+// guest's fighters take the host's changes only).
+void ChangeHealthDirect(uint8_t* character, float change);
+// Removes one spawned character (still there), as RemoveSpawned does. False when it is not one.
+bool RemoveSpawnedCharacter(uint8_t* character);
+// A character's costume's name (as SpawnCharacterAt takes it), copied into `out`; false when it has none.
+bool CostumeNameRaw(const uint8_t* character, char* out, size_t size);
+
 
 // Changes the running level's player at once, where it stands, to the current choice (class, costume,
 // texture set, body; the player's own class when none is chosen): a new character takes over the
@@ -164,6 +185,9 @@ std::vector<std::string> CharacterClasses(bool all);
 
 // True once a level's player was created since the last boot (a level is running).
 bool PlayerInLevel();
+// The class the level created its player in (as the level names it; empty in the front end, whose "level" has a
+// player of no class, and before a level started).
+const std::string& LevelPlayerClass();
 
 // Whether a change of character restarts the running mission at once ([Debug] AutoRestart, on by
 // default); otherwise it applies from the next level start.

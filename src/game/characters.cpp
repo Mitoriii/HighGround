@@ -24,6 +24,7 @@
 #include "game/release.h"
 #include "game/resources.h"
 #include "kernel/kernel.h"
+#include "kernel/clock.h"
 
 namespace swrots::game {
 
@@ -993,9 +994,59 @@ void CharactersFrame()
     }
 }
 
+// --- Health changes ---
+// A character's health changes through one function (0x151500, thiscall (float change, source, attacker): its death
+// when it reaches 0).
+namespace {
+
+static GAME_VA(kChangeHealth, 0x00151500);
+constexpr uint8_t kChangeHealthBytes[] = { 0x56, 0x8B, 0xF1, 0x8A, 0x86, 0xD6, 0x05, 0x00, 0x00 };
+using ChangeHealthFn = void(__fastcall*)(uint8_t*, void*, float, uint32_t, uint32_t);
+ChangeHealthFn g_OriginalChangeHealth = nullptr;
+DamageFilter g_DamageFilter = nullptr;
+
+void __fastcall ChangeHealthHook(uint8_t* character, void*, float change, uint32_t a, uint32_t b)
+{
+    if (g_DamageFilter)
+        change = g_DamageFilter(character, change);
+    g_OriginalChangeHealth(character, nullptr, change, a, b);
+}
+
+// At every start: the stub is made again (ResetStubsForBoot), as the jump into the new image.
+void InstallChangeHealth()
+{
+    g_OriginalChangeHealth = nullptr;
+    if (!MatchesCode(kChangeHealth, kChangeHealthBytes, sizeof(kChangeHealthBytes))) {
+        LOG_WARN("Characters: unexpected code at the health change; no damage filter");
+        return;
+    }
+    const uint32_t length = sizeof(kChangeHealthBytes);
+    uint8_t* stub = AllocStub(length + 5);
+    std::memcpy(stub, reinterpret_cast<const void*>(uintptr_t(kChangeHealth)), length); // the running release's own
+    stub[length] = 0xE9;
+    const int32_t rel = int32_t(kChangeHealth + length) - int32_t(uintptr_t(stub) + length + 5);
+    std::memcpy(stub + length + 1, &rel, 4);
+    g_OriginalChangeHealth = reinterpret_cast<ChangeHealthFn>(stub);
+    PatchHook(kChangeHealth, reinterpret_cast<const void*>(&ChangeHealthHook));
+}
+
+} // namespace
+
+void ChangeHealthDirect(uint8_t* character, float change)
+{
+    if (character && g_OriginalChangeHealth)
+        g_OriginalChangeHealth(character, nullptr, change, 0, 0);
+}
+
+void SetDamageFilter(DamageFilter filter)
+{
+    g_DamageFilter = filter;
+}
+
 void InstallCharacters()
 {
     g_Neutrals.clear();
+    InstallChangeHealth();
     g_WaitingSetup.clear();
     if (MatchesCode(kCharacterTick, kCharacterTickBytes, sizeof(kCharacterTickBytes)) &&
         MatchesCode(kSaberTick, kSaberTickBytes, sizeof(kSaberTickBytes))) {
@@ -1011,7 +1062,7 @@ void InstallCharacters()
         const int32_t back = int32_t(kIsEnemy + 8) - int32_t(uintptr_t(stub) + 13);
         std::memcpy(stub + 9, &back, 4);
         g_OriginalIsEnemy = reinterpret_cast<IsEnemyFn>(stub);
-        PatchJump(kIsEnemy, reinterpret_cast<const void*>(&IsEnemyHook));
+        PatchHook(kIsEnemy, reinterpret_cast<const void*>(&IsEnemyHook));
         const uint8_t* call = reinterpret_cast<const uint8_t*>(uintptr_t(kProvokeCall));
         if (call[0] == 0xE8 && kProvokeCall + 5 + *reinterpret_cast<const int32_t*>(call + 1) == kProvoke)
             PatchCall(kProvokeCall, reinterpret_cast<const void*>(&ProvokeHook), 5);
@@ -1082,7 +1133,7 @@ void InstallCharacters()
     int32_t rel = int32_t(kSpawnPlayer + 5) - int32_t(uintptr_t(stub) + 10);
     std::memcpy(stub + 6, &rel, 4);
     g_OriginalSpawnPlayer = reinterpret_cast<SpawnPlayerFn>(stub);
-    PatchJump(kSpawnPlayer, reinterpret_cast<const void*>(&SpawnPlayerHook));
+    PatchHook(kSpawnPlayer, reinterpret_cast<const void*>(&SpawnPlayerHook));
     if (MatchesCode(kPlayerVariantSite, kPlayerVariantBytes, sizeof(kPlayerVariantBytes))) {
         PatchJump(kPlayerVariantSite, reinterpret_cast<const void*>(&PlayerVariantStub));
         PatchNop(kPlayerVariantSite + 5, sizeof(kPlayerVariantBytes) - 5);
@@ -1096,7 +1147,7 @@ void InstallCharacters()
         int32_t back = int32_t(kPortraitLookup + 7) - int32_t(uintptr_t(portraitStub) + 12);
         std::memcpy(portraitStub + 8, &back, 4);
         g_OriginalPortraitLookup = reinterpret_cast<PortraitLookupFn>(portraitStub);
-        PatchJump(kPortraitLookup, reinterpret_cast<const void*>(&PortraitLookupHook));
+        PatchHook(kPortraitLookup, reinterpret_cast<const void*>(&PortraitLookupHook));
         const int32_t lookup = int32_t(kPortraitLookup) - int32_t(kHudPortraitCall + 5);
         if (*reinterpret_cast<const uint8_t*>(uintptr_t(kHudPortraitCall)) == 0xE8 &&
             MatchesCode(kHudPortraitCall + 1, &lookup, 4))
@@ -1175,6 +1226,11 @@ std::vector<std::string> CharacterClasses(bool all)
 bool PlayerInLevel()
 {
     return g_PlayerSpawned;
+}
+
+const std::string& LevelPlayerClass()
+{
+    return g_LevelClassName;
 }
 
 void SetRestartOnChange(bool enabled)
@@ -1521,7 +1577,7 @@ std::vector<uint8_t*> LevelCharacters()
     static std::vector<uint8_t*> kept;
     static uint8_t* keptScene = nullptr;
     ULONGLONG& keptAt = g_LevelCharactersAt;
-    const ULONGLONG now = GetTickCount64();
+    const ULONGLONG now = kernel::GameTickCount64();
     uint8_t* scene = *reinterpret_cast<uint8_t**>(uintptr_t(Va(0x0068D944))); // the game's services: a new boot, a new list
     if (keptAt && now - keptAt < kLevelCharactersKeepMs && scene == keptScene) {
         std::vector<uint8_t*> still;
@@ -1728,7 +1784,7 @@ int ClearReferencesTo(const std::vector<uint8_t*>& removed)
 
 int RepointPlayerReferences(uint8_t* from, uint8_t* to)
 {
-    const ULONGLONG started = GetTickCount64();
+    const ULONGLONG started = kernel::GameTickCount64();
     std::vector<std::pair<uintptr_t, size_t>> regions = kernel::GameMemoryRegions();
     regions.push_back({ kDataStart, kImageEnd - kDataStart }); // the image's .data and .bss
     std::sort(regions.begin(), regions.end());
@@ -1812,7 +1868,7 @@ int RepointPlayerReferences(uint8_t* from, uint8_t* to)
     }
     LOG_INFO("Characters: %zu camera focus list(s) resolved again, %d HUD portrait(s) to pick again, %d "
         "instance id(s) moved, %d other pointer(s) to the old player left (its own parts); %zu candidates, %llu ms",
-        focusLists.size(), portraits, ids, kept, checked, GetTickCount64() - started);
+        focusLists.size(), portraits, ids, kept, checked, kernel::GameTickCount64() - started);
     g_ScanRegions = nullptr;
     g_ReadablePages = nullptr;
     return moved;
@@ -1999,40 +2055,50 @@ static void SetCharacterSide(uint8_t* character, SpawnSide side)
 bool SpawnCharacter(const char* className, const std::string& costume, const std::string& skin,
     const std::string& mesh, SpawnSide side, std::string& error)
 {
+    return SpawnCharacterAt(className, costume, skin, mesh, side, nullptr, error) != nullptr;
+}
+
+uint8_t* SpawnCharacterAt(const char* className, const std::string& costume, const std::string& skin,
+    const std::string& mesh, SpawnSide side, const float* place, std::string& error)
+{
     if (!PlayerAlive()) {
         error = g_PlayerSpawned ? "only in story levels, not in Versus" : "no mission is running";
-        return false;
+        return nullptr;
     }
     const char* name = RegisteredClassName(className);
     if (!name) {
         error = std::string(className) + ": not a class the game knows";
-        return false;
+        return nullptr;
     }
     if (!ClassHasBody(name)) {
         error = std::string(name) + " was cut from the game (none of its costumes is on the disc)";
-        return false;
+        return nullptr;
     }
     char who[96];
     sprintf_s(who, "spawned %s #%d", name, ++g_Spawned);
     uint8_t* object = CreateCharacter(name, costume, skin, mesh, who, error);
     if (!object)
-        return false;
+        return nullptr;
     RecordBody(g_Player);
     if (BodyBoundToAnotherClass(object)) {
         error = std::string(name) + " wears " + CharacterBody(object) + ", a body another class wore in this level "
             "(pick another costume, or restart the mission)";
-        return false;
+        return nullptr;
     }
-    float m[16]; // in front of the player, facing it: right and forward turned round
-    std::memcpy(m, g_Player + kCharacterTransform, sizeof(m));
-    for (int i = 0; i < 3; ++i)
-        m[12 + i] += m[8 + i] * kSpawnDistance;
-    for (int i = 0; i < 3; ++i) {
-        m[i] = -m[i];
-        m[8 + i] = -m[8 + i];
+    float m[16];
+    if (place) {
+        std::memcpy(m, place, sizeof(m));
+    } else { // in front of the player, facing it: right and forward turned round
+        std::memcpy(m, g_Player + kCharacterTransform, sizeof(m));
+        for (int i = 0; i < 3; ++i)
+            m[12 + i] += m[8 + i] * kSpawnDistance;
+        for (int i = 0; i < 3; ++i) {
+            m[i] = -m[i];
+            m[8 + i] = -m[8 + i];
+        }
     }
     if (!PlaceCharacter(object, m, name, error))
-        return false;
+        return nullptr;
     RecordBody(object);
     LOG_INFO("Characters: %s at %.0f %.0f %.0f", who, m[12], m[13], m[14]);
     if (side != SpawnSide::Default) {
@@ -2043,7 +2109,7 @@ bool SpawnCharacter(const char* className, const std::string& costume, const std
     g_LastSpawned = object;
     g_SpawnedCharacters.push_back({ object, *reinterpret_cast<uint32_t*>(object + 4) });
     InvalidateLevelCharacters(); // placed: in the next scan
-    return true;
+    return object;
 }
 
 constexpr uint32_t kCharacterPower = 0xA40;    // Force power, as `power` sets it (0x150480)
@@ -2093,6 +2159,21 @@ void PlayerFrame()
 uint8_t* PlayerObject()
 {
     return PlayerAlive() ? g_Player : nullptr;
+}
+
+uint8_t* GamePlayerSlot(int slot)
+{
+    uint8_t* manager = *reinterpret_cast<uint8_t**>(uintptr_t(kGameManager));
+    if (!manager || slot < 0 || slot > 1 || *reinterpret_cast<const int32_t*>(manager + kManagerPlayerSlots) <= slot)
+        return nullptr;
+    const uint32_t id = *reinterpret_cast<const uint32_t*>(manager + kManagerPlayerIds + 4 * uint32_t(slot));
+    return reinterpret_cast<uint8_t*(__cdecl*)(uint32_t)>(uintptr_t(kObjectById))(id);
+}
+
+uint8_t* GamePlayer2()
+{
+    uint8_t* other = GamePlayerSlot(1);
+    return other && other != PlayerObject() ? other : nullptr;
 }
 
 uint8_t* LastSpawnedObject()
@@ -2243,13 +2324,14 @@ int SpawnedCount()
     return g_SpawnedInLevel;
 }
 
-int RemoveSpawned()
+int RemoveSpawnedCharacters(const uint8_t* which)
 {
     InvalidateLevelCharacters();
     std::vector<uint8_t*> live;
     for (const SpawnedCharacter& spawned : g_SpawnedCharacters) {
         // Still there: the object manager finds it by its id (ObjectById).
-        if (reinterpret_cast<uint8_t*(__cdecl*)(uint32_t)>(uintptr_t(kObjectById))(spawned.id) == spawned.object)
+        if ((!which || spawned.object == which) &&
+            reinterpret_cast<uint8_t*(__cdecl*)(uint32_t)>(uintptr_t(kObjectById))(spawned.id) == spawned.object)
             live.push_back(spawned.object);
     }
     if (!live.empty()) {
@@ -2270,11 +2352,29 @@ int RemoveSpawned()
         DestroyObject(object);
         ++removed;
     }
-    g_SpawnedCharacters.clear();
-    g_SpawnedInLevel = 0;
-    g_LastSpawned = nullptr;
+    if (which) {
+        g_SpawnedCharacters.erase(std::remove_if(g_SpawnedCharacters.begin(), g_SpawnedCharacters.end(),
+            [&](const SpawnedCharacter& c) { return c.object == which; }), g_SpawnedCharacters.end());
+        g_SpawnedInLevel = std::max(0, g_SpawnedInLevel - removed);
+        if (g_LastSpawned == which)
+            g_LastSpawned = nullptr;
+    } else {
+        g_SpawnedCharacters.clear();
+        g_SpawnedInLevel = 0;
+        g_LastSpawned = nullptr;
+    }
     LOG_INFO("Characters: %d spawned character(s) removed", removed);
     return removed;
+}
+
+int RemoveSpawned()
+{
+    return RemoveSpawnedCharacters(nullptr);
+}
+
+bool RemoveSpawnedCharacter(uint8_t* character)
+{
+    return character && RemoveSpawnedCharacters(character) > 0;
 }
 
 void SetPlayerSaberColor(const float* rgb)
@@ -2359,6 +2459,26 @@ void* LoadPictureFile(const char* path)
 void SetLevelPlayerDefault(const char* className)
 {
     g_LevelPlayerDefault = className;
+}
+
+// A character's costume's name (its variant list's, at its chosen costume), copied out; false when it has none.
+bool CostumeNameRaw(const uint8_t* character, char* out, size_t size)
+{
+    out[0] = 0;
+    __try {
+        const uint8_t* list = *reinterpret_cast<const uint8_t* const*>(character + kCharacterVariants);
+        const int chosen = *reinterpret_cast<const int*>(character + kCharacterCostume);
+        if (!list || chosen < 0 || chosen >= VariantCount(list))
+            return false;
+        const char* name = VariantName(list, chosen);
+        size_t i = 0;
+        for (; name && i + 1 < size && name[i]; ++i)
+            out[i] = name[i];
+        out[i] = 0;
+        return i > 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
 }
 
 } // namespace swrots::game

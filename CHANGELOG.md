@@ -40,6 +40,15 @@ What changed in each release of HighGround, newest first. Downloads are on the
   keeps the game's own, the keyboard its keys. `ButtonPrompts` in settings.ini (and the launcher's Settings) can
   fix `PlayStation` or `Xbox`.
 
+### Online play (in progress)
+
+- An **Online** entry in the main menu, between Multi Player and Settings: Host Game, Join Game (with the host's
+  room code), Public Rooms and Online Settings. Versus and the game's own Cooperative missions for two, over the
+  Internet or a local network, without an account. The design and where the work stands are in
+  `docs/research/netplay.md`.
+- Public Rooms need a lobby server: its address goes in `settings.ini` (`Lobby=` under `[Online]`), and the
+  server itself is in `lobby/`. Without one, a room is joined with its code.
+
 ## [0.1.0] - 2026-12-23
 
 The first release of HighGround: *Star Wars: Episode III - Revenge of the Sith* (original Xbox) running

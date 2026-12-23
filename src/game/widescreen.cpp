@@ -227,7 +227,7 @@ void* Detour(uint32_t address, uint32_t length, const void* hook)
     stub[length] = 0xE9;
     int32_t back = int32_t(address + length) - int32_t(uintptr_t(stub) + length + 5);
     std::memcpy(stub + length + 1, &back, 4);
-    PatchJump(address, hook);
+    PatchHook(address, hook); // (through a gate in a netplay match: core/gates.h)
     return stub;
 }
 

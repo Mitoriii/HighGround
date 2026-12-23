@@ -48,5 +48,6 @@ Notes on the game's engine, from its own executable and from related games.
   the free camera
 - [Two players](research/two-players.md): how the game handles a second player (its slots, HUD, camera and death),
   cutscenes and the pause menu
+- [Netplay](research/netplay.md): online Versus and Cooperative (in progress): the design, and SyncTest
 - [Levels](research/levels.md): how a level is built (the level file, collision brushes, sectors, lights, objects),
   and a developer test map made from one

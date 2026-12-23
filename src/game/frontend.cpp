@@ -94,8 +94,11 @@ std::string MapPicture(const CustomMap& map, const char* name)
     return ModFileExists(file + ".stx") ? file : std::string();
 }
 
+uint8_t* g_ArenaList = nullptr; // the arena list last built (the arena screen's, while it is up)
+
 void __fastcall ArenaBuildHook(uint8_t* list, void*)
 {
+    g_ArenaList = list;
     reinterpret_cast<ArenaFn>(uintptr_t(kArenaBuild))(list, nullptr);
     const std::vector<const CustomMap*> maps = VersusMaps();
     g_FirstCustomRow = -1;
@@ -260,18 +263,24 @@ bool ScreenMatches(const char* name, uint32_t key)
     return MenuKey(name) == key;
 }
 
+uint32_t g_LastScreen = 0; // the screen the front end last switched to (LastShellScreen)
+
 uint32_t __fastcall TransitionHook(void* self, void*, const uint32_t* name)
 {
     if (name) {
+        g_LastScreen = *name;
         LOG_DEBUG("Menus: screen 0x%08X", *name);
         input::NoteMenuScreen(&ScreenMatches, *name);
     }
     return g_Transition(self, nullptr, name);
 }
 
+uint32_t g_LastChild = 0; // the child screen the front end last switched to (LastShellChildScreen)
+
 uint32_t __fastcall ChildSwitchHook(void* self, void*, const uint32_t* key)
 {
     if (key) {
+        g_LastChild = *key;
         LOG_DEBUG("Menus: child screen 0x%08X", *key);
         input::NoteMenuScreen(&ScreenMatches, *key);
     }
@@ -290,17 +299,53 @@ uint8_t* Trampoline(uint32_t address, uint32_t length)
 
 } // namespace
 
+uint32_t LastShellScreen()
+{
+    return g_LastScreen;
+}
+
+uint32_t LastShellChildScreen()
+{
+    return g_LastChild;
+}
+
+bool ArenaCursorToRandom()
+{
+    if (!g_ArenaList || g_LastScreen != MenuKey("select_arena")) {
+        LOG_INFO("Online: no arena list to pick from (list %p, screen 0x%08X)", static_cast<void*>(g_ArenaList), g_LastScreen);
+        return false;
+    }
+    __try {
+        // one of the open arenas (each entry 16 bytes, +0xC its unlocked byte), at random
+        const int count = *reinterpret_cast<int*>(g_ArenaList + 0x60);
+        const uint8_t* entries = *reinterpret_cast<uint8_t**>(g_ArenaList + 0x64);
+        int open[64], n = 0;
+        for (int i = 0; i < count && n < 64; ++i)
+            if (entries[i * 16 + 0xC])
+                open[n++] = i;
+        if (!n)
+            return false;
+        *reinterpret_cast<int*>(g_ArenaList + 0x20) = open[GetTickCount() % unsigned(n)];
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
 void InstallFrontEnd()
 {
-    // once (the port's memory outlives the game's reboots); the jumps into every new image
-    static uint8_t* transition = Trampoline(kTransition, sizeof kTransitionBytes);
-    static uint8_t* childSwitch = Trampoline(kChildSwitch, sizeof kChildSwitchBytes);
+    g_LastScreen = 0;
+    g_LastChild = 0;
+    g_ArenaList = nullptr;
+    // made again at every start (ResetStubsForBoot), as the jumps into every new image
+    uint8_t* transition = Trampoline(kTransition, sizeof kTransitionBytes);
+    uint8_t* childSwitch = Trampoline(kChildSwitch, sizeof kChildSwitchBytes);
     if (MatchesCode(kTransition, kTransitionBytes, sizeof kTransitionBytes) &&
         MatchesCode(kChildSwitch, kChildSwitchBytes, sizeof kChildSwitchBytes)) {
         g_Transition = reinterpret_cast<ScreenFn>(transition);
         g_ChildSwitch = reinterpret_cast<ScreenFn>(childSwitch);
-        PatchJump(kTransition, reinterpret_cast<const void*>(&TransitionHook));
-        PatchJump(kChildSwitch, reinterpret_cast<const void*>(&ChildSwitchHook));
+        PatchHook(kTransition, reinterpret_cast<const void*>(&TransitionHook));
+        PatchHook(kChildSwitch, reinterpret_cast<const void*>(&ChildSwitchHook));
     }
     const uint32_t frameSlot = kSelectVtable + kSelectFrameSlot * 4;
     if (*reinterpret_cast<const uint32_t*>(uintptr_t(frameSlot)) != kSelectFrame) {

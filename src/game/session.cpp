@@ -71,6 +71,8 @@ uint64_t GameTime()
     return g_GameTime;
 }
 
+bool SaveProfileForStart(int& controller, int& memoryUnit) { return SaveProfile(controller, memoryUnit); }
+
 std::string ProfileSessionArguments()
 {
     int controller = 0, memoryUnit = 0;

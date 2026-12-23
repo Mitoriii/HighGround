@@ -12,6 +12,10 @@ bool GamePaused();
 uint64_t GameTime();
 void GameTimeFrame();
 
+// Saves the player's profile for the next start (cache\persist.tmp), with the controller and memory unit in use;
+// false without one (a start from Default_Xbox.cfg, before the menus).
+bool SaveProfileForStart(int& controller, int& memoryUnit);
+
 // The launch arguments that carry the player's profile into the next start (saving it first): the main menu after a
 // duel keeps it. Empty without one (a start from Default_Xbox.cfg).
 std::string ProfileSessionArguments();

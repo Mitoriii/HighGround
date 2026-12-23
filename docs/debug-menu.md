@@ -59,6 +59,7 @@ With the cheats on. The first column is what Jedi Outcast calls it, where it has
 | `/autorestart [on\|off]` | | whether a `/playermodel` change applies at once during a mission: live, or by restarting it (on by default) |
 | `/unlockprofile` | | the game's developer cheat: unlocks everything in the signed-in profile (story, fighters, arenas, bonus missions, concept art); the game saves it with the profile, so back up `saves\` first to keep your progress |
 | `/memory`, `/peek <hex offset> [count]`, `/team [spawned] [<hex teams>]`, `/findrefs [spawned]` | | research: memory use, your character's raw fields, teams and AI data, and where the game keeps pointers to a character |
+| `/synctest [<distance> [<every>] \| off]` | | netplay's rollback check: every `<every>` frames, back `<distance>` frames and played again; the checksums must come out the same (results in the log, see [netplay](research/netplay.md#phase-1-synctest)); alone, its state |
 | anything else | | runs through the game's own console: the game's commands |
 
 Jedi Outcast's `noclip`, `notarget` and `undying` have no equivalent in this game: `/freecam` flies the view

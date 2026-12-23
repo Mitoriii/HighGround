@@ -43,6 +43,7 @@
 #include "core/patch.h"
 #include "core/window.h"
 #include "game/menus.h"
+#include "game/onlinemenu.h"
 #include "game/release.h"
 #include "game/resources.h"
 
@@ -460,6 +461,7 @@ void PatchMainMenuResource(std::vector<uint8_t>& data)
     std::vector<uint8_t> copy = data;
     if (PatchMainMenu(copy))
         data.swap(copy);
+    PatchMainMenuOnline(data); // the Online row (onlinemenu.h): the same resource
 }
 
 // The three texts in the game's language (the console's: see ConsoleLanguage).
