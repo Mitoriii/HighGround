@@ -22,6 +22,7 @@
 #include "imgui.h"
 #include "launcher/hilt_png.h"
 #include "launcher/json.h"
+#include "launcher/lang.h"
 #include "launcher/net.h"
 #include "launcher/ui.h"
 #include "version.h"
@@ -456,20 +457,20 @@ void UpdateLine()
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(S(10), S(4)));
     ImGui::BeginDisabled(state == Update::Asking);
     if (state == Update::Newer || state == Update::Other) {
-        if (AccentButton(("Get " + g_LatestTag).c_str()))
+        if (AccentButton(Tf("Get {0}", { g_LatestTag }).c_str()))
             ShellExecuteW(g_Ui.window, L"open", kReleasesPage, nullptr, nullptr, SW_SHOWNORMAL);
-    } else if (ImGui::Button("Check for update")) {
+    } else if (ImGui::Button(T("Check for update"))) {
         AskForUpdate();
     }
     ImGui::EndDisabled();
     ImGui::PopStyleVar();
     switch (state) {
-    case Update::Asking: MutedText("Checking..."); break;
-    case Update::Same: ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(colour::kGood), "You have the latest version."); break;
-    case Update::Newer: ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(colour::kAccent), "An update is available."); break;
-    case Update::Other: MutedText("The latest release."); break;
-    case Update::None: MutedText("No release published yet."); break;
-    case Update::Failed: ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(colour::kBad), "Could not check. Try again later."); break;
+    case Update::Asking: MutedText(T("Checking...")); break;
+    case Update::Same: ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(colour::kGood), "%s", T("You have the latest version.")); break;
+    case Update::Newer: ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(colour::kAccent), "%s", T("An update is available.")); break;
+    case Update::Other: MutedText(T("The latest release.")); break;
+    case Update::None: MutedText(T("No release published yet.")); break;
+    case Update::Failed: ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(colour::kBad), "%s", T("Could not check. Try again later.")); break;
     default: ImGui::TextUnformatted(""); break;
     }
 }
@@ -493,12 +494,13 @@ void Sidebar(float width, float height)
         draw->AddRectFilled(ImVec2(at.x - S(3), at.y - S(5)), ImVec2(at.x + S(160), at.y + S(4)), IM_COL32(58, 150, 255, 40), S(5));
         ImGui::Dummy(ImVec2(0, S(6)));
         ImGui::PushFont(g_Ui.caption);
-        MutedText("Star Wars: Episode III\nRevenge of the Sith, on PC");
+        MutedText(T("Star Wars: Episode III\nRevenge of the Sith, on PC"));
         ImGui::PopFont();
         ImGui::Dummy(ImVec2(0, S(18)));
 
         const bool installed = GameInstalled(g_Ui.gameData);
-        const char* const pages[] = { installed ? "Play" : "Install", "Settings", "Controls", "Mods" };
+        const char* const pages[] = { installed ? N_("Play") : N_("Install"), N_("Settings"), N_("Controls"), N_("Mods") };
+        static const char* const kPageIds[] = { "play", "settings", "controls", "mods" };
         ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(S(18), S(12)));
         ImGui::PushFont(g_Ui.bold);
@@ -506,10 +508,8 @@ void Sidebar(float width, float height)
         for (int i = 0; i < int(std::size(pages)); ++i) {
             const bool current = g_Ui.page == i;
             ImGui::PushStyleColor(ImGuiCol_Button, current ? IM_COL32(30, 54, 98, 255) : IM_COL32(0, 0, 0, 0));
-            ImGui::PushID(i);
-            if (ImGui::Button(pages[i], ImVec2(-FLT_MIN, 0)))
+            if (ImGui::Button(Label(pages[i], kPageIds[i]).c_str(), ImVec2(-FLT_MIN, 0)))
                 g_Ui.page = i;
-            ImGui::PopID();
             ImGui::PopStyleColor();
             if (current) {
                 const ImVec2 low = ImGui::GetItemRectMin(), high = ImGui::GetItemRectMax();
@@ -526,17 +526,19 @@ void Sidebar(float width, float height)
             ImGui::GetTextLineHeight() + S(8) + ImGui::GetStyle().ItemSpacing.y * 2.0f + S(10);
         ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY(), ImGui::GetWindowHeight() - bottom - S(20)));
         ImGui::SetNextItemWidth(-FLT_MIN);
-        if (ImGui::BeginCombo("##language", "English")) {
-            ImGui::Selectable("English", true);
-            // Not translated yet.
-            ImGui::BeginDisabled();
-            for (const char* language : { "Fran\xC3\xA7" "ais", "Italiano", "Deutsch", "Espa\xC3\xB1ol" })
-                ImGui::Selectable((std::string(language) + "  (coming soon)").c_str(), false);
-            ImGui::EndDisabled();
+        // Each language under its own name; the choice applies at once and is kept in settings.ini.
+        if (ImGui::BeginCombo("##language", LanguageName(CurrentLanguage()))) {
+            for (int i = 0; i < int(Language::Count); ++i) {
+                const bool current = CurrentLanguage() == Language(i);
+                if (ImGui::Selectable(LanguageName(Language(i)), current) && !current)
+                    SetLanguage(Language(i), &g_Ui.ini);
+                if (current)
+                    ImGui::SetItemDefaultFocus();
+            }
             ImGui::EndCombo();
         }
         ImGui::Dummy(ImVec2(0, S(2)));
-        MutedText("Version " SWROTS_VERSION);
+        MutedText(Tf("Version {0}", { SWROTS_VERSION }).c_str());
         UpdateLine();
         ImGui::PopFont();
     }
@@ -548,7 +550,7 @@ void Footer()
 {
     ImGui::PushFont(g_Ui.caption);
     ImGui::PushStyleColor(ImGuiCol_Text, colour::kMuted);
-    ImGui::TextUnformatted("Enter or A: select      Esc or B: back      Arrows or D-pad: move      Alt+F4: quit");
+    ImGui::TextUnformatted(T("Enter or A: select      Esc or B: back      Arrows or D-pad: move      Alt+F4: quit"));
     ImGui::PopStyleColor();
     ImGui::PopFont();
 }
@@ -664,6 +666,7 @@ bool RunLauncher(const std::wstring& exeDir, const std::wstring& installImage)
     g_Ui.gameData = exeDir + L"\\GameData";
     g_Ui.ini = exeDir + L"\\settings.ini";
     g_Ui.installImage = installImage;
+    LoadLanguage(g_Ui.ini);
 
     WNDCLASSEXW wc = { sizeof(wc) };
     wc.style = CS_CLASSDC;
@@ -693,10 +696,12 @@ bool RunLauncher(const std::wstring& exeDir, const std::wstring& installImage)
         if (g_Ui.window)
             DestroyWindow(g_Ui.window);
         const bool installed = GameInstalled(g_Ui.gameData);
-        MessageBoxW(nullptr, installed ? L"The launcher's window could not be created (Direct3D 9 is not available). "
-                                         L"The game starts directly."
-                                       : L"The launcher's window could not be created (Direct3D 9 is not available), "
-                                         L"so the game cannot be installed. Update your graphics driver.",
+        MessageBoxW(nullptr,
+            (installed ? Tw("The launcher's window could not be created (Direct3D 9 is not available). The game starts "
+                            "directly.")
+                       : Tw("The launcher's window could not be created (Direct3D 9 is not available), so the game cannot "
+                            "be installed. Update your graphics driver."))
+                .c_str(),
             L"HighGround", MB_OK | MB_ICONWARNING);
         return installed;
     }

@@ -7,6 +7,7 @@
 #include <functional>
 
 #include "core/log.h"
+#include "launcher/lang.h"
 
 namespace swrots::launcher {
 
@@ -50,7 +51,7 @@ bool Get(const std::wstring& url, uint64_t maxBytes, Transfer* transfer, std::ws
     std::wstring host, path;
     INTERNET_PORT port = 0;
     if (!AllowedUrl(url) || !Crack(url, host, path, port)) {
-        error = L"This address is not one the launcher downloads from: " + url;
+        error = Tw("This address is not one the launcher downloads from: {0}", { url });
         return false;
     }
     Handle session, connection, request;
@@ -70,7 +71,7 @@ bool Get(const std::wstring& url, uint64_t maxBytes, Transfer* transfer, std::ws
         !WinHttpReceiveResponse(request.h, nullptr)) {
         const DWORD code = GetLastError();
         LOG_WARN("Download of %ls failed (%lu)", url.c_str(), code);
-        error = L"Could not reach " + host + L" (error " + std::to_wstring(code) + L"). Check your connection.";
+        error = Tw("Could not reach {0} (error {1}). Check your connection.", { host, std::to_wstring(code) });
         return false;
     }
     DWORD status = 0, size = sizeof(status);
@@ -80,8 +81,8 @@ bool Get(const std::wstring& url, uint64_t maxBytes, Transfer* transfer, std::ws
         transfer->status = int(status);
     if (status != 200) {
         LOG_WARN("Download of %ls: HTTP %lu", url.c_str(), status);
-        error = status == 404 ? L"Not found on the server: " + url
-                              : L"The server answered with error " + std::to_wstring(status) + L".";
+        error = status == 404 ? Tw("Not found on the server: {0}", { url })
+                              : Tw("The server answered with error {0}.", { std::to_wstring(status) });
         return false;
     }
     wchar_t length[32] = {};
@@ -93,23 +94,23 @@ bool Get(const std::wstring& url, uint64_t maxBytes, Transfer* transfer, std::ws
     uint64_t received = 0;
     for (;;) {
         if (transfer && transfer->cancel) {
-            error = L"Cancelled.";
+            error = Tw("Cancelled.");
             return false;
         }
         DWORD read = 0;
         if (!WinHttpReadData(request.h, buffer.data(), DWORD(buffer.size()), &read)) {
-            error = L"The download was interrupted.";
+            error = Tw("The download was interrupted.");
             return false;
         }
         if (!read)
             return true;
         received += read;
         if (received > maxBytes) {
-            error = L"The file is larger than the launcher accepts.";
+            error = Tw("The file is larger than the launcher accepts.");
             return false;
         }
         if (!sink(buffer.data(), read)) {
-            error = L"Could not write the downloaded file (is the drive full?).";
+            error = Tw("Could not write the downloaded file (is the drive full?).");
             return false;
         }
         if (transfer)
@@ -146,7 +147,7 @@ bool DownloadToFile(const std::wstring& url, const std::wstring& path, uint64_t 
 {
     HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) {
-        error = L"Could not create " + path;
+        error = Tw("Could not create {0}", { path });
         return false;
     }
     const bool ok = Get(url, maxBytes, transfer, error, [&](const uint8_t* data, DWORD size) {

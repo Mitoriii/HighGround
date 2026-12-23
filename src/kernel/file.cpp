@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "core/log.h"
+#include "core/modroots.h"
 #include "game/game.h"
 #include "game/widescreen.h"
 #include "kernel/exports.h"
@@ -116,6 +117,7 @@ void FileSystemInit(const Paths& paths)
     g_Mods = paths.mods;
     g_Logs = paths.logs;
     CreateDirectoryW(g_Mods.c_str(), nullptr);
+    modroots::Set(g_Mods); // (looked at again at every start: a mod added or turned off since)
     CreateDirectoryW(g_Saves.c_str(), nullptr);
     CreateDirectoryW(g_Cache.c_str(), nullptr);
     // The Xbox dashboard creates these on the save drive.
@@ -209,24 +211,29 @@ static bool ResolveDevicePath(const std::string& path, std::wstring& host)
                 return true;
             }
         }
-        // Mod overrides: a file at the same relative path under mods\ replaces
-        // the disc's copy. Directories resolve to mods\ only when the disc has
-        // none (resource folders that otherwise exist only inside PAKs).
+        // Mod overrides: a file at the same relative path under mods\, or in a mod's folder
+        // there (mods\<id>\: see core/modroots.h), replaces the disc's copy. Directories resolve
+        // to a mod folder only when the disc has none (resource folders that otherwise exist only
+        // inside PAKs).
+        bool fromMods = false;
         if (!g_Mods.empty() && rest.size() > 1) {
-            std::wstring candidate = g_Mods + Widen(rest);
-            DWORD attrs = GetFileAttributesW(candidate.c_str());
-            if (attrs != INVALID_FILE_ATTRIBUTES) {
+            std::wstring modRoot;
+            unsigned long attrs = 0;
+            if (modroots::Find(Widen(rest), modRoot, &attrs)) {
                 if (!(attrs & FILE_ATTRIBUTE_DIRECTORY)) {
-                    root = g_Mods;
-                    LOG_INFO("Mod override: %s", rest.c_str());
+                    root = modRoot;
+                    fromMods = true;
+                    LOG_INFO("Mod override: %s%s%ls", rest.c_str(), modRoot.size() > g_Mods.size() ? " from " : "",
+                        modRoot.size() > g_Mods.size() ? modRoot.c_str() + g_Mods.size() + 1 : L"");
                 } else if (GetFileAttributesW((g_GameData + Widen(rest)).c_str()) == INVALID_FILE_ATTRIBUTES) {
-                    root = g_Mods;
+                    root = modRoot;
+                    fromMods = true;
                 }
             }
         }
         // Generated files likewise, after mods\; their folders when neither the disc nor mods\ has
         // them (a listing of the folder sizes the files' reads).
-        if (root == g_GameData && rest.size() > 1) {
+        if (!fromMods && rest.size() > 1) {
             DWORD generated = GetFileAttributesW(GeneratedPath(rest).c_str());
             if (generated != INVALID_FILE_ATTRIBUTES && (!(generated & FILE_ATTRIBUTE_DIRECTORY) ||
                     GetFileAttributesW((g_GameData + Widen(rest)).c_str()) == INVALID_FILE_ATTRIBUTES))
@@ -561,20 +568,38 @@ NTSTATUS XBAPI NtQueryFullAttributesFile(xbox::OBJECT_ATTRIBUTES* ObjectAttribut
 
 // The path of an open directory relative to the disc ("" for its root, else "\folder\..."), or
 // false when it is not a disc directory.
-static bool DiscRelative(HANDLE dir, std::wstring& relative)
+static bool DiscRelative(HANDLE dir, std::wstring& relative, std::wstring* own = nullptr)
 {
     wchar_t buf[MAX_PATH * 2];
     DWORD n = GetFinalPathNameByHandleW(dir, buf, DWORD(std::size(buf)), FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
     if (n == 0 || n >= std::size(buf))
         return false;
+    if (own)
+        own->clear();
     std::wstring path(buf, n);
     if (path.rfind(L"\\\\?\\", 0) == 0)
         path.erase(0, 4);
-    if (path.size() < g_GameData.size() || _wcsnicmp(path.c_str(), g_GameData.c_str(), g_GameData.size()) != 0
-        || (path.size() > g_GameData.size() && path[g_GameData.size()] != L'\\'))
-        return false;
-    relative = path.substr(g_GameData.size());
-    return true;
+    const auto under = [&](const std::wstring& root) {
+        return !root.empty() && path.size() >= root.size() && _wcsnicmp(path.c_str(), root.c_str(), root.size()) == 0
+            && (path.size() == root.size() || path[root.size()] == L'\\');
+    };
+    if (under(g_GameData)) {
+        relative = path.substr(g_GameData.size());
+        return true;
+    }
+    // a folder the disc does not have, opened in a mod's folder (ResolveDevicePath): the mods' folders first, mods\
+    // itself holding them
+    std::vector<std::wstring> roots = modroots::Roots();
+    std::reverse(roots.begin(), roots.end());
+    for (const std::wstring& root : roots) {
+        if (under(root)) {
+            relative = path.substr(root.size());
+            if (own)
+                *own = path;
+            return true;
+        }
+    }
+    return false;
 }
 
 // A disc directory listing must describe mod overrides, not the disc's copies: the game
@@ -587,8 +612,10 @@ static bool FindModOverride(HANDLE dir, const wchar_t* name, size_t nameChars, W
     if (g_Mods.empty() || !DiscRelative(dir, folder))
         return false;
     const std::wstring relative = folder + L"\\" + std::wstring(name, nameChars);
-    for (const std::wstring& candidate : { g_Mods + relative, g_Cache + L"\\disc" + relative }) {
-        if (GetFileAttributesExW(candidate.c_str(), GetFileExInfoStandard, &data)
+    std::vector<std::wstring> roots = modroots::Roots();
+    roots.push_back(g_Cache + L"\\disc");
+    for (const std::wstring& root : roots) {
+        if (GetFileAttributesExW((root + relative).c_str(), GetFileExInfoStandard, &data)
             && !(data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
             return true;
     }
@@ -614,10 +641,16 @@ static bool MatchesMask(const wchar_t* name, const wchar_t* mask)
 static std::vector<std::wstring> ExtraListing(HANDLE dir, const std::wstring& mask)
 {
     std::vector<std::wstring> names;
-    std::wstring folder;
-    if (g_Mods.empty() || !DiscRelative(dir, folder))
+    std::wstring folder, own;
+    if (g_Mods.empty() || !DiscRelative(dir, folder, &own))
         return names;
-    for (const std::wstring& root : { g_Mods, g_Cache + L"\\disc" }) {
+    if (own.empty()) // the folder listed itself: the disc's, or a mod's when the disc has none
+        own = g_GameData + folder;
+    std::vector<std::wstring> roots = modroots::Roots();
+    roots.push_back(g_Cache + L"\\disc");
+    for (const std::wstring& root : roots) {
+        if (_wcsicmp((root + folder).c_str(), own.c_str()) == 0)
+            continue;
         WIN32_FIND_DATAW found;
         HANDLE find = FindFirstFileW((root + folder + L"\\*").c_str(), &found);
         if (find == INVALID_HANDLE_VALUE)
@@ -625,7 +658,7 @@ static std::vector<std::wstring> ExtraListing(HANDLE dir, const std::wstring& ma
         do {
             std::wstring name = found.cFileName;
             if ((found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || !MatchesMask(name.c_str(), mask.empty() ? L"*" : mask.c_str()) ||
-                GetFileAttributesW((g_GameData + folder + L"\\" + name).c_str()) != INVALID_FILE_ATTRIBUTES)
+                GetFileAttributesW((own + L"\\" + name).c_str()) != INVALID_FILE_ATTRIBUTES)
                 continue;
             if (std::none_of(names.begin(), names.end(), [&](const std::wstring& n) { return _wcsicmp(n.c_str(), name.c_str()) == 0; }))
                 names.push_back(name);

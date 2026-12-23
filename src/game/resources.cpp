@@ -37,6 +37,7 @@
 #include <vector>
 
 #include "core/log.h"
+#include "core/modroots.h"
 #include "core/patch.h"
 #include "debug/console.h"
 #include "game/game.h"
@@ -284,10 +285,10 @@ std::wstring LooseHostPath(const char* fullPath)
     std::wstring rest;
     for (const char* p = fullPath + 2; *p; ++p)
         rest += wchar_t(static_cast<unsigned char>(*p));
-    std::wstring mod = g_Mods + rest;
-    if (g_GeneratedDir.empty() || IsFile(mod))
+    std::wstring mod = modroots::FindFile(rest); // mods\ itself, then each mod's folder
+    if (!mod.empty())
         return mod;
-    return g_GeneratedDir + rest;
+    return g_GeneratedDir.empty() ? g_Mods + rest : g_GeneratedDir + rest;
 }
 
 bool HasLooseCopy(const char* fullPath)
@@ -323,8 +324,8 @@ const PakIndex* IndexForHostPath(const std::wstring& host)
 // `rest` is \pak\<name>; a copy under mods\ takes precedence.
 std::wstring PakHostPath(const std::wstring& rest)
 {
-    std::wstring host = g_Mods + rest;
-    return GetFileAttributesW(host.c_str()) == INVALID_FILE_ATTRIBUTES ? g_GameData + rest : host;
+    const std::wstring host = modroots::FindFile(rest);
+    return host.empty() ? g_GameData + rest : host;
 }
 
 const PakIndex* IndexForPak(const char* pakPath)
@@ -1585,12 +1586,18 @@ std::vector<std::string> LooseResourceNames(const std::string& lowerPrefix)
     std::vector<std::string> names;
     if (g_Mods.empty())
         return names;
-    std::wstring folder = g_Mods + L"\\"; // g_Mods has no trailing backslash (see LooseHostPath)
-    for (char c : lowerPrefix)
-        folder += wchar_t(static_cast<unsigned char>(c));
-    while (folder.back() == L'\\')
-        folder.pop_back();
-    ListLoose(folder, lowerPrefix, names);
+    for (const std::wstring& root : modroots::Roots()) { // mods\ itself, then each mod's folder
+        std::wstring folder = root + L"\\"; // (no trailing backslash on a root)
+        for (char c : lowerPrefix)
+            folder += wchar_t(static_cast<unsigned char>(c));
+        while (folder.back() == L'\\')
+            folder.pop_back();
+        std::vector<std::string> found;
+        ListLoose(folder, lowerPrefix, found);
+        for (std::string& name : found)
+            if (std::find(names.begin(), names.end(), name) == names.end())
+                names.push_back(std::move(name));
+    }
     return names;
 }
 

@@ -21,6 +21,7 @@
 #include <utility>
 
 #include "core/log.h"
+#include "core/modroots.h"
 #include "core/patch.h"
 #include "game/classsetup.h"
 #include "game/devmap.h"
@@ -77,7 +78,6 @@ constexpr char kSingleHilt[] = "Meshes\\Weapons\\LsaberKnight\\LsaberKnight";
 constexpr char kDoubleHilt[] = "Meshes\\Weapons\\Lsaberjdbrute\\Lsaberjdbrute";
 
 std::vector<CustomCharacter> g_Customs;
-std::wstring g_Mods;
 
 // A custom class's info, for this start's base info.
 struct Proxy {
@@ -1285,16 +1285,19 @@ std::string Upper(std::string text)
     return text;
 }
 
-void ReadCharacters(const std::wstring& mods)
+// The characters of one folder of mods (mods\ itself or a mod's folder): its characters\*.ini. `seen` holds the
+// files' names read so far: a file an earlier folder has too is left out (the earlier one wins).
+void ReadCharactersIn(const std::wstring& mods, std::vector<std::wstring>& seen)
 {
-    g_Customs.clear();
-    g_VoiceLines.clear();
     WIN32_FIND_DATAW found;
     const std::wstring folder = mods + L"\\characters\\";
     HANDLE find = FindFirstFileW((folder + L"*.ini").c_str(), &found);
     if (find == INVALID_HANDLE_VALUE)
         return;
     do {
+        if (std::any_of(seen.begin(), seen.end(), [&](const std::wstring& name) { return _wcsicmp(name.c_str(), found.cFileName) == 0; }))
+            continue;
+        seen.push_back(found.cFileName);
         const std::wstring file = folder + found.cFileName;
         CustomCharacter c;
         c.className = Profile(file, L"Class");
@@ -1387,7 +1390,6 @@ void ReadCharacters(const std::wstring& mods)
         for (char& ch : costume)
             ch = char(tolower(static_cast<unsigned char>(ch)));
         const std::string face = "interfc\\hud_b\\hud_face_" + costume + "01";
-        g_Mods = mods; // (ModFileExists)
         if (ModFileExists(face + ".stx")) { // loaded from its file by the HUD (characters.cpp)
             c.face = face;
             c.hudFace = face;
@@ -1444,6 +1446,16 @@ void ReadCharacters(const std::wstring& mods)
         g_Customs.push_back(std::move(c));
     } while (FindNextFileW(find, &found));
     FindClose(find);
+}
+
+// Every character of the mods: mods\characters\, then each mod's own characters\ (see core/modroots.h).
+void ReadCharacters()
+{
+    g_Customs.clear();
+    g_VoiceLines.clear();
+    std::vector<std::wstring> seen;
+    for (const std::wstring& root : modroots::Roots())
+        ReadCharactersIn(root, seen);
 }
 
 // Vader's script (its VaderBreath state, 0x48D4B0) breathes in and out through the script's sound call (0x17AD20,
@@ -1635,8 +1647,9 @@ void BuildVoiceArchive(const std::wstring& mods, const std::wstring& gameData, c
     g_VoiceServed = false;
     if (g_VoiceLines.empty())
         return;
-    std::wstring source = mods + L"\\Dialogue\\gen_dialogue.rpx";
-    const bool modsArchive = GetFileAttributesW(source.c_str()) != INVALID_FILE_ATTRIBUTES;
+    (void)mods; // (its folders: modroots, set from it)
+    std::wstring source = modroots::FindFile(L"\\Dialogue\\gen_dialogue.rpx");
+    const bool modsArchive = !source.empty();
     if (!modsArchive)
         source = gameData + L"\\Dialogue\\gen_dialogue.rpx";
     const std::wstring folder = cache + L"\\voice", target = folder + L"\\gen_dialogue.rpx";
@@ -1748,8 +1761,7 @@ void InstallCustomCharacters(const std::wstring& mods, const std::wstring& gameD
     g_SpeakerTexts.clear();
     g_LoggedLines.clear();
     g_Forced = {}; // (a line the last start forced: its entry went with that start's memory, nothing to give back)
-    g_Mods = mods;
-    ReadCharacters(mods);
+    ReadCharacters();
     RegisterResourceGenerator(&YodaIntroGenerator);
     AddYodaLines(gameData, cache);
     RegisterResourcePatch("dialogue\\gen_dialogue.ddb", &PatchYodaDialogue);
@@ -1977,17 +1989,15 @@ const std::string& CustomFaceOf(const uint8_t* character, const CustomCharacter&
 
 bool ModFileExists(const std::string& relative)
 {
-    if (g_Mods.empty())
-        return false;
-    const std::wstring path = g_Mods + L"\\" + std::wstring(relative.begin(), relative.end());
-    return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES;
+    std::wstring root;
+    return modroots::Find(L"\\" + std::wstring(relative.begin(), relative.end()), root);
 }
 
 bool ReadModFile(const std::string& relative, std::vector<uint8_t>& data)
 {
-    if (g_Mods.empty())
+    const std::wstring path = modroots::FindFile(L"\\" + std::wstring(relative.begin(), relative.end()));
+    if (path.empty())
         return false;
-    const std::wstring path = g_Mods + L"\\" + std::wstring(relative.begin(), relative.end());
     HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
     if (file == INVALID_HANDLE_VALUE)
         return false;

@@ -20,8 +20,11 @@
 #include "core/log.h"
 #include "core/xbe.h"
 #include "game/game.h"
+#include "launcher/lang.h" // (the launcher shows these messages; the command line keeps them in English)
 
 namespace swrots {
+
+using launcher::Tw;
 
 namespace {
 
@@ -130,7 +133,7 @@ constexpr char kXboxMagic[] = "MICROSOFT*XBOX*MEDIA";
 // seconds, instead of unpacking gigabytes to find out.
 bool ArchiveImageIsXbox(const std::wstring& archive, const std::wstring& member, SetupProgress& p)
 {
-    p.SetStatus(L"Checking the disc image...");
+    p.SetStatus(Tw("Checking the disc image..."));
     wchar_t system[MAX_PATH];
     GetSystemDirectoryW(system, MAX_PATH);
     std::wstring cmd = L"\"" + std::wstring(system) + L"\\tar.exe\" -xOf \"" + archive + L"\" \"" + member + L"\"";
@@ -184,7 +187,7 @@ std::wstring UnpackArchive(const std::wstring& archive, const std::wstring& dir,
     std::string listing;
     if (!RunTar(L"-tvf \"" + archive + L"\"", &listing, p, nullptr)) {
         if (!p.cancel)
-            p.error = L"Could not read the archive. Unpack it yourself and choose the .iso inside.";
+            p.error = Tw("Could not read the archive. Unpack it yourself and choose the .iso inside.");
         p.wrongImage = !p.cancel;
         return {};
     }
@@ -218,14 +221,14 @@ std::wstring UnpackArchive(const std::wstring& archive, const std::wstring& dir,
         }
     }
     if (name.empty()) {
-        p.error = L"The archive does not contain an .iso disc image.";
+        p.error = Tw("The archive does not contain an .iso disc image.");
         p.wrongImage = true;
         return {};
     }
     std::wstring wname(name.begin(), name.end());
     if (!ArchiveImageIsXbox(archive, wname, p)) {
         if (!p.cancel) {
-            p.error = L"The disc image in this archive is not an Xbox disc.";
+            p.error = Tw("The disc image in this archive is not an Xbox disc.");
             p.wrongImage = true;
         }
         return {};
@@ -238,7 +241,7 @@ std::wstring UnpackArchive(const std::wstring& archive, const std::wstring& dir,
     if (!RunTar(L"-xf \"" + archive + L"\" -C \"" + dir + L"\" \"" + wname + L"\"", nullptr, p,
             [&] { p.done = FileSize(out); })) {
         if (!p.cancel)
-            p.error = L"Could not unpack the disc image from the archive.";
+            p.error = Tw("Could not unpack the disc image from the archive.");
         return {};
     }
     return out;
@@ -353,28 +356,27 @@ private:
 
 bool ExtractIso(const std::wstring& image, const std::wstring& target, SetupProgress& p)
 {
-    p.SetStatus(L"Reading the disc image...");
+    p.SetStatus(Tw("Reading the disc image..."));
     Iso iso;
     std::vector<IsoFile> files;
     if (!iso.Open(image) || !iso.List(files)) {
-        p.error = L"This file is not an Xbox disc image.";
+        p.error = Tw("This file is not an Xbox disc image.");
         p.wrongImage = true;
         return false;
     }
     // The game itself, checked before any file is copied.
-    p.SetStatus(L"Checking the game...");
+    p.SetStatus(Tw("Checking the game..."));
     auto xbe = std::find_if(files.begin(), files.end(),
         [](const IsoFile& f) { return !f.directory && _wcsicmp(f.path.c_str(), L"default.xbe") == 0; });
     std::vector<uint8_t> xbeBytes;
     if (xbe == files.end() || !iso.ReadFileData(*xbe, xbeBytes)) {
-        p.error = L"The disc image does not contain the game (no default.xbe).";
+        p.error = Tw("The disc image does not contain the game (no default.xbe).");
         p.wrongImage = true;
         return false;
     }
     game::Release release;
     if (!game::FindRelease(Md5Hex(xbeBytes.data(), xbeBytes.size()), &release)) {
-        p.error = std::wstring(L"This disc image is a different version of the game. Supported: ") +
-            game::kSupportedReleases + L".";
+        p.error = Tw("This disc image is a different version of the game. Supported: {0}.", { game::kSupportedReleases });
         p.wrongImage = true;
         return false;
     }
@@ -399,7 +401,7 @@ bool ExtractIso(const std::wstring& image, const std::wstring& target, SetupProg
             CreateDirectoryW(out.c_str(), nullptr);
             continue;
         }
-        p.SetStatus(L"Copying game files...\n" + f.path);
+        p.SetStatus(Tw("Copying game files...") + L"\n" + f.path);
         {
             wchar_t size[32];
             if (f.size >= 1 << 20)
@@ -410,7 +412,7 @@ bool ExtractIso(const std::wstring& image, const std::wstring& target, SetupProg
         }
         HANDLE h = CreateFileW(out.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (h == INVALID_HANDLE_VALUE) {
-            p.error = L"Could not write " + out;
+            p.error = Tw("Could not write {0}", { out });
             return false;
         }
         uint64_t offset = iso.Offset(f.sector);
@@ -426,7 +428,7 @@ bool ExtractIso(const std::wstring& image, const std::wstring& target, SetupProg
         }
         CloseHandle(h);
         if (!ok) {
-            p.error = L"Could not copy " + f.path + L" (the disc image may be damaged, or the drive is full).";
+            p.error = Tw("Could not copy {0} (the disc image may be damaged, or the drive is full).", { f.path });
             return false;
         }
     }
@@ -509,24 +511,23 @@ void InstallFiles(const std::wstring& exeDir, const std::wstring& gameData, cons
     }
     if (!ExtractIso(iso, partial, p))
         return;
-    p.SetStatus(L"Checking the game files...");
+    p.SetStatus(Tw("Checking the game files..."));
     XbeFile xbe;
     std::string error;
     if (!xbe.Load(partial + L"\\default.xbe", error)) {
-        p.error = L"The disc image does not contain the game (no default.xbe).";
+        p.error = Tw("The disc image does not contain the game (no default.xbe).");
         p.wrongImage = true;
         return;
     }
     game::Release release;
     if (!game::FindRelease(xbe.Md5Hex(), &release)) {
-        p.error = std::wstring(L"This disc image is a different version of the game. Supported: ") +
-            game::kSupportedReleases + L".";
+        p.error = Tw("This disc image is a different version of the game. Supported: {0}.", { game::kSupportedReleases });
         p.wrongImage = true;
         return;
     }
     p.ok = MoveFileExW(partial.c_str(), gameData.c_str(), 0) != 0;
     if (!p.ok)
-        p.error = L"Could not create " + gameData;
+        p.error = Tw("Could not create {0}", { gameData });
 }
 
 // The game's own icon (swrots.ico, for the window and the shortcuts), from its executable.
@@ -583,8 +584,13 @@ std::wstring ChooseDiscImage(HWND owner)
     wchar_t file[MAX_PATH] = {};
     OPENFILENAMEW ofn = { sizeof(ofn) };
     ofn.hwndOwner = owner;
-    ofn.lpstrTitle = L"Choose your Star Wars: Episode III disc image";
-    ofn.lpstrFilter = L"Disc images and archives (*.iso, *.xiso, *.7z, *.zip, *.rar)\0*.iso;*.xiso;*.7z;*.zip;*.rar\0All files\0*.*\0";
+    const std::wstring title = Tw("Choose your Star Wars: Episode III disc image");
+    std::wstring filter = Tw("Disc images and archives (*.iso, *.xiso, *.7z, *.zip, *.rar)");
+    filter.append(L"\0*.iso;*.xiso;*.7z;*.zip;*.rar\0", 31);
+    filter += Tw("All files");
+    filter.append(L"\0*.*\0", 6);
+    ofn.lpstrTitle = title.c_str();
+    ofn.lpstrFilter = filter.c_str();
     ofn.lpstrFile = file;
     ofn.nMaxFile = MAX_PATH;
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR;
@@ -596,25 +602,24 @@ void InstallGame(const std::wstring& exeDir, const std::wstring& gameData, const
     const std::wstring partial = gameData + L".partial", unpackDir = exeDir + L"\\cache\\setup";
     // An empty or unusable folder from an earlier attempt.
     if (Exists(gameData) && !GameInstalled(gameData) && !RemoveDirectoryW(gameData.c_str())) {
-        p.error = L"The folder " + gameData + L" exists but does not contain the game. Move or delete it, then install "
-                  L"again.";
+        p.error = Tw("The folder {0} exists but does not contain the game. Move or delete it, then install again.", { gameData });
         p.finished = true;
         return;
     }
     LOG_INFO("Setup: installing game files from %ls", image.c_str());
-    p.Log(L"Installing from " + image);
+    p.Log(Tw("Installing from {0}", { image }));
     InstallFiles(exeDir, gameData, image, p);
     DeleteTree(unpackDir);
     if (p.ok) {
         // The game's own icon, for the window and the shortcuts.
         WriteGameIcon(exeDir, gameData);
         LOG_INFO("Setup: game files installed");
-        p.SetStatus(L"The game is installed.");
-        p.Log(L"The game is installed.");
+        p.SetStatus(Tw("The game is installed."));
+        p.Log(Tw("The game is installed."));
     } else {
         DeleteTree(partial);
         LOG_WARN("Setup did not finish: %ls", p.cancel ? L"cancelled" : p.error.c_str());
-        p.Log(p.cancel ? L"Installation cancelled." : L"Installation failed: " + p.error);
+        p.Log(p.cancel ? Tw("Installation cancelled.") : Tw("Installation failed: {0}", { p.error }));
     }
     p.finished = true;
 }
@@ -635,16 +640,16 @@ void UninstallGame(const std::wstring& exeDir, const UninstallOptions& options, 
 {
     struct Item {
         bool chosen;
-        const wchar_t* label;
+        const char* status; // while it is removed
         std::vector<std::wstring> paths; // relative to exeDir
     };
     const Item items[] = {
-        { true, L"game files", { L"GameData", L"GameData.partial" } },
-        { options.cache, L"cache", { L"cache", L"launcher\\cache" } },
-        { options.saves, L"saves", { L"saves" } },
-        { options.settings, L"settings and key bindings", { L"settings.ini", L"controls.ini" } },
-        { options.mods, L"mods", { L"mods", L"launcher\\installed" } },
-        { options.logs, L"logs, screenshots and dumps", { L"logs", L"screenshots", L"dump", L"flight" } },
+        { true, N_("Removing the game files..."), { L"GameData", L"GameData.partial" } },
+        { options.cache, N_("Removing the cache..."), { L"cache", L"launcher\\cache" } },
+        { options.saves, N_("Removing the saved games..."), { L"saves" } },
+        { options.settings, N_("Removing the settings and key bindings..."), { L"settings.ini", L"controls.ini" } },
+        { options.mods, N_("Removing the mods..."), { L"mods", L"launcher\\installed" } },
+        { options.logs, N_("Removing the logs, screenshots and dumps..."), { L"logs", L"screenshots", L"dump", L"flight" } },
     };
     uint64_t steps = options.shortcuts ? 1 : 0;
     for (const Item& item : items)
@@ -658,20 +663,20 @@ void UninstallGame(const std::wstring& exeDir, const UninstallOptions& options, 
     for (const Item& item : items) {
         if (!item.chosen)
             continue;
-        p.SetStatus(std::wstring(L"Removing the ") + item.label + L"...");
+        p.SetStatus(Tw(item.status));
         for (const std::wstring& path : item.paths) {
             const std::wstring full = exeDir + L"\\" + path;
             if (Exists(full)) {
                 DeleteTree(full);
-                p.Log((Exists(full) ? L"Could not remove " : L"Removed ") + path);
+                p.Log(Tw(Exists(full) ? "Could not remove {0}" : "Removed {0}", { path }));
                 if (Exists(full))
-                    p.error = L"Some files could not be removed (they may be open in another program).";
+                    p.error = Tw("Some files could not be removed (they may be open in another program).");
             }
             ++p.done;
         }
     }
     if (options.shortcuts) {
-        p.SetStatus(L"Removing the shortcuts...");
+        p.SetStatus(Tw("Removing the shortcuts..."));
         const std::wstring exe = ExePath();
         const bool initialised = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED));
         RemoveShortcut(FOLDERID_Programs, exe);
@@ -679,13 +684,13 @@ void UninstallGame(const std::wstring& exeDir, const UninstallOptions& options, 
         if (initialised)
             CoUninitialize();
         DeleteFileW((exeDir + L"\\swrots.ico").c_str());
-        p.Log(L"Removed the shortcuts and the icon");
+        p.Log(Tw("Removed the shortcuts and the icon"));
         ++p.done;
     }
     RemoveDirectoryW((exeDir + L"\\launcher").c_str()); // when nothing is left in it
     p.ok = p.error.empty();
-    p.SetStatus(p.ok ? L"The game is uninstalled." : p.error);
-    p.Log(p.ok ? L"The game is uninstalled." : p.error);
+    p.SetStatus(p.ok ? Tw("The game is uninstalled.") : p.error);
+    p.Log(p.ok ? Tw("The game is uninstalled.") : p.error);
     p.finished = true;
 }
 

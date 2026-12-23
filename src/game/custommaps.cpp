@@ -12,6 +12,7 @@
 #include <sstream>
 
 #include "core/log.h"
+#include "core/modroots.h"
 
 namespace swrots::game {
 
@@ -20,7 +21,6 @@ namespace {
 constexpr float kPi = 3.14159265f;
 
 std::vector<CustomMap> g_Maps;
-std::wstring g_Mods;
 
 bool ReadAll(const std::wstring& path, std::vector<uint8_t>& data)
 {
@@ -189,8 +189,8 @@ bool ReadMap(const std::wstring& file, const std::string& id, CustomMap& m)
         std::vector<uint8_t> data;
         const std::wstring folder = file.substr(0, file.find_last_of(L'\\') + 1);
         const std::wstring name(baked.begin(), baked.end());
-        if (!ReadAll(folder + name, data) && !ReadAll(g_Mods + L"\\meshes\\" +
-                std::wstring(m.modelFolder.begin(), m.modelFolder.end()) + name, data))
+        if (!ReadAll(folder + name, data) && !ReadAll(modroots::FindFile(L"\\meshes\\" +
+                std::wstring(m.modelFolder.begin(), m.modelFolder.end()) + name), data))
             LOG_WARN("Custom maps: %s's baked light %s is missing", id.c_str(), baked.c_str());
         else if (data.size() != size_t(m.vertices) * 4)
             LOG_WARN("Custom maps: %s's baked light has %zu colours, not one for each of its %u vertices", id.c_str(),
@@ -248,18 +248,22 @@ bool ReadMap(const std::wstring& file, const std::string& id, CustomMap& m)
 
 void InstallCustomMaps(const std::wstring& mods)
 {
+    (void)mods; // (its folders: modroots, set from it)
     g_Maps.clear();
-    g_Mods = mods;
+    // every folder of mods (mods\ itself, then each mod's): a map an earlier one has too is left out
+    for (const std::wstring& root : modroots::Roots()) {
     WIN32_FIND_DATAW found;
-    const std::wstring folder = mods + L"\\maps\\";
+    const std::wstring folder = root + L"\\maps\\";
     HANDLE find = FindFirstFileW((folder + L"*").c_str(), &found);
     if (find == INVALID_HANDLE_VALUE)
-        return;
+        continue;
     do {
         if (!(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || found.cFileName[0] == L'.')
             continue;
         const std::wstring file = folder + found.cFileName + L"\\map.ini";
         if (GetFileAttributesW(file.c_str()) == INVALID_FILE_ATTRIBUTES)
+            continue;
+        if (FindCustomMap(Narrow(found.cFileName)))
             continue;
         CustomMap m;
         if (!ReadMap(file, Narrow(found.cFileName), m))
@@ -270,6 +274,7 @@ void InstallCustomMaps(const std::wstring& mods)
         g_Maps.push_back(std::move(m));
     } while (FindNextFileW(find, &found));
     FindClose(find);
+    }
 }
 
 const std::vector<CustomMap>& CustomMaps() { return g_Maps; }

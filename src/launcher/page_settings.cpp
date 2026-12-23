@@ -11,6 +11,7 @@
 
 #include "core/settings.h"
 #include "input/controls.h"
+#include "launcher/lang.h"
 #include "launcher/net.h"
 #include "launcher/ui.h"
 
@@ -29,36 +30,56 @@ bool BeginRows(const char* id)
     return true;
 }
 
+// (`label` and `help` in English: translated here)
 void Row(const char* label, const char* help = nullptr)
 {
     ImGui::TableNextRow();
     ImGui::TableNextColumn();
     ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(label);
+    ImGui::TextUnformatted(T(label));
     if (help) {
         ImGui::PushFont(g_Ui.caption);
-        MutedText(help);
+        MutedText(T(help));
         ImGui::PopFont();
     }
     ImGui::TableNextColumn();
     ImGui::SetNextItemWidth(-FLT_MIN);
 }
 
+// A list of choices given in English, shown in the launcher's language.
 bool Choice(const char* id, int* value, const char* const* items, int count)
 {
-    return ImGui::Combo(id, value, items, count);
+    bool changed = false;
+    if (ImGui::BeginCombo(id, *value >= 0 && *value < count ? T(items[*value]) : "")) {
+        for (int i = 0; i < count; ++i) {
+            const bool selected = i == *value;
+            ImGui::PushID(i);
+            if (ImGui::Selectable(T(items[i]), selected) && !selected) {
+                *value = i;
+                changed = true;
+            }
+            ImGui::PopID();
+            if (selected)
+                ImGui::SetItemDefaultFocus();
+        }
+        ImGui::EndCombo();
+    }
+    return changed;
 }
+
+// "Auto" for 0, else "16:9".
+std::string ShapeText(float shape) { return shape <= 0.0f ? std::string(T("Auto")) : RatioText(shape); }
 
 // A shape (width / height) among the usual ones; 0 is automatic.
 bool ShapeChoice(const char* id, float* shape)
 {
     static const float kShapes[] = { 0.0f, 16.0f / 9.0f, 16.0f / 10.0f, 21.0f / 9.0f, 32.0f / 9.0f, 32.0f / 10.0f, 48.0f / 9.0f };
-    const std::string current = RatioText(*shape);
+    const std::string current = ShapeText(*shape);
     bool changed = false;
     if (ImGui::BeginCombo(id, current.c_str())) {
         for (const float option : kShapes) {
             const bool selected = std::fabs(option - *shape) < 0.0005f;
-            if (ImGui::Selectable(RatioText(option).c_str(), selected) && !selected) {
+            if (ImGui::Selectable(ShapeText(option).c_str(), selected) && !selected) {
                 *shape = option;
                 changed = true;
             }
@@ -77,17 +98,17 @@ void GameSettings()
     Settings& s = EditSettings();
     bool changed = false;
 
-    SectionTitle("Display");
+    SectionTitle(T("Display"));
     if (BeginRows("display")) {
-        Row("Window", "Fullscreen is a borderless window covering the main monitor.");
+        Row(N_("Window"), N_("Fullscreen is a borderless window covering the main monitor."));
         int mode = s.fullscreen ? 1 : 0;
-        static const char* const kModes[] = { "Windowed", "Fullscreen" };
+        static const char* const kModes[] = { N_("Windowed"), N_("Fullscreen") };
         if (Choice("##mode", &mode, kModes, 2)) {
             s.fullscreen = mode == 1;
             changed = true;
         }
 
-        Row("Window size", "The size of the picture in a window, in screen pixels.");
+        Row(N_("Window size"), N_("The size of the picture in a window, in screen pixels."));
         static const struct {
             int w, h;
         } kSizes[] = { { 1280, 720 }, { 1366, 768 }, { 1600, 900 }, { 1920, 1080 }, { 2560, 1080 }, { 2560, 1440 },
@@ -108,7 +129,7 @@ void GameSettings()
             }
             ImGui::EndCombo();
         }
-        Row("Custom size", "Any other width and height.");
+        Row(N_("Custom size"), N_("Any other width and height."));
         // Typed freely; checked once the field is left.
         static int custom[2];
         static bool editing = false;
@@ -125,58 +146,58 @@ void GameSettings()
         }
         ImGui::EndDisabled();
 
-        Row("Vertical sync", "Waits for the display's refresh: no tearing, a little more input delay.");
+        Row(N_("Vertical sync"), N_("Waits for the display's refresh: no tearing, a little more input delay."));
         changed |= ImGui::Checkbox("##vsync", &s.vsync);
-        Row("Stretch to the window", "Fills the window without black bars; the picture may look squashed.");
+        Row(N_("Stretch to the window"), N_("Fills the window without black bars; the picture may look squashed."));
         changed |= ImGui::Checkbox("##stretch", &s.stretch);
         ImGui::EndTable();
     }
 
-    SectionTitle("Graphics");
+    SectionTitle(T("Graphics"));
     if (BeginRows("graphics")) {
-        Row("Internal resolution", "Multiples of the Xbox's 640 x 480. Automatic fits the window or screen.");
-        static const char* const kScales[] = { "Automatic", "1x (640 x 480, original)", "2x (1280 x 960)", "3x (1920 x 1440)",
+        Row(N_("Internal resolution"), N_("Multiples of the Xbox's 640 x 480. Automatic fits the window or screen."));
+        static const char* const kScales[] = { N_("Automatic"), N_("1x (640 x 480, original)"), "2x (1280 x 960)", "3x (1920 x 1440)",
             "4x (2560 x 1920)", "5x (3200 x 2400)", "6x (3840 x 2880)", "7x (4480 x 3360)", "8x (5120 x 3840)" };
         changed |= Choice("##scale", &s.resolutionScale, kScales, 9);
 
-        Row("Picture shape", "True widescreen (experimental) shows more at the sides instead of stretching.");
-        static const char* const kShapes[] = { "4:3, with side bars", "16:9, the game's widescreen", "True widescreen, any shape" };
+        Row(N_("Picture shape"), N_("True widescreen (experimental) shows more at the sides instead of stretching."));
+        static const char* const kShapes[] = { N_("4:3, with side bars"), N_("16:9, the game's widescreen"), N_("True widescreen, any shape") };
         changed |= Choice("##widescreen", &s.widescreen, kShapes, 3);
 
         ImGui::BeginDisabled(s.widescreen != 2);
-        Row("Aspect ratio", "True widescreen: the picture's shape. Auto follows the screen or the window.");
+        Row(N_("Aspect ratio"), N_("True widescreen: the picture's shape. Auto follows the screen or the window."));
         changed |= ShapeChoice("##aspect", &s.aspectRatio);
-        Row("HUD at the screen's edges", "True widescreen: the health and Force bars follow the edges.");
+        Row(N_("HUD at the screen's edges"), N_("True widescreen: the health and Force bars follow the edges."));
         changed |= ImGui::Checkbox("##hudanchor", &s.hudAnchor);
-        Row("HUD area", "True widescreen: keeps the HUD within this shape in the middle (16:9 on a 32:9 screen).");
+        Row(N_("HUD area"), N_("True widescreen: keeps the HUD within this shape in the middle (16:9 on a 32:9 screen)."));
         changed |= ShapeChoice("##hudaspect", &s.hudAspect);
         ImGui::EndDisabled();
 
-        Row("Texture filtering", "Anisotropic filtering: sharper textures at a distance.");
-        static const char* const kFilters[] = { "Off", "2x", "4x", "8x", "16x" };
+        Row(N_("Texture filtering"), N_("Anisotropic filtering: sharper textures at a distance."));
+        static const char* const kFilters[] = { N_("Off"), "2x", "4x", "8x", "16x" };
         int filter = s.anisotropy >= 16 ? 4 : s.anisotropy >= 8 ? 3 : s.anisotropy >= 4 ? 2 : s.anisotropy >= 2 ? 1 : 0;
         if (Choice("##anisotropy", &filter, kFilters, 5)) {
             s.anisotropy = 1 << filter;
             changed = true;
         }
-        Row("Bloom", "The game's soft glow around bright areas.");
+        Row(N_("Bloom"), N_("The game's soft glow around bright areas."));
         changed |= ImGui::Checkbox("##bloom", &s.bloom);
         ImGui::EndTable();
     }
 
-    SectionTitle("Game");
+    SectionTitle(T("Game"));
     if (BeginRows("game")) {
-        Row("Frame rate", "30 is the original; 60 is experimental.");
+        Row(N_("Frame rate"), N_("30 is the original; 60 is experimental."));
         int rate = s.fpsLimit >= 60 ? 1 : 0;
-        static const char* const kRates[] = { "30 frames per second", "60 frames per second (experimental)" };
+        static const char* const kRates[] = { N_("30 frames per second"), N_("60 frames per second (experimental)") };
         if (Choice("##fps", &rate, kRates, 2)) {
             s.fpsLimit = rate ? 60 : 30;
             changed = true;
         }
 
-        Row("Game language", "The language the game is told the console uses. Choose one your disc has.");
+        Row(N_("Game language"), N_("The language the game is told the console uses. Choose one your disc has."));
         static const char* const kLanguages[] = { "Auto", "English", "French", "German", "Italian", "Spanish" };
-        static const char* const kLanguageNames[] = { "Automatic (the disc's)", "English", "French", "German", "Italian", "Spanish" };
+        static const char* const kLanguageNames[] = { N_("Automatic (the disc's)"), N_("English"), N_("French"), N_("German"), N_("Italian"), N_("Spanish") };
         int language = 0;
         for (int i = 0; i < 6; ++i)
             if (s.language == kLanguages[i])
@@ -186,8 +207,8 @@ void GameSettings()
             changed = true;
         }
 
-        Row("Button prompts", "The buttons shown on screen: the device used last, or always one of them.");
-        static const char* const kPrompts[] = { "Automatic", "Controller buttons", "Keyboard keys" };
+        Row(N_("Button prompts"), N_("The buttons shown on screen: the device used last, or always one of them."));
+        static const char* const kPrompts[] = { N_("Automatic"), N_("Controller buttons"), N_("Keyboard keys") };
         int prompts = s.buttonPrompts + 1;
         if (Choice("##prompts", &prompts, kPrompts, 3)) {
             s.buttonPrompts = prompts - 1;
@@ -196,14 +217,14 @@ void GameSettings()
         ImGui::EndTable();
     }
 
-    SectionTitle("Advanced");
+    SectionTitle(T("Advanced"));
     if (BeginRows("advanced")) {
-        Row("Debug menu", "The modding and debugging menu, opened in game with the ~ key.");
+        Row(N_("Debug menu"), N_("The modding and debugging menu, opened in game with the ~ key."));
         bool debugMenu = GetPrivateProfileIntW(L"Debug", L"DebugMenu", 0, g_Ui.ini.c_str()) != 0;
         if (ImGui::Checkbox("##debugmenu", &debugMenu))
             WritePrivateProfileStringW(L"Debug", L"DebugMenu", debugMenu ? L"1" : L"0", g_Ui.ini.c_str());
-        Row("Restore the defaults", "Every setting on this tab back to its original value.");
-        if (ImGui::Button("Restore defaults")) {
+        Row(N_("Restore the defaults"), N_("Every setting on this tab back to its original value."));
+        if (ImGui::Button(T("Restore defaults"))) {
             s = Settings();
             changed = true;
         }
@@ -211,7 +232,7 @@ void GameSettings()
     }
     ImGui::Dummy(ImVec2(0, S(8)));
     ImGui::PushFont(g_Ui.caption);
-    MutedText("Changes are saved to settings.ini at once and apply the next time the game starts.");
+    MutedText(T("Changes are saved to settings.ini at once and apply the next time the game starts."));
     ImGui::PopFont();
 
     if (changed)
@@ -220,24 +241,46 @@ void GameSettings()
 
 // --- controls.ini ---------------------------------------------------------------------------------------------
 
-// "MoveForward" -> "Move forward"; a few actions get the words the game's manual uses.
+// An action's name for the player. The game's manual gives the words of a few.
 std::string ActionLabel(const wchar_t* name)
 {
     static const struct {
         const wchar_t* name;
         const char* label;
     } kLabels[] = {
-        { L"CriticalAttack", "Critical attack / use" },
-        { L"Block", "Block / strafe" },
-        { L"PushGrasp", "Force Push / Grasp" },
-        { L"SaberThrow", "Saber Throw" },
-        { L"StunLightning", "Force Stun / Lightning" },
-        { L"ForceHeal", "Force Heal" },
-        { L"Walk", "Walk (hold while moving)" },
+        { L"MoveForward", N_("Move forward") },
+        { L"MoveBack", N_("Move back") },
+        { L"MoveLeft", N_("Move left") },
+        { L"MoveRight", N_("Move right") },
+        { L"ForceTargetUp", N_("Force target up") },
+        { L"ForceTargetDown", N_("Force target down") },
+        { L"ForceTargetLeft", N_("Force target left") },
+        { L"ForceTargetRight", N_("Force target right") },
+        { L"Jump", N_("Jump") },
+        { L"FastAttack", N_("Fast attack") },
+        { L"StrongAttack", N_("Strong attack") },
+        { L"CriticalAttack", N_("Critical attack / use") },
+        { L"Block", N_("Block / strafe") },
+        { L"PushGrasp", N_("Force Push / Grasp") },
+        { L"SaberThrow", N_("Saber Throw") },
+        { L"StunLightning", N_("Force Stun / Lightning") },
+        { L"ForceHeal", N_("Force Heal") },
+        { L"Pause", N_("Pause") },
+        { L"Back", N_("Back") },
+        { L"MenuUp", N_("Menu up") },
+        { L"MenuDown", N_("Menu down") },
+        { L"MenuLeft", N_("Menu left") },
+        { L"MenuRight", N_("Menu right") },
+        { L"MenuAccept", N_("Menu accept") },
+        { L"MenuBack", N_("Menu back") },
+        { L"LeftStickClick", N_("Left stick click") },
+        { L"RightStickClick", N_("Right stick click") },
+        { L"Walk", N_("Walk (hold while moving)") },
     };
     for (const auto& known : kLabels)
         if (wcscmp(known.name, name) == 0)
-            return known.label;
+            return T(known.label);
+    // An action this list does not know yet: "MoveForward" -> "Move forward".
     std::string label;
     for (const wchar_t* c = name; *c; ++c) {
         if (c != name && *c >= L'A' && *c <= L'Z') {
@@ -250,6 +293,19 @@ std::string ActionLabel(const wchar_t* name)
     return label;
 }
 
+// The controller's side of an action ("Left stick up"), which input/ names in English: every name it can
+// give is listed here for the translations.
+const char* ButtonText(int action)
+{
+    static const char* const kNames[] = { N_("Left stick up"), N_("Left stick down"), N_("Left stick left"),
+        N_("Left stick right"), N_("Right stick up"), N_("Right stick down"), N_("Right stick left"), N_("Right stick right"),
+        N_("Black"), N_("White"), N_("Left trigger"), N_("Right trigger"), N_("D-pad up"), N_("D-pad down"), N_("D-pad left"),
+        N_("D-pad right"), N_("Start"), N_("Back"), N_("Left stick click"), N_("Right stick click"),
+        N_("Left + right stick click") };
+    (void)kNames;
+    return T(input::ActionButton(action));
+}
+
 int g_Capture = -1;        // the action waiting for a key
 bool g_CaptureAdds = false; // the key is added to the action's keys instead of replacing them
 bool g_CaptureArmed = false; // every key was released since the question was asked
@@ -258,13 +314,13 @@ void CaptureDialog()
 {
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    if (!ImGui::BeginPopupModal("Press a key", nullptr, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize))
+    if (!ImGui::BeginPopupModal(Label("Press a key", "capture").c_str(), nullptr, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize))
         return;
-    ImGui::Text("Press the key or mouse button for \"%s\".", ActionLabel(input::ActionName(g_Capture)).c_str());
+    ImGui::TextUnformatted(Tf("Press the key or mouse button for \"{0}\".", { ActionLabel(input::ActionName(g_Capture)) }).c_str());
     ImGui::Dummy(ImVec2(S(380), S(4)));
     // Not reachable with the keyboard: every key is an answer here.
     ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
-    bool close = ImGui::Button("Cancel", ImVec2(S(130), 0));
+    bool close = ImGui::Button(T("Cancel"), ImVec2(S(130), 0));
     const bool overCancel = ImGui::IsItemHovered();
     ImGui::PopItemFlag();
 
@@ -298,14 +354,19 @@ void CaptureDialog()
 
 void KeyboardSettings()
 {
-    MutedText("Each action takes one or more keys or mouse buttons. Controllers keep their own layout.");
+    MutedText(T("Each action takes one or more keys or mouse buttons. Controllers keep their own layout."));
     int ask = -1;
     bool askAdds = false;
     if (ImGui::BeginTable("keys", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
-        ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthStretch, 1.2f);
-        ImGui::TableSetupColumn("Controller", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-        ImGui::TableSetupColumn("Keys", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-        ImGui::TableSetupColumn("##change", ImGuiTableColumnFlags_WidthFixed, S(250));
+        ImGui::TableSetupColumn(Label("Action", "action").c_str(), ImGuiTableColumnFlags_WidthStretch, 1.3f);
+        ImGui::TableSetupColumn(Label("Controller", "controller").c_str(), ImGuiTableColumnFlags_WidthStretch, 1.3f);
+        ImGui::TableSetupColumn(Label("Keys", "keys").c_str(), ImGuiTableColumnFlags_WidthStretch, 0.8f);
+        // (as wide as its three buttons are in this language)
+        const ImGuiStyle& style = ImGui::GetStyle();
+        float buttons = style.ItemSpacing.x * 2.0f + style.CellPadding.x * 2.0f;
+        for (const char* label : { N_("Change"), N_("Add"), N_("Clear") })
+            buttons += ImGui::CalcTextSize(T(label)).x + style.FramePadding.x * 2.0f;
+        ImGui::TableSetupColumn("##change", ImGuiTableColumnFlags_WidthFixed, std::max(S(250), buttons));
         ImGui::TableHeadersRow();
         for (int i = 0; i < input::ActionCount(); ++i) {
             ImGui::PushID(i);
@@ -316,7 +377,7 @@ void KeyboardSettings()
             ImGui::TableNextColumn();
             ImGui::AlignTextToFramePadding();
             ImGui::PushStyleColor(ImGuiCol_Text, colour::kMuted);
-            ImGui::TextUnformatted(input::ActionButton(i));
+            ImGui::TextUnformatted(ButtonText(i));
             ImGui::PopStyleColor();
             ImGui::TableNextColumn();
             ImGui::AlignTextToFramePadding();
@@ -324,21 +385,21 @@ void KeyboardSettings()
             for (const int vk : input::ActionKeyList(i))
                 keys += (keys.empty() ? "" : ", ") + input::KeyName(vk);
             if (keys.empty())
-                MutedText("(none)");
+                MutedText(T("(none)"));
             else
                 ImGui::TextUnformatted(keys.c_str());
             ImGui::TableNextColumn();
-            if (ImGui::Button("Change")) {
+            if (ImGui::Button(Label("Change", "change").c_str())) {
                 ask = i;
                 askAdds = false;
             }
             ImGui::SameLine();
-            if (ImGui::Button("Add")) {
+            if (ImGui::Button(Label("Add", "add").c_str())) {
                 ask = i;
                 askAdds = true;
             }
             ImGui::SameLine();
-            if (ImGui::Button("Clear"))
+            if (ImGui::Button(Label("Clear", "clear").c_str()))
                 input::SetActionKeys(i, {});
             ImGui::PopID();
         }
@@ -348,12 +409,12 @@ void KeyboardSettings()
         g_Capture = ask;
         g_CaptureAdds = askAdds;
         g_CaptureArmed = false;
-        ImGui::OpenPopup("Press a key");
+        ImGui::OpenPopup("###capture");
     }
     if (g_Capture >= 0)
         CaptureDialog();
 
-    SectionTitle("Mouse and movement");
+    SectionTitle(T("Mouse and movement"));
     // A working copy, so a slider keeps its value while it is dragged; written when it is let go.
     static input::KeyboardOptions options;
     static bool dragging = false;
@@ -362,18 +423,18 @@ void KeyboardSettings()
     dragging = false;
     bool changed = false;
     if (BeginRows("mouse")) {
-        Row("Mouse moves the right stick", "Circle the mouse while blocking to deflect blaster bolts; it also picks Force targets.");
+        Row(N_("Mouse moves the right stick"), N_("Circle the mouse while blocking to deflect blaster bolts; it also picks Force targets."));
         changed |= ImGui::Checkbox("##rightstick", &options.mouseRightStick);
-        Row("Mouse sensitivity", "Higher: less mouse movement for a full push of the stick.");
+        Row(N_("Mouse sensitivity"), N_("Higher: less mouse movement for a full push of the stick."));
         ImGui::SliderFloat("##sensitivity", &options.mouseSensitivity, 0.1f, 5.0f, "%.2f");
         dragging |= ImGui::IsItemActive();
         changed |= ImGui::IsItemDeactivatedAfterEdit();
-        Row("Walk speed", "How far the Walk key pushes the stick: 1 is a run.");
+        Row(N_("Walk speed"), N_("How far the Walk key pushes the stick: 1 is a run."));
         ImGui::SliderFloat("##walk", &options.walkSpeed, 0.1f, 1.0f, "%.2f");
         dragging |= ImGui::IsItemActive();
         changed |= ImGui::IsItemDeactivatedAfterEdit();
-        Row("Restore the defaults", "Every key and option on this tab back to its original value.");
-        if (ImGui::Button("Restore defaults")) {
+        Row(N_("Restore the defaults"), N_("Every key and option on this tab back to its original value."));
+        if (ImGui::Button(T("Restore defaults"))) {
             input::ResetControls();
             options = input::GetKeyboardOptions();
         }
@@ -382,7 +443,7 @@ void KeyboardSettings()
     if (changed)
         input::SetKeyboardOptions(options);
     ImGui::PushFont(g_Ui.caption);
-    MutedText("Changes are saved to controls.ini at once and apply the next time the game starts.");
+    MutedText(T("Changes are saved to controls.ini at once and apply the next time the game starts."));
     ImGui::PopFont();
 }
 
@@ -394,16 +455,16 @@ void ControllerSettings()
         if (XInputGetState(slot, &state) == ERROR_SUCCESS)
             ++connected;
     }
-    ImGui::Text("Xbox-style controllers connected: %d", connected);
-    MutedText("Xbox controllers, and anything Windows exposes through XInput, use the original layout below. "
+    ImGui::TextUnformatted(Tf("Xbox-style controllers connected: {0}", { std::to_string(connected) }).c_str());
+    MutedText(T("Xbox controllers, and anything Windows exposes through XInput, use the original layout below. "
               "PlayStation controllers (DualShock 4, DualSense) work directly over USB or Bluetooth: Cross = A, "
               "Circle = B, Square = X, Triangle = Y, L1 = White, R1 = Black, L2 / R2 = the triggers, Options = Start, "
               "Share or a touchpad click = Back. Controllers can be connected at any time, and this launcher can be "
-              "used with one too. The controller's layout is the game's own and cannot be changed here.");
+              "used with one too. The controller's layout is the game's own and cannot be changed here."));
     ImGui::Dummy(ImVec2(0, S(4)));
     if (ImGui::BeginTable("pad", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
-        ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-        ImGui::TableSetupColumn("Controller", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+        ImGui::TableSetupColumn(Label("Action", "action").c_str(), ImGuiTableColumnFlags_WidthStretch, 1.0f);
+        ImGui::TableSetupColumn(Label("Controller", "controller").c_str(), ImGuiTableColumnFlags_WidthStretch, 1.0f);
         ImGui::TableHeadersRow();
         for (int i = 0; i < input::ActionCount(); ++i) {
             if (wcscmp(input::ActionName(i), L"Walk") == 0)
@@ -412,7 +473,7 @@ void ControllerSettings()
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(ActionLabel(input::ActionName(i)).c_str());
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(input::ActionButton(i));
+            ImGui::TextUnformatted(ButtonText(i));
         }
         ImGui::EndTable();
     }
@@ -422,7 +483,7 @@ void ControllerSettings()
 
 void SettingsPage()
 {
-    PageTitle("Settings");
+    PageTitle(T("Settings"));
     if (BeginPanel("settings", ImVec2(0, 0), ImVec2(S(4), S(8))))
         GameSettings();
     ImGui::EndChild();
@@ -430,20 +491,20 @@ void SettingsPage()
 
 void ControlsPage()
 {
-    PageTitle("Controls");
+    PageTitle(T("Controls"));
     if (!ImGui::BeginTabBar("controls"))
         return;
     // Each tab scrolls by itself, so the tabs stay in view.
-    const auto tab = [](const char* name, void (*body)()) {
-        if (!ImGui::BeginTabItem(name))
+    const auto tab = [](const char* name, const char* id, void (*body)()) {
+        if (!ImGui::BeginTabItem(Label(name, id).c_str()))
             return;
         if (BeginPanel("tab", ImVec2(0, 0), ImVec2(S(4), S(8))))
             body();
         ImGui::EndChild();
         ImGui::EndTabItem();
     };
-    tab("Keyboard / mouse", &KeyboardSettings);
-    tab("Controller", &ControllerSettings);
+    tab(N_("Keyboard / mouse"), "keyboard", &KeyboardSettings);
+    tab(N_("Controller"), "controller", &ControllerSettings);
     ImGui::EndTabBar();
 }
 

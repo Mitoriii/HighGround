@@ -5,6 +5,22 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ## [Unreleased]
 
+### The launcher
+
+- **In five languages.** The launcher now speaks English, French, Italian, German and Spanish. It starts in
+  the language of Windows when it has it (English otherwise), and the menu at the foot of the sidebar changes
+  the language at any time; the choice is kept in `settings.ini` (`[Launcher] Language=`).
+
+### Mods
+
+- **A folder per mod.** The launcher now installs each mod into its own folder, `mods\<id>\`, instead of
+  mixing its files into `mods\`. A mod can be turned off without removing it, two mods that change the same
+  file can both be installed (the higher one in the Installed list wins; **Move up** / **Move down**), and a
+  folder with a `mod.json` that you put into `mods\` yourself is a mod too. Loose files in `mods\` work as
+  before and win over every mod.
+- **Mod details and categories.** A mod shows its size in MB, the date it was published and the date of its
+  last update. New categories: Weapons, Music and Interface.
+
 ## [0.1.0] - 2026-12-23
 
 The first release of HighGround: *Star Wars: Episode III - Revenge of the Sith* (original Xbox) running
