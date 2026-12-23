@@ -108,7 +108,8 @@ void LoadSettings(const std::wstring& path)
     {
         wchar_t prompts[32] = {};
         GetPrivateProfileStringW(L"Controls", L"ButtonPrompts", L"Auto", prompts, 32, g_Path.c_str());
-        s.buttonPrompts = _wcsicmp(prompts, L"Keyboard") == 0 ? 1 : _wcsicmp(prompts, L"Controller") == 0 ? 0 : -1;
+        s.buttonPrompts = _wcsicmp(prompts, L"Keyboard") == 0 ? 1 : _wcsicmp(prompts, L"Controller") == 0 ? 0 :
+                          _wcsicmp(prompts, L"PlayStation") == 0 ? 2 : _wcsicmp(prompts, L"Xbox") == 0 ? 3 : -1;
     }
     SaveSettings(); // writes defaults for missing keys, normalizes values
     static const char* const kShapes[] = { "4:3", "16:9 (anamorphic)", "true widescreen" };
@@ -171,7 +172,8 @@ void SaveSettings()
     WriteInt(L"Game", L"FpsLimit", s.fpsLimit);
     WriteText(L"Game", L"Language", s.language);
     WritePrivateProfileStringW(L"Controls", L"ButtonPrompts",
-        s.buttonPrompts == 1 ? L"Keyboard" : s.buttonPrompts == 0 ? L"Controller" : L"Auto", g_Path.c_str());
+        s.buttonPrompts == 1 ? L"Keyboard" : s.buttonPrompts == 0 ? L"Controller" : s.buttonPrompts == 2 ? L"PlayStation" :
+        s.buttonPrompts == 3 ? L"Xbox" : L"Auto", g_Path.c_str());
 }
 
 } // namespace swrots

@@ -1,4 +1,4 @@
-// The on-screen button prompts for the keyboard and mouse (see prompts.h).
+// The on-screen button prompts for the keyboard and mouse and for PlayStation controllers (see prompts.h).
 //
 // The game draws every button icon as a picture through its texture interface (GameAPITexture,
 // [[0x645F7C]+0x38]+0x4C, vtable 0x561A30): slot 1 (0x1F650) loads a picture (thiscall (EFilePath*, int* w, int* h,
@@ -12,7 +12,9 @@
 // tips' layout reads. The port records which handle is which icon as the game loads them; while the prompts are the
 // keyboard's it draws the key cap of the key bound to that button instead (a wider cap grows from the icon's right
 // side in a footer, from its middle elsewhere) and puts the caps in the tip table (the game's own back with the
-// controller).
+// controller). With a PlayStation controller (input::PlayStationPrompts) the same is done with that controller's
+// buttons: Cross, Circle, Square and Triangle drawn as round buttons with their symbols, L1, R1, L2, R2, L3, R3,
+// Options and Share as named caps; the d-pad's and the sticks' pictures stay the game's.
 //
 // The caps are made the first time they are needed: drawn in the game's two looks (the menus': a black key with a
 // frosty blue rim, as the controller screen's trigger caps; the tips': a navy key, as the tips' trigger icons),
@@ -130,6 +132,42 @@ void Triangle(Image& img, float ax, float ay, float bx, float by, float cx, floa
                 }
             if (inside)
                 Blend(img.at(x, y), c, inside / 16.0f);
+        }
+}
+
+// A filled circle, a circle's line and a straight line with round ends (smoothed edges; pixel centres at .5).
+void Disc(Image& img, float cx, float cy, float r, Colour c)
+{
+    for (int y = 0; y < img.h; ++y)
+        for (int x = 0; x < img.w; ++x) {
+            const float coverage = std::clamp(r + 0.5f - std::hypot(x + 0.5f - cx, y + 0.5f - cy), 0.0f, 1.0f);
+            if (coverage > 0)
+                Blend(img.at(x, y), c, coverage);
+        }
+}
+
+void Ring(Image& img, float cx, float cy, float r, float thickness, Colour c)
+{
+    for (int y = 0; y < img.h; ++y)
+        for (int x = 0; x < img.w; ++x) {
+            const float d = std::fabs(std::hypot(x + 0.5f - cx, y + 0.5f - cy) - r);
+            const float coverage = std::clamp(thickness / 2 + 0.5f - d, 0.0f, 1.0f);
+            if (coverage > 0)
+                Blend(img.at(x, y), c, coverage);
+        }
+}
+
+void Segment(Image& img, float ax, float ay, float bx, float by, float thickness, Colour c)
+{
+    const float dx = bx - ax, dy = by - ay, length2 = dx * dx + dy * dy;
+    for (int y = 0; y < img.h; ++y)
+        for (int x = 0; x < img.w; ++x) {
+            const float px = x + 0.5f - ax, py = y + 0.5f - ay;
+            const float t = length2 > 0 ? std::clamp((px * dx + py * dy) / length2, 0.0f, 1.0f) : 0.0f;
+            const float d = std::hypot(px - t * dx, py - t * dy);
+            const float coverage = std::clamp(thickness / 2 + 0.5f - d, 0.0f, 1.0f);
+            if (coverage > 0)
+                Blend(img.at(x, y), c, coverage);
         }
 }
 
@@ -362,17 +400,19 @@ Image Label(const std::string& text, float scale)
 
 // --- The key caps ----------------------------------------------------------------------------------------------------
 enum class Look { Menu, Tip };
-enum class Kind { Text, Mouse, Arrows, Blank };
+enum class Kind { Text, Mouse, Arrows, Blank, Face };
 
 struct CapSpec {
     Look look = Look::Menu;
     Kind kind = Kind::Blank;
-    std::string text; // Text: the label; Arrows: the directions ("U", "D", "L", "R" in any mix)
+    std::string text; // Text: the label; Arrows: the directions ("U", "D", "L", "R" in any mix); Face: a PlayStation
+                      // controller's face button ("cross", "circle", "square", "triangle")
     int mouse = 0;    // Mouse: the button lit (1-5), 0 none (movement)
     std::string Name() const
     {
         std::string n = look == Look::Menu ? "m_" : "t_";
-        n += kind == Kind::Text ? "k" : kind == Kind::Mouse ? "mouse" : kind == Kind::Arrows ? "arrows" : "blank";
+        n += kind == Kind::Text ? "k" : kind == Kind::Mouse ? "mouse" : kind == Kind::Arrows ? "arrows" :
+             kind == Kind::Face ? "ps" : "blank";
         if (kind == Kind::Mouse)
             n += std::to_string(mouse);
         for (char c : text) // a file name: letters and digits as they are, the rest by number
@@ -412,10 +452,53 @@ Image Arrow(char direction, float cx, float cy, float size, Image img)
     return img;
 }
 
+// A PlayStation controller's face button: a dark round button with its symbol in the symbol's own colour (drawn
+// here: the port ships no picture).
+Image FaceButton(const std::string& symbol, Look look)
+{
+    Image img(32, 32);
+    const float c = 16.0f;
+    if (look == Look::Menu) {
+        Image glow(32, 32);
+        Disc(glow, c, c, 13.5f, Rgba(164, 198, 246, 190));
+        Over(img, Blurred(glow, 1), 0, 0);
+        Disc(img, c, c, 12.5f, Rgba(150, 180, 220));
+        Disc(img, c, c, 11.3f, Rgba(18, 20, 24));
+    } else {
+        Disc(img, c, c, 13.0f, Rgba(0, 4, 8, 230));
+        Disc(img, c, c, 12.2f, Rgba(70, 86, 128));
+        Disc(img, c, c, 11.0f, Rgba(4, 14, 52));
+    }
+    const float line = 2.2f;
+    if (symbol == "cross") {
+        const Colour blue = Rgba(124, 178, 232);
+        Segment(img, c - 5, c - 5, c + 5, c + 5, line, blue);
+        Segment(img, c + 5, c - 5, c - 5, c + 5, line, blue);
+    } else if (symbol == "circle") {
+        Ring(img, c, c, 5.8f, line, Rgba(255, 102, 102));
+    } else if (symbol == "square") {
+        const Colour pink = Rgba(255, 138, 226);
+        const float h = 5.0f;
+        Segment(img, c - h, c - h, c + h, c - h, line, pink);
+        Segment(img, c + h, c - h, c + h, c + h, line, pink);
+        Segment(img, c + h, c + h, c - h, c + h, line, pink);
+        Segment(img, c - h, c + h, c - h, c - h, line, pink);
+    } else { // triangle
+        const Colour green = Rgba(64, 226, 160);
+        const float top = c - 6.6f, bottom = c + 4.4f, half = 6.3f;
+        Segment(img, c, top, c + half, bottom, line, green);
+        Segment(img, c + half, bottom, c - half, bottom, line, green);
+        Segment(img, c - half, bottom, c, top, line, green);
+    }
+    return img;
+}
+
 Image MakeCap(const CapSpec& spec)
 {
     if (spec.kind == Kind::Blank)
         return Image(32, 32);
+    if (spec.kind == Kind::Face)
+        return FaceButton(spec.text, spec.look);
     if (spec.kind == Kind::Mouse) { // a mouse with the bound button lit
         Image img(32, 32);
         const Colour body = spec.look == Look::Menu ? Rgba(16, 18, 20) : Rgba(0, 12, 57);
@@ -745,25 +828,71 @@ bool SpecFor(int icon, CapSpec& spec)
     }
 }
 
+// The picture an icon shows with a PlayStation controller (the Xbox button's place on it: A is Cross, B Circle, X
+// Square, Y Triangle; Black and White are the shoulder buttons, as on a PC's Xbox controller: R1 and L1; the triggers
+// L2 and R2); false: the icon's own (the d-pad and the sticks, drawn without a name).
+bool PlayStationSpecFor(int icon, CapSpec& spec)
+{
+    const auto face = [&](Look look, const char* symbol) {
+        spec = { look, Kind::Face, symbol };
+        return true;
+    };
+    const auto named = [&](const char* name) {
+        spec = { Look::Tip, Kind::Text, name };
+        return true;
+    };
+    switch (icon) {
+    case MenuA: return face(Look::Menu, "cross");
+    case MenuB: return face(Look::Menu, "circle");
+    case MenuX: return face(Look::Menu, "square");
+    case MenuY: return face(Look::Menu, "triangle");
+    default: break;
+    }
+    switch (icon - TipFirst) {
+    case 0: return face(Look::Tip, "cross");
+    case 1: return face(Look::Tip, "circle");
+    case 2: return face(Look::Tip, "square");
+    case 3: return face(Look::Tip, "triangle");
+    case 4: return named("R1");
+    case 5: return named("L1");
+    case 6: return named("L2");
+    case 7: return named("R2");
+    case 8: return named("OPTIONS");
+    case 9: return named("SHARE");
+    case 10: return named("L3");
+    case 11: return named("R3");
+    default: return false;
+    }
+}
+
+// Whose buttons the prompts show now.
+enum class Prompts { Own, Keyboard, PlayStation };
+
+Prompts PromptsNow()
+{
+    return input::KeyboardPrompts() ? Prompts::Keyboard : input::PlayStationPrompts() ? Prompts::PlayStation : Prompts::Own;
+}
+
 int g_Generation = 0; // a new start of the game: the icons' caps are looked up again
 
-const Cap* CapForIcon(int icon)
+const Cap* CapForIcon(int icon, Prompts prompts)
 {
-    static bool resolved[IconCount] = {};
-    static CapSpec specs[IconCount];
-    static bool have[IconCount] = {};
+    static bool resolved[2][IconCount] = {};
+    static CapSpec specs[2][IconCount];
+    static bool have[2][IconCount] = {};
     static int generation = -1;
     if (generation != g_Generation) {
         generation = g_Generation;
         std::memset(resolved, 0, sizeof resolved);
     }
-    if (icon < 0 || icon >= IconCount)
+    if (icon < 0 || icon >= IconCount || prompts == Prompts::Own)
         return nullptr;
-    if (!resolved[icon]) {
-        resolved[icon] = true;
-        have[icon] = SpecFor(icon, specs[icon]);
+    const int set = prompts == Prompts::Keyboard ? 0 : 1;
+    if (!resolved[set][icon]) {
+        resolved[set][icon] = true;
+        have[set][icon] = set == 0 ? SpecFor(icon, specs[set][icon]) : PlayStationSpecFor(icon, specs[set][icon]);
     }
-    return have[icon] ? CapOf(specs[icon]) : nullptr;
+    return have[set][icon] ? CapOf(specs[set][icon]) : nullptr;
 }
 
 // --- The game's texture interface ------------------------------------------------------------------------------------
@@ -826,7 +955,7 @@ void __fastcall ReleaseHook(void* self, void*, void* handle)
     reinterpret_cast<ReleaseFn>(uintptr_t(kRelease))(self, nullptr, handle);
 }
 
-// The tip table: the keyboard's caps in it, or the game's own pictures back.
+// The tip table: the keyboard's caps or a PlayStation controller's buttons in it, or the game's own pictures back.
 struct TipEntry {
     int w, h;
     const char* key;
@@ -835,7 +964,7 @@ struct TipEntry {
 TipEntry g_TipOriginals[TipCount];
 bool g_TipCaps = false; // the table holds the caps
 
-void SyncTipTable(bool keyboard)
+void SyncTipTable(Prompts prompts)
 {
     auto* table = reinterpret_cast<TipEntry*>(uintptr_t(kTipTable));
     // the game fills the table at each level start: what it holds that is not a cap is its own
@@ -852,7 +981,7 @@ void SyncTipTable(bool keyboard)
             g_TipOriginals[i] = table[i];
     }
     for (int i = 0; i < TipCount; ++i) {
-        const Cap* cap = keyboard ? CapForIcon(TipFirst + i) : nullptr;
+        const Cap* cap = CapForIcon(TipFirst + i, prompts);
         if (cap) {
             table[i].handle = cap->handle;
             table[i].w = cap->w;
@@ -863,7 +992,7 @@ void SyncTipTable(bool keyboard)
             table[i].h = g_TipOriginals[i].h;
         }
     }
-    g_TipCaps = keyboard;
+    g_TipCaps = prompts != Prompts::Own;
 }
 
 uint32_t __fastcall DrawQuadHook(void* self, void*, const float* topLeft, const float* bottomRight, void* handle,
@@ -872,18 +1001,18 @@ uint32_t __fastcall DrawQuadHook(void* self, void*, const float* topLeft, const 
 {
     const auto draw = reinterpret_cast<DrawQuadFn>(uintptr_t(kDrawQuad));
     const uintptr_t from = reinterpret_cast<uintptr_t>(_ReturnAddress());
-    const bool keyboard = input::KeyboardPrompts();
+    const Prompts prompts = PromptsNow();
     static ULONGLONG lastSync = 0;
     const ULONGLONG now = GetTickCount64();
     if (now - lastSync >= 100) { // the tip table, a few times a second
         lastSync = now;
         __try {
-            SyncTipTable(keyboard);
+            SyncTipTable(prompts);
         } __except (EXCEPTION_EXECUTE_HANDLER) {
         }
     }
-    const int icon = keyboard ? IconNow(handle) : -1;
-    const Cap* cap = icon >= 0 ? CapForIcon(icon) : nullptr;
+    const int icon = prompts != Prompts::Own ? IconNow(handle) : -1;
+    const Cap* cap = icon >= 0 ? CapForIcon(icon, prompts) : nullptr;
     if (!cap || !topLeft || !bottomRight)
         return draw(self, nullptr, topLeft, bottomRight, handle, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13);
     // the cap at the icon's height; a wider one grows from the icon's right side in a footer (its label follows the
@@ -902,7 +1031,7 @@ uint32_t __fastcall DrawQuadHook(void* self, void*, const float* topLeft, const 
 
 // --- Texts that name buttons ---------------------------------------------------------------------------------------
 // The tips that tell the player to "pull" a trigger (the _XBOX texts) have _PS2 twins that say "press", in every
-// language: with the keyboard's prompts, those are shown.
+// language: with the keyboard's prompts or a PlayStation controller's, those are shown.
 constexpr const char* kPullTips[] = { "IDS_TIPS_BLOCK", "IDS_TIPS_STALK", "IDS_TIPS_SHUNT", "IDS_TIPS_FORCE_PUSH",
     "IDS_TIPS_FORCE_GRASP", "IDS_TIPS_FORCE_FOCUS", "IDS_TIPS_GSHOOT" };
 
@@ -912,7 +1041,7 @@ uint32_t RedirectText(uint32_t key)
     if (redirects.empty())
         for (const char* tip : kPullTips)
             redirects.push_back({ MenuKey((std::string(tip) + "_XBOX").c_str()), MenuKey((std::string(tip) + "_PS2").c_str()) });
-    if (!input::KeyboardPrompts())
+    if (PromptsNow() == Prompts::Own)
         return key;
     for (const auto& [from, to] : redirects)
         if (from == key)
@@ -930,9 +1059,10 @@ TextureOfFn g_OriginalTextureOf = nullptr;
 
 void* __cdecl TextureOfHook(void* handle, int frame)
 {
-    if (handle && !g_Icons.empty() && g_Icons.count(handle) && input::KeyboardPrompts()) {
-        const int icon = IconNow(handle);
-        if (const Cap* cap = icon >= 0 ? CapForIcon(icon) : nullptr)
+    if (handle && !g_Icons.empty() && g_Icons.count(handle)) {
+        const Prompts prompts = PromptsNow();
+        const int icon = prompts != Prompts::Own ? IconNow(handle) : -1;
+        if (const Cap* cap = icon >= 0 ? CapForIcon(icon, prompts) : nullptr)
             handle = cap->handle;
     }
     return g_OriginalTextureOf(handle, frame);

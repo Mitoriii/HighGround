@@ -33,7 +33,8 @@ Language=Auto       ; the language the game is told the console uses: Auto (Fren
 
 [Controls]
 ButtonPrompts=Auto  ; the buttons shown on screen: Auto (the keyboard's keys or the controller's buttons, whichever
-                    ; was used last), Keyboard, Controller
+                    ; was used last; a PlayStation controller shows its own buttons), Keyboard, Controller,
+                    ; PlayStation, Xbox
 ```
 
 Notes:

@@ -253,7 +253,9 @@ static void ReadHostPad(DWORD port, XGamepad& g)
 // The last device player 1 used, for the button prompts: a controller's button, trigger or a stick past half way
 // (its drift does not count), the keyboard's bound keys or the mouse's buttons and movement.
 static std::atomic<int> g_PromptDevice = -1; // -1 not known yet, 0 controller, 1 keyboard and mouse
-static int g_ForcedPrompts = -1;              // SWROTS_PROMPTS / [Controls] ButtonPrompts: 0 controller, 1 keyboard
+static int g_ForcedPrompts = -1;              // SWROTS_PROMPTS / [Controls] ButtonPrompts: 0 controller, 1 keyboard,
+                                              // 2 a PlayStation controller's, 3 an Xbox controller's (the game's own)
+static std::atomic<bool> g_PromptPadPlayStation = false; // the controller used last is a PlayStation one
 
 static void NotePadActivity(const XGamepad& g)
 {
@@ -261,8 +263,11 @@ static void NotePadActivity(const XGamepad& g)
     for (int i = 0; i < 8 && !active; ++i)
         active = g.bAnalogButtons[i] > 0x40;
     const auto strong = [](SHORT v) { return v > 16384 || v < -16384; };
-    if (active || strong(g.sThumbLX) || strong(g.sThumbLY) || strong(g.sThumbRX) || strong(g.sThumbRY))
+    if (active || strong(g.sThumbLX) || strong(g.sThumbLY) || strong(g.sThumbRX) || strong(g.sThumbRY)) {
+        const std::vector<Source> sources = Sources(); // player 1's controller: the first
+        g_PromptPadPlayStation = !sources.empty() && sources[0].playStation;
         g_PromptDevice = 0;
+    }
 }
 
 static void NoteKeyboardActivity(const KeyboardPad& k)
@@ -282,7 +287,8 @@ bool KeyboardPrompts()
         read = true;
         char value[32] = {};
         if (GetEnvironmentVariableA("SWROTS_PROMPTS", value, sizeof value))
-            g_ForcedPrompts = _stricmp(value, "keyboard") == 0 ? 1 : _stricmp(value, "controller") == 0 ? 0 : -1;
+            g_ForcedPrompts = _stricmp(value, "keyboard") == 0 ? 1 : _stricmp(value, "controller") == 0 ? 0 :
+                              _stricmp(value, "playstation") == 0 ? 2 : _stricmp(value, "xbox") == 0 ? 3 : -1;
         else
             g_ForcedPrompts = GetSettings().buttonPrompts;
     }
@@ -300,6 +306,26 @@ bool KeyboardPrompts()
         noController = Sources().empty();
     }
     return noController;
+}
+
+bool PlayStationPrompts()
+{
+    if (KeyboardPrompts()) // (reads the setting the first time)
+        return false;
+    if (g_ForcedPrompts >= 2)
+        return g_ForcedPrompts == 2;
+    if (g_PromptDevice == 0)
+        return g_PromptPadPlayStation;
+    // nothing pressed yet: player 1's controller (looked at once a second: this is asked often)
+    static ULONGLONG checked = 0;
+    static bool playStation = false;
+    const ULONGLONG now = GetTickCount64();
+    if (now - checked >= 1000) {
+        checked = now;
+        const std::vector<Source> sources = Sources();
+        playStation = !sources.empty() && sources[0].playStation;
+    }
+    return playStation;
 }
 
 static void ReadKeyboard(XGamepad& g)

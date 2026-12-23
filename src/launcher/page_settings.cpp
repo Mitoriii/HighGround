@@ -207,10 +207,11 @@ void GameSettings()
             changed = true;
         }
 
-        Row(N_("Button prompts"), N_("The buttons shown on screen: the device used last, or always one of them."));
-        static const char* const kPrompts[] = { N_("Automatic"), N_("Controller buttons"), N_("Keyboard keys") };
+        Row(N_("Button prompts"), N_("The buttons shown on screen: the device used last (a PlayStation controller shows its own), or always one of them."));
+        static const char* const kPrompts[] = { N_("Automatic"), N_("Controller buttons"), N_("Keyboard keys"),
+            N_("PlayStation buttons"), N_("Xbox buttons") };
         int prompts = s.buttonPrompts + 1;
-        if (Choice("##prompts", &prompts, kPrompts, 3)) {
+        if (Choice("##prompts", &prompts, kPrompts, 5)) {
             s.buttonPrompts = prompts - 1;
             changed = true;
         }
