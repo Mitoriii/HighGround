@@ -107,6 +107,8 @@ bool SetCharacterScale(uint8_t* character, float scale);
 void SetPlayerMaxHealth(float health);
 // The running level's player object, or null (for research tools such as `peek`).
 uint8_t* PlayerObject();
+// Whether one of the level's cutscenes is playing.
+bool CutscenePlaying();
 // The character spawned last in the running level, or null (research).
 uint8_t* LastSpawnedObject();
 // The body a live player change left behind, or null (research).
@@ -124,6 +126,11 @@ void PlayerFrame();
 void CharactersFrame();
 // Gives the running level's player its maximum health back.
 void RefillPlayerHealth();
+// Fills the player's Force (Jedi-like characters). False for a player without Force, or outside a level.
+bool RefillPlayerForce();
+// Every other character of the level is defeated at once, as the player is by KillPlayer (console `npc kill
+// all`). Returns how many fell. Game thread.
+int KillOtherCharacters();
 // The player's character is defeated at once, as by a killing blow (console `kill`: to test a defeat). False outside a
 // level. Game thread.
 bool KillPlayer();

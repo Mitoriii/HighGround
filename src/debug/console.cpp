@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cmath>
 #include <iterator>
@@ -14,6 +15,7 @@
 
 #include "core/log.h"
 #include "core/patch.h"
+#include "core/window.h"
 #include "d3d/recorder.h"
 #include "game/freecam.h"
 #include "game/game.h"
@@ -44,7 +46,13 @@ std::string CustomMapList()
 std::mutex g_Lock;
 std::deque<ConsoleLine> g_Lines;
 size_t g_Dropped = 0; // lines removed from the front, so indexes stay stable
-std::vector<std::string> g_Queue;
+struct Queued {
+    std::string line;
+    bool typed; // from the console's input: "/" and the cheats apply
+};
+std::vector<Queued> g_Queue;
+std::atomic<bool> g_Cheats = false;
+bool g_Echo = true; // game thread: a command prints its own "> line" (a typed one was echoed already)
 bool g_Cleared = false;
 
 void AddLines(LineKind kind, const char* text)
@@ -248,34 +256,45 @@ bool Contains(const std::string& text, const std::string& part)
 
 void Help(uint8_t* console)
 {
-    Print(LineKind::Port, "Console commands (the port):");
-    Print(LineKind::Output, "  set <variable> <value>   (also <variable>=<value>)");
-    Print(LineKind::Output, "  get <variable>");
-    Print(LineKind::Output, "  toggle <variable>        (on/off variables)");
-    Print(LineKind::Output, "  listvars [text]          all variables, or those whose name contains text");
-    Print(LineKind::Output, "  duelist [<slot> <class>] versus select slots, or put a class in one");
-    Print(LineKind::Output, "  player [<class>|- [<costume>] [skin <set>] [mesh <mesh>|off]|off]");
+    Print(LineKind::Port, "Always available:");
+    Print(LineKind::Output, "  /help                    this list");
+    Print(LineKind::Output, "  /clear                   empties the console");
+    Print(LineKind::Output, "  /screenshot [name]       saves the game's picture (without the console) to screenshots");
+    Print(LineKind::Output, "  /quit                    closes the game");
+    Print(LineKind::Port, "Cheats (%s):", g_Cheats ? "on" : "off");
+    Print(LineKind::Output, "  /god                     you take no damage (again: back to normal)");
+    Print(LineKind::Output, "  /give <health|force|all> fills your health, your Force, or both");
+    Print(LineKind::Output, "  /infiniteforce [on|off]  your Force stays full");
+    Print(LineKind::Output, "  /kill                    your character falls at once");
+    Print(LineKind::Output, "  /setforceall <0-3>       your Force powers' level");
+    Print(LineKind::Output, "  /setsaberoffense <0-3>   your combat moves' level");
+    Print(LineKind::Output, "  /sabercolor <red|green|blue|purple|<r> <g> <b>|off>  your saber's colour");
+    Print(LineKind::Output, "  /scale [<size>] [spawned]  your size (or the last spawned character's), 1 being its own");
+    Print(LineKind::Output, "  /npc spawn <class> [<costume>] [skin <set>] [mesh <mesh>] [ally|enemy|neutral|riot]");
+    Print(LineKind::Output, "                           [scale <size>]: a character in front of you");
+    Print(LineKind::Output, "  /npc kill all            every other character of the level falls");
+    Print(LineKind::Output, "  /npc remove              removes the characters you spawned");
+    Print(LineKind::Output, "  /npc list                every character of the level");
+    Print(LineKind::Output, "  /playermodel [<class>|- [<costume>] [skin <set>] [mesh <mesh>|off]|off]");
     Print(LineKind::Output, "                           play as a character, costume or mesh (- = the level's own class)");
-    Print(LineKind::Output, "  saber [red|green|blue|purple|<r> <g> <b>|off]  the player's saber colour, its own only");
-    Print(LineKind::Output, "  spawn <class> [<costume>] [skin <set>] [mesh <mesh>] [ally|enemy|neutral|riot]");
-    Print(LineKind::Output, "                           [scale <size>]: a character in front of the player");
-    Print(LineKind::Output, "  scale [<size>] [spawned]  your size (or the last spawned character's), 1 being its own");
-    Print(LineKind::Output, "  infiniteforce [on|off]   your Force stays full");
-    Print(LineKind::Output, "  memory                   the game's memory use, and the characters spawned");
-    Print(LineKind::Output, "  despawn                  remove the characters you spawned");
-    Print(LineKind::Output, "  restart                  restart the mission");
-    Print(LineKind::Output, "  devmap [<map>]           the developer map: an empty, lit, flat floor to test anything,");
+    Print(LineKind::Output, "  /variants <class>        a character class's costumes");
+    Print(LineKind::Output, "  /meshes [text]           the character meshes on the disc (those containing text)");
+    Print(LineKind::Output, "  /duelist [<slot> <class>]  versus select slots, or put a class in one");
+    Print(LineKind::Output, "  /versus <class> <class> [map <map>] [rounds <n>]  a Versus duel (you, the computer)");
+    Print(LineKind::Output, "  /devmap [<map>]          the developer map: an empty, lit, flat floor to test anything,");
     Print(LineKind::Output, "                           or a custom map on it (mods/maps; now: %s)", CustomMapList().c_str());
-    Print(LineKind::Output, "  versus <class> <class> [map <map>] [rounds <n>]  a Versus duel (you, the computer) on the");
-    Print(LineKind::Output, "                           developer map or a custom map");
-    Print(LineKind::Output, "  autorestart [on|off]     whether player changes apply at once (live, or by restarting)");
-    Print(LineKind::Output, "  variants <class>         a character class's costumes");
-    Print(LineKind::Output, "  meshes [text]            the character meshes on the disc (those containing text)");
-    Print(LineKind::Output, "  unlockprofile            unlock everything in the signed-in profile (it is saved with it)");
-    Print(LineKind::Output, "  freecam [on|off]         free camera: fly the view, the player stands still");
-    Print(LineKind::Output, "  screenshot [name]        save the game's picture (without this menu) to screenshots");
-    Print(LineKind::Output, "  clear                    empties this window");
-    Print(LineKind::Output, "  help");
+    Print(LineKind::Output, "  /map_restart             restarts the mission");
+    Print(LineKind::Output, "  /timescale [<speed>]     the game's speed: 1 normal, 0.5 half");
+    Print(LineKind::Output, "  /freecam [on|off]        free camera: fly the view, the player stands still");
+    Print(LineKind::Output, "  /unlockprofile           unlocks everything in the signed-in profile (it is saved with it)");
+    Print(LineKind::Output, "  /cvarlist [text]         the game's variables, or those whose name contains text");
+    Print(LineKind::Output, "  /set <variable> <value>, /get <variable>, /toggle <variable>");
+    Print(LineKind::Output, "  /autorestart [on|off]    whether /playermodel applies at once (live, or by restarting)");
+    Print(LineKind::Output, "  /memory, /peek, /team, /findrefs   research");
+    if (!console) {
+        Print(LineKind::Port, "The game's own commands are listed once its menus are up.");
+        return;
+    }
     Print(LineKind::Port, "Game commands:");
     std::string line = " ";
     for (const Entry& e : TableEntries(console + game::kConsoleCommands)) {
@@ -944,7 +963,8 @@ bool RunPortCommand(uint8_t* console, const std::string& line)
     if (words.size() == 1) {
         size_t sep = words[0].find_first_of("=:");
         if (sep != std::string::npos && sep > 0) {
-            Print(LineKind::Output, "> %s", line.c_str());
+            if (g_Echo)
+                Print(LineKind::Output, "> %s", line.c_str());
             Set(registry, words[0].substr(0, sep), words[0].substr(sep + 1));
             return true;
         }
@@ -961,7 +981,8 @@ bool RunPortCommand(uint8_t* console, const std::string& line)
         command != "findrefs" && command != "despawn" && command != "characters" && command != "scale" &&
         command != "screenshot" && command != "devmap" && command != "versus" && command != "kill")
         return false;
-    Print(LineKind::Output, "> %s", line.c_str());
+    if (g_Echo)
+        Print(LineKind::Output, "> %s", line.c_str());
     if (command == "duelist") {
         Duelist(words);
     } else if (command == "player") {
@@ -1113,39 +1134,298 @@ bool WriteGameVariable(const char* name, const std::string& value)
 void QueueConsoleCommand(const std::string& line)
 {
     std::lock_guard<std::mutex> lock(g_Lock);
-    g_Queue.push_back(line);
+    g_Queue.push_back({ line, false });
+}
+
+void QueueTypedCommand(const std::string& line)
+{
+    std::lock_guard<std::mutex> lock(g_Lock);
+    g_Queue.push_back({ line, true });
+}
+
+bool CheatsEnabled() { return g_Cheats; }
+
+namespace {
+
+// What can be typed after the "/". `free`: works without the cheats. `usage`: its arguments and what it
+// does, for the console's suggestions (none: an earlier name, understood but not suggested).
+const struct TypedCommand {
+    const char* name;
+    bool free;
+    const char* usage;
+} kTyped[] = {
+    { "helpusobi", true, "<1|0>   turns the cheats on or off" },
+    { "help", true, "  lists the commands" },
+    { "cmdlist", true, "  lists the commands" },
+    { "clear", true, "  empties the console" },
+    { "cls", true, nullptr },
+    { "screenshot", true, "[name]   saves the game's picture" },
+    { "quit", true, "  closes the game" },
+    { "god", false, "  you take no damage (again: back to normal)" },
+    { "give", false, "<health|force|all>   fills your health, your Force, or both" },
+    { "infiniteforce", false, "[on|off]   your Force stays full" },
+    { "kill", false, "  your character falls at once" },
+    { "setforceall", false, "<0-3>   your Force powers' level" },
+    { "setsaberoffense", false, "<0-3>   your combat moves' level" },
+    { "sabercolor", false, "<red|green|blue|purple|<r> <g> <b>|off>   your saber's colour" },
+    { "scale", false, "[<size>] [spawned]   your size, 1 being your own" },
+    { "npc", false, "spawn <class> [...] | kill all | remove | list   the level's characters" },
+    { "playermodel", false, "[<class>|- [<costume>] [skin <set>] [mesh <mesh>|off]|off]   play as a character" },
+    { "variants", false, "<class>   a character class's costumes" },
+    { "meshes", false, "[text]   the character meshes on the disc" },
+    { "duelist", false, "[<slot> <class>]   the versus select screen's fighters" },
+    { "versus", false, "<class> <class> [map <map>] [rounds <n>]   a Versus duel against the computer" },
+    { "devmap", false, "[<map>]   the developer map, or a custom map on it" },
+    { "map", false, "<map>   a custom map" },
+    { "map_restart", false, "  restarts the mission" },
+    { "timescale", false, "[<speed>]   the game's speed: 1 normal, 0.5 half" },
+    { "freecam", false, "[on|off]   free camera" },
+    { "unlockprofile", false, "  unlocks everything in the signed-in profile" },
+    { "cvarlist", false, "[text]   the game's variables" },
+    { "set", false, "<variable> <value>   changes a variable" },
+    { "get", false, "<variable>   shows a variable" },
+    { "toggle", false, "<variable>   flips an on/off variable" },
+    { "autorestart", false, "[on|off]   whether /playermodel applies at once" },
+    { "memory", false, "  research: memory use" },
+    { "peek", false, "<hex offset> [count]   research: your character's raw fields" },
+    { "team", false, "[spawned] [<hex teams>]   research: teams and AI data" },
+    { "findrefs", false, "[spawned]   research: pointers to a character" },
+    // the port's earlier names, still understood
+    { "spawn", false, nullptr }, { "despawn", false, nullptr },
+    { "characters", false, nullptr }, { "saber", false, nullptr }, { "restart", false, nullptr },
+    { "listvars", false, nullptr },
+};
+
+// Runs a command as the debug menu gives it: the port's own, else the game's console.
+void RunLine(const std::string& line)
+{
+    uint8_t* console = Console();
+    if (!console) {
+        // The port's own character commands need no game console (it is made with the game's menus,
+        // and gone while a level loads).
+        const std::vector<std::string> words = Words(line);
+        static const char* const kStandalone[] = { "player", "variants", "meshes", "restart", "autorestart",
+            "duelist", "freecam", "saber", "spawn", "peek", "infiniteforce", "memory", "team", "findrefs", "despawn",
+            "characters", "scale", "screenshot", "devmap", "versus", "kill", "clear", "cls", "help" };
+        const bool standalone = !words.empty() && std::any_of(std::begin(kStandalone), std::end(kStandalone),
+            [&](const char* c) { return _stricmp(words[0].c_str(), c) == 0; });
+        if (standalone) {
+            LOG_INFO("Console: %s", line.c_str());
+            if (_stricmp(words[0].c_str(), "help") == 0)
+                Help(nullptr);
+            else
+                RunPortCommand(nullptr, line);
+        } else {
+            AddLines(LineKind::Port, "The game's console does not exist yet: try again once the menus are up.");
+        }
+        return;
+    }
+    LOG_INFO("Console: %s", line.c_str());
+    if (RunPortCommand(console, line))
+        return;
+    using ExecuteFn = void(__fastcall*)(void* self, void* edx, const char* line, int echo);
+    Slot<ExecuteFn>(console, game::kConsoleExecuteSlot)(console, nullptr, line.c_str(), 1);
+}
+
+std::string Rest(const std::vector<std::string>& words, size_t from)
+{
+    std::string rest;
+    for (size_t i = from; i < words.size(); ++i)
+        rest += " " + words[i];
+    return rest;
+}
+
+bool IsNumber(const std::string& word)
+{
+    return !word.empty() && word.find_first_not_of("0123456789.") == std::string::npos;
+}
+
+// A level from 0 to 3, the argument of /setforceall and /setsaberoffense; -1 otherwise.
+int Level(const std::vector<std::string>& words)
+{
+    return words.size() == 2 && words[1].size() == 1 && words[1][0] >= '0' && words[1][0] <= '3' ? words[1][0] - '0' : -1;
+}
+
+// A line typed in the console: echoed, then, when it is a command the player may use now, turned into
+// the port's or the game's command and run.
+void RunTyped(const std::string& typed)
+{
+    Print(LineKind::Output, "]%s", typed.c_str());
+    size_t start = typed.find_first_not_of(" \t");
+    if (start == std::string::npos)
+        return;
+    if (typed[start] != '/' && typed[start] != '\\') {
+        Print(LineKind::Error, "Commands start with a slash: /help lists them.");
+        return;
+    }
+    const std::string line = typed.substr(start + 1);
+    std::vector<std::string> words = Words(line);
+    if (words.empty())
+        return;
+    std::string command = words[0];
+    for (char& c : command)
+        c = char(tolower(static_cast<unsigned char>(c)));
+    LOG_INFO("Console (typed): %s", typed.c_str());
+
+    if (command == "helpusobi") {
+        if (words.size() == 2 && (words[1] == "1" || words[1] == "0")) {
+            g_Cheats = words[1] == "1";
+            if (g_Cheats)
+                game::EnableOptionalMoves(true); // spawned duelists get their moves from the next level on
+            Print(LineKind::Port, g_Cheats ? "Cheats are ON." : "Cheats are OFF.");
+        } else {
+            Print(LineKind::Error, "Unable to run this command.");
+        }
+        return;
+    }
+    const bool free = std::any_of(std::begin(kTyped), std::end(kTyped),
+        [&](const TypedCommand& c) { return c.free && command == c.name; });
+    if (!free && !g_Cheats) {
+        // (one answer for everything else, known or not: the game's own commands are cheats too)
+        Print(LineKind::Error, "Unable to run this command.");
+        return;
+    }
+
+    // What acts on the running level needs one, with a character to play.
+    static const char* const kInMission[] = { "god", "give", "infiniteforce", "kill", "setforceall", "setsaberoffense",
+        "sabercolor", "saber", "scale", "npc", "spawn", "despawn", "characters", "map_restart", "restart", "freecam" };
+    if (std::any_of(std::begin(kInMission), std::end(kInMission), [&](const char* name) { return command == name; }) &&
+        ((!game::CurrentPlayer().valid && !game::PlayerObject()) || game::CutscenePlaying())) {
+        Print(LineKind::Error, "Unable to run this command.");
+        return;
+    }
+    if (command == "player") {
+        // (the developer menu's own name for it; typed, the command is /playermodel only)
+        Print(LineKind::Error, "Unknown command: /player. To play as a character: /playermodel");
+        return;
+    }
+    std::string run = line; // what the port or the game understands
+    if (command == "help" || command == "cmdlist") {
+        Help(Console());
+        return;
+    } else if (command == "quit") {
+        HWND window = GameWindow();
+        HWND frame = window ? GetAncestor(window, GA_ROOT) : nullptr;
+        LogFlush();
+        if (frame)
+            PostMessageW(frame, WM_CLOSE, 0, 0); // as the window's close button
+        return;
+    } else if (command == "god") {
+        uint8_t* console = Console();
+        uint8_t* var = console ? FindVariable(console + game::kConsoleRegistry, "god") : nullptr;
+        if (!var) {
+            Print(LineKind::Error, "not available yet: try again in a mission");
+            return;
+        }
+        const bool on = VariableValue(var) != "true";
+        SetVariable(console + game::kConsoleRegistry, "god", on ? "true" : "false");
+        Print(LineKind::Output, "godmode %s", VariableValue(var) == "true" ? "ON" : "OFF");
+        return;
+    } else if (command == "give") {
+        const std::string what = words.size() == 2 ? words[1] : "";
+        if (what != "health" && what != "force" && what != "all") {
+            Print(LineKind::Error, "/give <health|force|all>");
+            return;
+        }
+        if (!game::CurrentPlayer().valid) {
+            Print(LineKind::Error, "no player in the level");
+            return;
+        }
+        if (what != "force")
+            game::RefillPlayerHealth();
+        if (what != "health" && !game::RefillPlayerForce() && what == "force") {
+            Print(LineKind::Error, "this character has no Force");
+            return;
+        }
+        Print(LineKind::Output, "  %s filled", what == "all" ? "health and Force" : what.c_str());
+        return;
+    } else if (command == "setforceall" || command == "setsaberoffense") {
+        const int level = Level(words);
+        if (level < 0) {
+            Print(LineKind::Error, "/%s <0-3>", command.c_str());
+            return;
+        }
+        const std::string value = std::to_string(level);
+        g_Echo = false;
+        if (command == "setforceall") {
+            RunLine("set forcelevel " + value);
+            RunLine("set forcepowerlevel " + value);
+        } else {
+            RunLine("set combatskilllevel " + value);
+        }
+        g_Echo = true;
+        return;
+    } else if (command == "sabercolor") {
+        // Jedi Outcast's form (a colour) is the player's own saber; the game's own command of that name
+        // (a colour's name, then the colour it becomes) goes to the game.
+        if (words.size() == 5 && !IsNumber(words[1]))
+            run = line;
+        else
+            run = "saber" + Rest(words, 1);
+    } else if (command == "npc") {
+        const std::string what = words.size() > 1 ? words[1] : "";
+        if (what == "spawn" && words.size() > 2) {
+            run = "spawn" + Rest(words, 2);
+        } else if (what == "kill" && words.size() == 3 && words[2] == "all") {
+            if (!game::CurrentPlayer().valid)
+                Print(LineKind::Error, "no player in the level");
+            else
+                Print(LineKind::Output, "  %d character(s) fell", game::KillOtherCharacters());
+            return;
+        } else if (what == "remove") {
+            run = "despawn";
+        } else if (what == "list") {
+            run = "characters";
+        } else {
+            Print(LineKind::Error, "/npc spawn <class> [...], /npc kill all, /npc remove, /npc list");
+            return;
+        }
+    } else if (command == "playermodel") {
+        run = "player" + Rest(words, 1);
+    } else if (command == "map") {
+        if (words.size() != 2) {
+            Print(LineKind::Error, "/map <map>  (maps: %s)", CustomMapList().c_str());
+            return;
+        }
+        run = "devmap " + words[1];
+    } else if (command == "map_restart") {
+        run = "restart";
+    } else if (command == "timescale") {
+        run = words.size() == 2 && IsNumber(words[1]) ? "set timeScale " + words[1] : "get timeScale";
+    } else if (command == "cvarlist") {
+        run = "listvars" + Rest(words, 1);
+    }
+    g_Echo = false;
+    RunLine(run);
+    g_Echo = true;
+}
+
+} // namespace
+
+const std::vector<TypedCommandInfo>& TypedCommands()
+{
+    static const std::vector<TypedCommandInfo> commands = [] {
+        std::vector<TypedCommandInfo> list;
+        for (const TypedCommand& command : kTyped)
+            list.push_back({ command.name, command.usage ? command.usage : "", command.free });
+        std::sort(list.begin(), list.end(), [](const TypedCommandInfo& a, const TypedCommandInfo& b) { return a.name < b.name; });
+        return list;
+    }();
+    return commands;
 }
 
 void RunQueuedConsoleCommands()
 {
-    std::vector<std::string> queue;
+    std::vector<Queued> queue;
     {
         std::lock_guard<std::mutex> lock(g_Lock);
         queue.swap(g_Queue);
     }
-    for (const std::string& line : queue) {
-        uint8_t* console = Console();
-        if (!console) {
-            // The port's own character commands need no game console (it is made with the game's menus,
-            // and gone while a level loads).
-            const std::vector<std::string> words = Words(line);
-            static const char* const kStandalone[] = { "player", "variants", "meshes", "restart", "autorestart",
-                "duelist", "freecam", "saber", "spawn", "peek", "infiniteforce", "memory", "team", "findrefs", "despawn", "characters", "scale", "screenshot", "devmap", "versus", "kill", "clear", "cls" };
-            const bool standalone = !words.empty() && std::any_of(std::begin(kStandalone), std::end(kStandalone),
-                [&](const char* c) { return _stricmp(words[0].c_str(), c) == 0; });
-            if (standalone) {
-                LOG_INFO("Console: %s", line.c_str());
-                RunPortCommand(nullptr, line);
-            } else {
-                AddLines(LineKind::Port, "The game's console does not exist yet.");
-            }
-            continue;
-        }
-        LOG_INFO("Console: %s", line.c_str());
-        if (RunPortCommand(console, line))
-            continue;
-        using ExecuteFn = void(__fastcall*)(void* self, void* edx, const char* line, int echo);
-        Slot<ExecuteFn>(console, game::kConsoleExecuteSlot)(console, nullptr, line.c_str(), 1);
+    for (const Queued& queued : queue) {
+        if (queued.typed)
+            RunTyped(queued.line);
+        else
+            RunLine(queued.line);
     }
 }
 

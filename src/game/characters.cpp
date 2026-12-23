@@ -1589,6 +1589,41 @@ static GAME_VA(kBlasterProjectileVtable, 0x005AAB90);
 static GAME_VA(kDeflectionProjectileVtable, 0x005AC4B8);
 static GAME_VA(kRocketProjectileVtable, 0x005B7B90);
 
+static GAME_VA(kCinematicsPlayerVtable, 0x00599128); // ICinematicsPlayer
+
+// The level's cutscene players, those still in it.
+static std::vector<uint8_t*> CinematicsPlayers()
+{
+    std::vector<uintptr_t> found(1024);
+    std::vector<uint8_t*> players;
+    for (const auto& [base, size] : kernel::GameMemoryRegions()) {
+        const size_t n = CollectCandidates(base, size, kCinematicsPlayerVtable, 1, kCinematicsPlayerVtable,
+            kCinematicsPlayerVtable, found.data(), found.size());
+        for (size_t i = 0; i < n; ++i) {
+            uint32_t id = 0;
+            // Still in the level: the object manager finds it by its instance id.
+            if (ReadGameDword(found[i] + 4, id) &&
+                reinterpret_cast<uint8_t*(__cdecl*)(uint32_t)>(uintptr_t(kObjectById))(id) == reinterpret_cast<uint8_t*>(found[i]))
+                players.push_back(reinterpret_cast<uint8_t*>(found[i]));
+        }
+    }
+    return players;
+}
+
+// A cutscene player keeps a list at +0x270 (first, last, count) that holds one entry while the level is played and
+// none while its cutscene runs (seen in the first mission: during its two cutscenes and between them).
+constexpr uint32_t kCinematicsWaitingCount = 0x278;
+
+bool CutscenePlaying()
+{
+    for (uint8_t* player : CinematicsPlayers()) {
+        uint32_t waiting = 0;
+        if (ReadGameDword(uintptr_t(player) + kCinematicsWaitingCount, waiting) && waiting == 0)
+            return true;
+    }
+    return false;
+}
+
 int RemoveProjectiles()
 {
     std::vector<uintptr_t> found(4096);
@@ -2164,6 +2199,43 @@ bool KillPlayer()
     using InstantKillFn = void(__fastcall*)(uint8_t*, void*, uint32_t);
     reinterpret_cast<InstantKillFn>((*reinterpret_cast<void* const* const*>(player))[kInstantKillSlot / 4])(player, nullptr, 0);
     return true;
+}
+
+bool RefillPlayerForce()
+{
+    if (!PlayerAlive() || !HasSaberColor(g_Player))
+        return false;
+    *reinterpret_cast<float*>(g_Player + kCharacterPower) = *reinterpret_cast<const float*>(g_Player + kCharacterMaxPower);
+    return true;
+}
+
+// One character's instant kill, apart: an object that is gone must not take the game down with it.
+static bool InstantKill(uint8_t* character)
+{
+    constexpr uint32_t kInvincible = 0x5D6;
+    constexpr uint32_t kInstantKillSlot = 0xC8;
+    __try {
+        if (*reinterpret_cast<const float*>(character + kCharacterHealth) <= 0.0f)
+            return false; // already down
+        character[kInvincible] = 0;
+        using InstantKillFn = void(__fastcall*)(uint8_t*, void*, uint32_t);
+        reinterpret_cast<InstantKillFn>((*reinterpret_cast<void* const* const*>(character))[kInstantKillSlot / 4])(character,
+            nullptr, 0);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+int KillOtherCharacters()
+{
+    if (!PlayerAlive())
+        return 0;
+    int fallen = 0;
+    for (uint8_t* character : LevelCharacters())
+        if (character != g_Player && InstantKill(character))
+            ++fallen;
+    return fallen;
 }
 
 int SpawnedCount()

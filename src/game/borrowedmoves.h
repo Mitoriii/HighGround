@@ -7,9 +7,9 @@ namespace swrots::game {
 // and the Force Storm special. Serra herself keeps hers.
 
 // Every start of the game image, after the custom characters are read.
-void InstallRevan();
+void InstallBorrowedMoves();
 
 // Each frame, outside the scripts (the storm's strikes).
-void RevanFrame();
+void BorrowedMovesFrame();
 
 } // namespace swrots::game

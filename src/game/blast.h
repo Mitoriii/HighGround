@@ -6,7 +6,7 @@
 namespace swrots::game {
 
 // A blast of the game's (IExplosion: an effect, a sound, a growing damage sphere) where `at` is, hurting the enemies of
-// `owner` only: Force Storm's strikes (revan.cpp). Its first effect the level has is shown; false when none is (the
+// `owner` only: Force Storm's strikes (borrowedmoves.cpp). Its first effect the level has is shown; false when none is (the
 // blast still hurts).
 struct BlastLook {
     const char* const* effects = nullptr; // effect keys (IDS_FX_...), the first the level has

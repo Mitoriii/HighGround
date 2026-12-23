@@ -21,6 +21,18 @@ What changed in each release of HighGround, newest first. Downloads are on the
 - **Mod details and categories.** A mod shows its size in MB, the date it was published and the date of its
   last update. New categories: Weapons, Music and Interface.
 
+### Console and cheats
+
+- **A console as in Jedi Outcast.** **Shift + ²** (the key left of 1) brings the console down over the top of
+  the picture in any game, without a setting. Commands start with a slash, and all but a few need the cheats
+  turned on first with `/helpusobi 1`. While a command is typed, the console suggests the commands it can become,
+  with their arguments.
+- **Jedi Outcast's commands.** `/god`, `/give health|force|all`, `/kill`, `/setforceall`, `/setsaberoffense`,
+  `/sabercolor`, `/npc spawn`, `/npc kill all`, `/playermodel`, `/timescale`, `/devmap`, `/map_restart`,
+  `/cvarlist`. The port's earlier names still work.
+- The developer menu (`[Debug] DebugMenu=1`) keeps its Characters and Game tabs; its Console tab became the
+  console.
+
 ## [0.1.0] - 2026-12-23
 
 The first release of HighGround: *Star Wars: Episode III - Revenge of the Sith* (original Xbox) running

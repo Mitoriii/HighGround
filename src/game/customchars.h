@@ -55,7 +55,7 @@ struct CustomCharacter {
     float outroSpeed = 1.0f;
     std::string introLine, outroLine; // the line said in them (IntroLine=, OutroLine=: a dialogue line id, e.g. CMC951)
     int side = 0;            // 0 hero, 1 villain
-    // moves of other duelists on a base of Serra Keto's class (ISerra, revan.cpp): Force lightning instead of her stun
+    // moves of other duelists on a base of Serra Keto's class (ISerra, borrowedmoves.cpp): Force lightning instead of her stun
     // (Lightning=1), Count Dooku's grapple throws instead of hers (Grapples=IDooku), the Force Storm special
     // (ForceStorm=1: lightning striking the enemies near it, for a part of its Force)
     bool lightning = false;

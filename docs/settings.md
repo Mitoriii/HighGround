@@ -84,7 +84,7 @@ An optional `[Debug]` section in `settings.ini`:
 
 | Key | Effect |
 |---|---|
-| `DebugMenu=1` | The debug menu (~): the game's console and developer switches, see [debug menu](debug-menu.md) |
+| `DebugMenu=1` | The developer menu (~): lists and switches for modding and testing, see [console and developer menu](debug-menu.md). The console itself (Shift + ²) needs no setting |
 | `MenuKey=~` | The key that opens the debug menu (`~`, `F1`-`F24`, `Insert`, a letter...) |
 | `DebugDisplays=1` | Lets the engine draw its debug displays: the fps counter (`fps=true` in `mods\vars_xbox.cfg`), the frame profiler and the memory display |
 | `AutoRestart=0` | Character changes in the debug menu (`player`) wait for the next level start instead of restarting the running mission |
