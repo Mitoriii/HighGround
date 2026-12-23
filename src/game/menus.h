@@ -32,4 +32,23 @@ const wchar_t* MenuTextBuffer(const char* id);
 // gives the key to look up (the same for none). Several can be set (each its own ids).
 void SetMenuTextRedirect(uint32_t (*redirect)(uint32_t key));
 
+// A menu action of the port's own in the front end (the shell: title, main menu...), for an item's action
+// string: `make` makes a handler (the menu makes one for every item that names the action). Registered with the
+// shell's own handlers as it sets up.
+using MenuHandlerMaker = uint8_t* (*)();
+void AddShellHandler(const char* name, MenuHandlerMaker make);
+
+// Compiled menus (.xbl_xml): strings are a u32 length and the text; an item is the string "screenItem", its
+// name, a u32, its position (x, y floats), ... and its children.
+std::vector<uint8_t> MenuString(const std::string& text);
+size_t MenuFind(const std::vector<uint8_t>& data, const std::vector<uint8_t>& what, size_t from, size_t to);
+// Replaces the first string `from` in [begin, end) with `to`; `end` moves with it. False when not there.
+bool MenuReplaceString(std::vector<uint8_t>& data, size_t begin, size_t& end, const std::string& from,
+    const std::string& to);
+// A top-level item with one child (a menu row and its highlight bar): where it starts and where the next item
+// starts. False when there is no such item.
+bool MenuRowBlock(const std::vector<uint8_t>& data, const std::string& name, size_t& begin, size_t& end);
+// An item's position (x, y) in a block that starts with the item.
+bool MenuItemPosition(std::vector<uint8_t>& block, float* x, float* y, bool write);
+
 } // namespace swrots::game

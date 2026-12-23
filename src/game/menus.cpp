@@ -8,7 +8,9 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "core/log.h"
 #include "core/patch.h"
@@ -85,6 +87,34 @@ void __fastcall HudSetupHook(uint8_t* hud, void*)
 // The shell, up while its +0xC has 0x40000.
 static GAME_VA(kShell, 0x007F637C);
 
+// --- The front end's actions ---
+// The shell registers its menus' actions by name as it sets up (VaderShell 0x2FA610, the HUD setup's prologue):
+// {name, prototype} pairs appended to its list at +0x268 (0x157300, thiscall (const {name, prototype}*)). An
+// item's action string picks the prototype, whose vtable slot 10 makes the item's own handler.
+static GAME_VA(kShellSetup, 0x002FA610);
+static GAME_VA(kAddHandler, 0x00157300);
+constexpr uint32_t kShellHandlers = 0x268;
+HudSetupFn g_OriginalShellSetup = nullptr;
+struct Handler {
+    std::string name;
+    MenuHandlerMaker make;
+};
+std::vector<Handler> g_ShellHandlers;
+
+void __fastcall ShellSetupHook(uint8_t* shell, void*)
+{
+    g_OriginalShellSetup(shell, nullptr);
+    for (const Handler& handler : g_ShellHandlers) {
+        struct {
+            const char* name;
+            uint8_t* prototype;
+        } entry = { handler.name.c_str(), handler.make() };
+        if (entry.prototype)
+            reinterpret_cast<void(__fastcall*)(uint8_t*, void*, const void*)>(uintptr_t(kAddHandler))(
+                shell + kShellHandlers, nullptr, &entry);
+    }
+}
+
 uint8_t* Trampoline(uint32_t address, uint32_t length)
 {
     uint8_t* stub = AllocStub(length + 5);
@@ -133,6 +163,14 @@ const wchar_t* MenuTextBuffer(const char* id)
     return it == g_Texts.end() ? nullptr : it->second.get();
 }
 
+void AddShellHandler(const char* name, MenuHandlerMaker make)
+{
+    for (const Handler& handler : g_ShellHandlers)
+        if (handler.name == name)
+            return;
+    g_ShellHandlers.push_back({ name, make });
+}
+
 bool InShell()
 {
     __try {
@@ -166,6 +204,79 @@ void InstallMenus()
     g_OriginalHudSetup = reinterpret_cast<HudSetupFn>(hudStub);
     PatchJump(kTableFind, reinterpret_cast<const void*>(&TableFindHook));
     PatchJump(kHudSetup, reinterpret_cast<const void*>(&HudSetupHook));
+    if (matches(kShellSetup, kHudSetupBytes, sizeof(kHudSetupBytes))) {
+        static uint8_t* shellStub = Trampoline(kShellSetup, sizeof(kHudSetupBytes));
+        g_OriginalShellSetup = reinterpret_cast<HudSetupFn>(shellStub);
+        PatchJump(kShellSetup, reinterpret_cast<const void*>(&ShellSetupHook));
+    } else {
+        LOG_WARN("Menus: the front end's setup is not as expected; no menu entries of the port's own in it");
+    }
 }
+
+std::vector<uint8_t> MenuString(const std::string& text)
+{
+    std::vector<uint8_t> out(4 + text.size());
+    const uint32_t length = uint32_t(text.size());
+    std::memcpy(out.data(), &length, 4);
+    std::memcpy(out.data() + 4, text.data(), text.size());
+    return out;
+}
+
+size_t MenuFind(const std::vector<uint8_t>& data, const std::vector<uint8_t>& what, size_t from, size_t to)
+{
+    to = std::min(to, data.size());
+    for (size_t i = from; i + what.size() <= to; ++i)
+        if (std::memcmp(data.data() + i, what.data(), what.size()) == 0)
+            return i;
+    return std::string::npos;
+}
+
+bool MenuReplaceString(std::vector<uint8_t>& data, size_t begin, size_t& end, const std::string& from, const std::string& to)
+{
+    const std::vector<uint8_t> a = MenuString(from), b = MenuString(to);
+    const size_t at = MenuFind(data, a, begin, end);
+    if (at == std::string::npos)
+        return false;
+    data.erase(data.begin() + at, data.begin() + at + a.size());
+    data.insert(data.begin() + at, b.begin(), b.end());
+    end = end - a.size() + b.size();
+    return true;
+}
+
+bool MenuRowBlock(const std::vector<uint8_t>& data, const std::string& name, size_t& begin, size_t& end)
+{
+    const std::vector<uint8_t> item = MenuString("screenItem");
+    std::vector<uint8_t> what = item;
+    const std::vector<uint8_t> n = MenuString(name);
+    what.insert(what.end(), n.begin(), n.end());
+    begin = MenuFind(data, what, 0, data.size());
+    if (begin == std::string::npos)
+        return false;
+    const size_t child = MenuFind(data, item, begin + 1, data.size());
+    end = child == std::string::npos ? std::string::npos : MenuFind(data, item, child + 1, data.size());
+    return end != std::string::npos;
+}
+
+bool MenuItemPosition(std::vector<uint8_t>& block, float* x, float* y, bool write)
+{
+    // "screenItem", the name, a u32, then x and y.
+    const size_t nameAt = MenuString("screenItem").size();
+    if (block.size() < nameAt + 4)
+        return false;
+    uint32_t nameLength;
+    std::memcpy(&nameLength, block.data() + nameAt, 4);
+    const size_t at = nameAt + 4 + nameLength + 4;
+    if (block.size() < at + 8)
+        return false;
+    if (write) {
+        std::memcpy(block.data() + at, x, 4);
+        std::memcpy(block.data() + at + 4, y, 4);
+    } else {
+        std::memcpy(x, block.data() + at, 4);
+        std::memcpy(y, block.data() + at + 4, 4);
+    }
+    return true;
+}
+
 
 } // namespace swrots::game

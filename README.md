@@ -50,6 +50,8 @@ More: [installing](docs/install.md), [the launcher](docs/launcher.md), and [Linu
 - **Keyboard and mouse**, Xbox and PlayStation controllers (DualShock 4, DualSense) with rumble. The button
   prompts show your keys after you use the keyboard or mouse.
 - **No restarts**: level changes and mission restarts happen in the same window, like on the console.
+- **Quit Game** in the menus, for a way out of fullscreen without Alt+F4: on the main menu (under Features) and
+  on the screen after the title (under New Game and Load Game). It asks first, in the game's own Yes/No popup.
 
 ### A new fighter
 

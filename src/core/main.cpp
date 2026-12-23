@@ -35,6 +35,7 @@
 #include "game/frontend.h"
 #include "game/menus.h"
 #include "game/prompts.h"
+#include "game/quitmenu.h"
 #include "game/game.h"
 #include "game/resources.h"
 #include "game/roster.h"
@@ -188,6 +189,7 @@ static void StartGame(const void* launchData)
     game::InstallCustomMaps(g_Boot.paths.mods);
     game::InstallDevMap(g_Boot.paths.gameData, g_Boot.paths.mods);
     game::InstallFrontEnd();
+    game::InstallQuitMenu();
     game::InstallResourceHooks(g_Boot.paths.gameData, g_Boot.paths.mods, g_Boot.paths.cache, g_Boot.dumpDir,
         g_Boot.logResources);
     game::ForgetStaleBindings(g_Boot.paths.cache);

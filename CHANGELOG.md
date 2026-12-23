@@ -20,6 +20,10 @@ What changed in each release of HighGround, newest first. Downloads are on the
     mod is a `.zip` with a `mod.json`, a picture and its files; programs and scripts are refused.
   - Its language menu lists French, Italian, German and Spanish, greyed out until they are translated.
 
+- **Quit Game** in the game's menus: a row on the main menu (under Features) and on the screen after the title
+  (under New Game and Load Game), for a way out of fullscreen without Alt+F4. It asks "Are you sure you want to
+  quit the game?" in the game's own Yes/No popup, No first, in the game's language.
+
 ### Changed
 
 - The first-run message boxes and the small setup window are gone: installing is the launcher's Install page.
