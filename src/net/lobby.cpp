@@ -18,8 +18,7 @@ namespace swrots::net {
 namespace {
 
 // The project's lobby (lobby/, on Cloudflare's free Workers plan); [Online] Lobby in settings.ini overrides it.
-// None yet: without an address there is no Public Rooms list (rooms are joined by their code or the host's address).
-constexpr const wchar_t* kDefaultLobby = L"";
+constexpr const wchar_t* kDefaultLobby = L"https://highground-lobby.highground.workers.dev";
 constexpr auto kAnnounceEvery = std::chrono::seconds(30);
 constexpr auto kListEvery = std::chrono::seconds(5);
 constexpr auto kListWanted = std::chrono::seconds(2);
