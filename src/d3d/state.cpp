@@ -109,14 +109,22 @@ SDK_REPLACE("D3DDevice_SetTextureState_BumpEnv", XbSetBumpEnv);
 
 static void __stdcall XbSetTexture(DWORD stage, BaseTexture* texture)
 {
-    if (stage < 4)
-        State().textures[stage] = texture;
+    if (stage >= 4)
+        return;
+    XboxState& st = State();
+    if (texture)
+        st.boundTextures[stage] = *texture;
+    st.textures[stage] = texture ? &st.boundTextures[stage] : nullptr;
 }
 
 static void __stdcall XbSetPalette(DWORD stage, Palette* palette)
 {
-    if (stage < 4)
-        State().palettes[stage] = palette;
+    if (stage >= 4)
+        return;
+    XboxState& st = State();
+    if (palette)
+        st.boundPalettes[stage] = *palette;
+    st.palettes[stage] = palette ? &st.boundPalettes[stage] : nullptr;
 }
 
 static void __stdcall XbSetStreamSource(UINT stream, VertexBuffer* buffer, UINT stride)

@@ -25,6 +25,11 @@ What changed in each release of HighGround, newest first. Downloads are on the
   live in `~/.local/share/HighGround`. HighGround is still a Windows program: see
   [Linux](https://github.com/Mitoriii/HighGround/blob/main/docs/linux.md).
 
+### Fixes
+
+- **A crash after a loading screen.** The game could stop just after a level's loading screen (seen in the first
+  mission) when it drew once more with a picture it had already freed.
+
 ## [0.2.0] - 2026-12-24
 
 The launcher in five languages, a folder for each mod, a console as in Jedi Outcast and PlayStation button prompts.
