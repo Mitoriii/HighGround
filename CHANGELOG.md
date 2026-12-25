@@ -5,6 +5,11 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ## [Unreleased]
 
+### Graphics
+
+- **A boss's bars in one piece in true widescreen.** With the player's experience bar long enough (Anakin against
+  Serra, for one), the end of the frame around the boss's bars was drawn apart from it, near the middle of the screen.
+
 ## [0.3.0] - 2026-12-25
 
 Achievements through RecompLauncher, an AppImage for Linux and the Steam Deck, the right voices for modded
