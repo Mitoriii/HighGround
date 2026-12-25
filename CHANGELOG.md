@@ -5,22 +5,23 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-25
+
+Achievements through RecompLauncher, an AppImage for Linux and the Steam Deck, the right voices for modded
+characters in the PAL game, and fixes for a crash, the pause menu and the intro's subtitles.
+
 ### Achievements
 
 - **Recomp Achievements.** Started from RecompLauncher, the game now unlocks achievements: one for each story
   mission and single-player bonus mission, and others for fully upgrading Obi-Wan or Anakin, unlocking every
   duelist, arena and piece of concept art, playing a duel or a cooperative mission, and a secret one. Unlocks
-  earned with the console's cheats on do not count on the leaderboards. See [docs/achievements.md](docs/achievements.md).
+  earned with the console's cheats on do not count on the leaderboards. See
+  [Achievements](https://github.com/Mitoriii/HighGround/blob/main/docs/achievements.md).
 
 ### Mods
 
 - **Custom characters' voices in the PAL game.** In French, Spanish and Italian, a mod's characters said the
   lines of the game's character they are based on instead of their own. Yoda's duel lines were missing too.
-
-### Fixes
-
-- **The pause menu no longer stays on screen.** Pressing Start right at the start of a mission could leave the
-  pause menu up over the running game, with another opening on top of it at each press.
 
 ### Linux
 
@@ -39,6 +40,8 @@ What changed in each release of HighGround, newest first. Downloads are on the
   mission) when it drew once more with a picture it had already freed.
 - **No black box behind the intro's subtitles.** In true widescreen (`Widescreen=2`), the subtitles of the story
   movies were drawn on a black box over the picture. They are now drawn on the picture itself.
+- **The pause menu no longer stays on screen.** Pressing Start right at the start of a mission could leave the
+  pause menu up over the running game, with another opening on top of it at each press.
 
 ## [0.2.0] - 2026-12-24
 

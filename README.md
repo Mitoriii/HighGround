@@ -83,6 +83,11 @@ More: [installing](docs/install.md) and [the launcher](docs/launcher.md). On Lin
   the list when two change the same file.
 - **The version you have**, and a **Check for update** button that compares it with the latest release.
 
+### Achievements
+
+- **[Recomp Achievements](docs/achievements.md)**, when the game is started from RecompLauncher: the story and bonus
+  missions, full skill trees, everything there is to unlock, duels and a secret one.
+
 ### Modding
 
 - **[Loose-file mods](docs/modding/README.md)**: replace textures, models and other game files without rebuilding
@@ -118,6 +123,7 @@ Keys can be rebound, and the mouse sensitivity and walk speed changed, on the la
 | [Settings](docs/settings.md) | Window, graphics, frame rate, developer options |
 | [Controls](docs/controls.md) | Keyboard, mouse and controllers |
 | [Console and developer menu](docs/debug-menu.md) | The console, its cheats, the game's variables and debug displays |
+| [Achievements](docs/achievements.md) | The list, and what counts for RecompLauncher's leaderboards |
 | [Modding](docs/modding/README.md) | Loose-file mods, dumping assets, textures, character swaps |
 | [How it works](docs/architecture.md) | The port's design, for the curious and for contributors |
 | [Changelog](CHANGELOG.md) | What changed in each release |
