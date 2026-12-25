@@ -12,6 +12,11 @@ What changed in each release of HighGround, newest first. Downloads are on the
   duelist, arena and piece of concept art, playing a duel or a cooperative mission, and a secret one. Unlocks
   earned with the console's cheats on do not count on the leaderboards. See [docs/achievements.md](docs/achievements.md).
 
+### Mods
+
+- **Custom characters' voices in the PAL game.** In French, Spanish and Italian, a mod's characters said the
+  lines of the game's character they are based on instead of their own. Yoda's duel lines were missing too.
+
 ## [0.2.0] - 2026-12-24
 
 The launcher in five languages, a folder for each mod, a console as in Jedi Outcast and PlayStation button prompts.
