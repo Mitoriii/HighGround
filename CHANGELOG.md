@@ -17,6 +17,11 @@ What changed in each release of HighGround, newest first. Downloads are on the
 - **Custom characters' voices in the PAL game.** In French, Spanish and Italian, a mod's characters said the
   lines of the game's character they are based on instead of their own. Yoda's duel lines were missing too.
 
+### Fixes
+
+- **The pause menu no longer stays on screen.** Pressing Start right at the start of a mission could leave the
+  pause menu up over the running game, with another opening on top of it at each press.
+
 ### Linux
 
 - **An AppImage.** Releases now come with `HighGround-<version>-x86_64.AppImage` for Linux and the Steam Deck
