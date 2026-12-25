@@ -1496,6 +1496,26 @@ bool ReadWhole(const std::wstring& path, std::vector<uint8_t>& data)
     return ok;
 }
 
+// A dialogue file's name has the language's suffix (Dialogue\gen_dialogue_fra.rpx, gameinfo\strings\..._fra.str), none
+// in English; the French disc has only the French archives. The suffix of the files to use for `archive` (a path
+// without suffix or extension), in the mods or the game's data: the game's language's, else the one there is.
+std::wstring DialogueSuffix(const std::wstring& gameData, const std::wstring& archive)
+{
+    const wchar_t* language = L"";
+    switch (ConsoleLanguage()) {
+    case 3: language = L"_ger"; break;
+    case 4: language = L"_fra"; break;
+    case 5: language = L"_spa"; break;
+    case 6: language = L"_ita"; break;
+    }
+    for (const wchar_t* suffix : { language, L"", L"_fra", L"_ger", L"_spa", L"_ita" }) {
+        const std::wstring name = archive + suffix + L".rpx";
+        if (!modroots::FindFile(name).empty() || GetFileAttributesW((gameData + name).c_str()) != INVALID_FILE_ATTRIBUTES)
+            return suffix;
+    }
+    return language;
+}
+
 // Yoda's duel lines (yodalines.h) that only his bonus mission's dialogue archive has (Dialogue\u113_dialogue.rpx, the
 // archive's layout below): their data copied to cache\voice\ (written again only when it differs, the archive being
 // rebuilt when a line's file changes) and added to the custom lines, their subtitles from the mission's strings
@@ -1504,8 +1524,10 @@ void AddYodaLines(const std::wstring& gameData, const std::wstring& cache)
 {
     g_YodaLines.clear();
     std::vector<uint8_t> archive, strings;
-    if (cache.empty() || !ReadWhole(gameData + L"\\Dialogue\\u113_dialogue.rpx", archive) || archive.size() < 0x20 ||
-        !ReadWhole(gameData + L"\\gameinfo\\strings\\u113_dialogue.str", strings))
+    const std::wstring suffix = DialogueSuffix(gameData, L"\\Dialogue\\u113_dialogue");
+    if (cache.empty() || !ReadWhole(gameData + L"\\Dialogue\\u113_dialogue" + suffix + L".rpx", archive) ||
+        archive.size() < 0x20 ||
+        !ReadWhole(gameData + L"\\gameinfo\\strings\\u113_dialogue" + suffix + L".str", strings))
         return;
     uint32_t count;
     std::memcpy(&count, archive.data() + 4, 4);
@@ -1640,21 +1662,29 @@ bool YodaIntroGenerator(const std::string& lowerName, std::vector<uint8_t>& data
 // room before the first line is too small for the records (the game's archive has room for some 20 more), every line
 // moves down by whole sectors (the offsets are absolute). Made from a mod's own archive when there is one
 // (mods\Dialogue\gen_dialogue.rpx: its replaced lines stay), and rebuilt in cache\voice\ when its inputs change.
+// The archive is the game's language's (see DialogueSuffix), served under that same name.
 void BuildVoiceArchive(const std::wstring& mods, const std::wstring& gameData, const std::wstring& cache)
 {
-    static const std::string kArchive = "\\dialogue\\gen_dialogue.rpx";
-    kernel::SetDiscFileOverride(kArchive, L"");
+    static std::string served; // the archive's name when the last start served one
+    if (!served.empty())
+        kernel::SetDiscFileOverride(served, L"");
+    served.clear();
     g_VoiceServed = false;
     if (g_VoiceLines.empty())
         return;
     (void)mods; // (its folders: modroots, set from it)
-    std::wstring source = modroots::FindFile(L"\\Dialogue\\gen_dialogue.rpx");
+    const std::wstring suffix = DialogueSuffix(gameData, L"\\Dialogue\\gen_dialogue");
+    const std::wstring name = L"\\Dialogue\\gen_dialogue" + suffix + L".rpx";
+    std::wstring source = modroots::FindFile(name);
     const bool modsArchive = !source.empty();
     if (!modsArchive)
-        source = gameData + L"\\Dialogue\\gen_dialogue.rpx";
+        source = gameData + name;
     const std::wstring folder = cache + L"\\voice", target = folder + L"\\gen_dialogue.rpx";
     // its inputs: the archive's size and every line's file and size
-    std::string stamp = modsArchive ? "mods;" : "game;";
+    std::string stamp = modsArchive ? "mods" : "game";
+    for (wchar_t ch : suffix)
+        stamp += char(ch);
+    stamp += ";";
     WIN32_FILE_ATTRIBUTE_DATA info;
     auto describe = [&](const std::wstring& path) {
         if (GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &info))
@@ -1740,7 +1770,9 @@ void BuildVoiceArchive(const std::wstring& mods, const std::wstring& gameData, c
         }
         LOG_INFO("Custom characters: the dialogue archive with %zu custom lines built", added);
     }
-    kernel::SetDiscFileOverride(kArchive, target);
+    for (wchar_t ch : name)
+        served += char(ch);
+    kernel::SetDiscFileOverride(served, target);
     g_VoiceServed = true;
     for (const VoiceLine& v : g_VoiceLines) // the subtitles' texts (the dialogue looks a line's id up)
         SetMenuText(v.id.c_str(), v.text);

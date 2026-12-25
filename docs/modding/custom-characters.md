@@ -289,7 +289,8 @@ With a `[Voice]` section it says its own lines for those events: the files `mods
 (headerless Xbox ADPCM, mono, 22050 Hz, as the game's), their texts in `[Subtitles]`. The port serves the generic
 archive (`Dialogue\gen_dialogue.rpx`, mounted in every level) with the lines added (built in `cache\voice\` when
 they change, from a pack's own `mods\Dialogue\gen_dialogue.rpx` when there is one, so the lines it replaces stay;
-any number of lines fit) and, when the dialogue engine starts one of the character's entries for such an event (StartEntry,
+any number of lines fit; the archive is the one of the game's language, whose name has a suffix in the PAL release:
+`gen_dialogue_fra.rpx` in French, `_ger`, `_spa`, `_ita`, none in English) and, when the dialogue engine starts one of the character's entries for such an event (StartEntry,
 0x90330), gives the entry the character's line for that call: the voice, the subtitle and the line's length follow
 it. For an event it has no lines for, it says those of a related one it has (KIL: WIN then TNT; WIN: KIL, TNT;
 INT: TNT, BAT; FSE: BAT, TNT; TNT: BAT, KIL; BAT: TNT, FSE), and for its base's efforts (lines numbered 900 and
