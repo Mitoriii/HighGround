@@ -36,7 +36,6 @@ If your system says it cannot mount the AppImage (no FUSE), run it with `--appim
 | `~/.local/share/HighGround/game/` | `swrots.exe`, `core.dll`, and everything of the [folder layout](install.md#folder-layout): `GameData`, `saves`, `mods`, `settings.ini`, `logs`... |
 | `~/.local/share/HighGround/prefix/` | The Wine prefix (the game's "Windows") |
 | `~/.local/share/umu/` | Proton and the Steam runtime, shared with other programs that use umu |
-
 | `~/.local/share/applications/highground.desktop` | The entry in your applications menu, once the game is installed |
 
 The AppImage itself can be anywhere, and holds nothing of yours. To remove everything, delete it,
