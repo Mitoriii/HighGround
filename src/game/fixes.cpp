@@ -149,10 +149,38 @@ bool __fastcall CharacterNamed(uint8_t* character, void*, const char* name)
     return false;
 }
 
+// The HUD is told every frame whether a controller is missing (0x2E5310): IVaderHUD's vfunc +0x2EC (0x2A77D0,
+// thiscall (missing, which two)) shows or closes the "reconnect the controller" message, and does nothing when
+// neither changed. A level's HUD (0xD46B0) starts with no message, but the ports noted (+0x1E8, +0x1EC) are not set
+// to "none" (-1, -1), so the first call closes a message that was never shown. It is put off for a level's first 10 frames and
+// for as long as a cutscene lasts. With the pause menu opened before it, closing (0x2A7F00) lets the game run on and
+// clears the menu's state (+0x2B8 open, +0x220 the screens under it), but goes back to the screen of the moment,
+// which is the pause screen: it stays up over the game, and Start opens another on top of it. With a menu open and
+// no message up, only the ports are noted now; leaving the menu does all that closing would have done.
+static GAME_VA(kHudControllerSlot, 0x005CAAD4); // vtable 0x5CA7E8 +0x2EC
+static GAME_VA(kHudControllerMissing, 0x002A77D0);
+
+void __fastcall HudControllerMissing(uint8_t* hud, void*, uint32_t missing, const uint32_t* ports)
+{
+    const bool messageUp = hud[0x1E4] != 0, menuOpen = hud[0x2B8] != 0;
+    if (!uint8_t(missing) && !messageUp && menuOpen) {
+        std::memcpy(hud + 0x1E8, ports, 8);
+        return;
+    }
+    reinterpret_cast<void(__thiscall*)(uint8_t*, uint32_t, const uint32_t*)>(uintptr_t(kHudControllerMissing))(
+        hud, missing, ports);
+}
+
 } // namespace
 
 void InstallGameFixes()
 {
+    if (*reinterpret_cast<const uint32_t*>(uintptr_t(kHudControllerSlot)) == kHudControllerMissing) {
+        const uint32_t handler = uint32_t(reinterpret_cast<uintptr_t>(&HudControllerMissing));
+        PatchBytes(kHudControllerSlot, &handler, 4);
+    } else {
+        LOG_WARN("Game fix: controller message handler does not match; not patched");
+    }
     if (MatchesCode(kCharacterNamed, kCharacterNamedBytes, sizeof(kCharacterNamedBytes)))
         PatchJump(kCharacterNamed, reinterpret_cast<const void*>(&CharacterNamed));
     else
