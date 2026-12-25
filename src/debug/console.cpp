@@ -17,6 +17,7 @@
 #include "core/patch.h"
 #include "core/window.h"
 #include "d3d/recorder.h"
+#include "game/achievements.h"
 #include "game/freecam.h"
 #include "game/game.h"
 #include "core/settings.h"
@@ -1269,7 +1270,10 @@ void RunTyped(const std::string& typed)
 
     if (command == "helpusobi") {
         if (words.size() == 2 && (words[1] == "1" || words[1] == "0")) {
+            const bool were = g_Cheats;
             g_Cheats = words[1] == "1";
+            if (g_Cheats && !were)
+                game::AchievementsCheatsOn();
             if (g_Cheats)
                 game::EnableOptionalMoves(true); // spawned duelists get their moves from the next level on
             Print(LineKind::Port, g_Cheats ? "Cheats are ON." : "Cheats are OFF.");

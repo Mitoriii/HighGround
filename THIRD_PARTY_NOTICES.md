@@ -30,6 +30,17 @@ licensed under the GPL v3.0 or later.
 Included in `third_party/imgui/` (version 1.91.9b) with its licence text in
 [third_party/imgui/LICENSE.txt](third_party/imgui/LICENSE.txt).
 
+## Recomp Achievements
+
+<https://github.com/elripalda/RecompAchievements> -- Recomp Achievements License 1.0, Copyright (c) 2026 Ripalda.
+Its library is included in `third_party/rl_achievements/` (the repository's `sdk/` at commit 493eca8) with its
+licence text in [third_party/rl_achievements/LICENSE](third_party/rl_achievements/LICENSE). That licence lets an
+open-source game use the library under the game's own licence; it is used here under the GPL v3.0 or later.
+
+It contains cJSON (MIT License, Copyright (c) 2009-2017 Dave Gamble and cJSON contributors) and the runtime of
+rcheevos (MIT License, Copyright (c) RetroAchievements.org), each with its licence text in its folder under
+`third_party/rl_achievements/third_party/`.
+
 ## umu-launcher
 
 <https://github.com/Open-Wine-Components/umu-launcher> -- GNU General Public License v3.0.
