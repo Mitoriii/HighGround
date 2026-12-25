@@ -5,6 +5,11 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ## [Unreleased]
 
+### Mods
+
+- **Custom characters' voices in the PAL game.** In French, Spanish and Italian, a mod's characters said the
+  lines of the game's character they are based on instead of their own. Yoda's duel lines were missing too.
+
 ## [0.2.0] - 2026-12-24
 
 The launcher in five languages, a folder for each mod, a console as in Jedi Outcast and PlayStation button prompts.
