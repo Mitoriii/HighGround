@@ -13,6 +13,10 @@
 #   2. umu-run, when umu-launcher is installed: Proton in the Steam runtime, without Steam;
 #   3. the umu-run inside this AppImage (needs python3);
 #   4. wine.
+#
+# Once the game is installed, HighGround has written the game's own icon (swrots.ico, made from the
+# player's game) next to swrots.exe. The applications menu then gets an entry with that icon, which
+# starts this AppImage: ~/.local/share/applications/highground.desktop. HIGHGROUND_MENU=0 turns it off.
 # docs/linux.md describes all of this for players.
 set -eu
 
@@ -38,6 +42,49 @@ say()
 windows_path()
 {
     printf 'Z:%s' "$(readlink -f -- "$1" | tr / '\\')"
+}
+
+# A value as the Exec line of a desktop entry wants it: quoted with its special characters escaped,
+# then every backslash doubled, as in any string of a desktop entry.
+exec_value()
+{
+    printf '"%s"' "$(printf '%s' "$1" | sed -e 's/[\\"`$]/\\&/g' -e 's/\\/\\\\/g' -e 's/%/%%/g')"
+}
+
+# The menu entry, with the game's icon. Written only when this is an AppImage (there is a file to
+# start) and the icon is there, and rewritten when the AppImage has moved.
+menu_entry()
+{
+    [ "${HIGHGROUND_MENU:-1}" != 0 ] || return 0
+    [ -n "${APPIMAGE:-}" ] && [ -f "$game/swrots.ico" ] || return 0
+    entries=${XDG_DATA_HOME:-$HOME/.local/share}/applications
+    mkdir -p "$entries" 2>/dev/null || return 0
+    {
+        printf '%s\n' "[Desktop Entry]" "Type=Application" "Name=HighGround" \
+            "Comment=Star Wars Episode III: Revenge of the Sith" \
+            "Exec=$(exec_value "$APPIMAGE")" \
+            "Icon=$(printf '%s' "$game/swrots.ico" | sed 's/\\/\\\\/g')" \
+            "Terminal=false" "Categories=Game;ActionGame;" "StartupWMClass=swrots.exe"
+    } > "$entries/highground.desktop.new" 2>/dev/null || return 0
+    if cmp -s "$entries/highground.desktop.new" "$entries/highground.desktop"; then
+        rm -f "$entries/highground.desktop.new"
+    else
+        mv -f "$entries/highground.desktop.new" "$entries/highground.desktop"
+    fi
+}
+
+# Runs the program. The icon appears when the game is installed, which the program does itself: so
+# when it is not there yet, the menu entry is looked at again once the program has ended.
+launch()
+{
+    if [ -f "$game/swrots.ico" ] || [ -z "${APPIMAGE:-}" ] || [ "${HIGHGROUND_MENU:-1}" = 0 ]; then
+        menu_entry
+        exec "$@"
+    fi
+    status=0
+    "$@" || status=$?
+    menu_entry
+    exit "$status"
 }
 
 # This version's program files, replaced only when they differ (an update is a new AppImage), each
@@ -83,7 +130,7 @@ cd "$game"
 if [ -n "${HIGHGROUND_RUNNER:-}" ]; then
     # Split on spaces on purpose: "wine", or "gamemoderun umu-run".
     # shellcheck disable=SC2086
-    exec $HIGHGROUND_RUNNER "$game/swrots.exe" "$@"
+    launch $HIGHGROUND_RUNNER "$game/swrots.exe" "$@"
 fi
 
 umu=
@@ -101,12 +148,12 @@ if [ -n "$umu" ]; then
     fi
     export GAMEID="${GAMEID:-umu-default}"
     # shellcheck disable=SC2086
-    exec $umu "$game/swrots.exe" "$@"
+    launch $umu "$game/swrots.exe" "$@"
 fi
 
 if command -v wine >/dev/null 2>&1; then
     export WINEDEBUG="${WINEDEBUG:--all}"
-    exec wine "$game/swrots.exe" "$@"
+    launch wine "$game/swrots.exe" "$@"
 fi
 
 say "Nothing here can run a Windows program. Install python3 (Proton is then downloaded by itself), or umu-launcher, or Wine, and start HighGround again."

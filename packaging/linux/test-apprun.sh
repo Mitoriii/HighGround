@@ -75,4 +75,39 @@ check "no arguments, none passed" "$(sed -n 's/^arg=//p' "$work/log" | tr '\n' '
 WINEPREFIX=$work/other run
 check "a WINEPREFIX of the player's is kept" "$(sed -n 's/^prefix=//p' "$work/log")" "$work/other"
 
+# The menu entry: only from an AppImage, and only once the game's icon is there.
+entry=$work/xdg/applications/highground.desktop
+menu()
+{
+    XDG_DATA_HOME=$work/xdg APPIMAGE="$work/High \$Ground 100%.AppImage" run "$@"
+}
+XDG_DATA_HOME=$work/xdg run
+printf 'icon' > "$work/data/game/swrots.ico"
+XDG_DATA_HOME=$work/xdg run
+check "no menu entry without an AppImage" "$([ -e "$entry" ] && echo yes || echo no)" "no"
+rm "$work/data/game/swrots.ico"
+menu
+check "no menu entry without the game's icon" "$([ -e "$entry" ] && echo yes || echo no)" "no"
+
+# The program writes the icon while it runs (it installs the game): the entry follows.
+cat > "$work/installer" <<'RUNNER'
+#!/bin/sh
+printf 'icon' > swrots.ico
+exit 3
+RUNNER
+status=0
+XDG_DATA_HOME=$work/xdg APPIMAGE=$work/first.AppImage HIGHGROUND_HOME=$work/data \
+    HIGHGROUND_RUNNER="sh $work/installer" sh "$app/AppRun" || status=$?
+check "the program's exit code is kept" "$status" "3"
+check "the menu entry comes once the icon is written" "$(sed -n 's/^Exec=//p' "$entry")" "\"$work/first.AppImage\""
+
+menu --play
+check "the menu entry starts the AppImage" "$(sed -n 's/^Exec=//p' "$entry")" \
+    "\"$work/High \\\\\$Ground 100%%.AppImage\""
+check "with the game's icon" "$(sed -n 's/^Icon=//p' "$entry")" "$work/data/game/swrots.ico"
+check "and the program still runs" "$(sed -n 's/^arg=//p' "$work/log" | tr '\n' '|')" "$work/data/game/swrots.exe|--play|"
+rm "$entry"
+HIGHGROUND_MENU=0 menu
+check "HIGHGROUND_MENU=0 writes no menu entry" "$([ -e "$entry" ] && echo yes || echo no)" "no"
+
 exit $failed

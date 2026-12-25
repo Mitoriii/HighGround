@@ -37,8 +37,18 @@ If your system says it cannot mount the AppImage (no FUSE), run it with `--appim
 | `~/.local/share/HighGround/prefix/` | The Wine prefix (the game's "Windows") |
 | `~/.local/share/umu/` | Proton and the Steam runtime, shared with other programs that use umu |
 
-The AppImage itself can be anywhere, and holds nothing of yours. To remove everything, delete it and
-`~/.local/share/HighGround`.
+| `~/.local/share/applications/highground.desktop` | The entry in your applications menu, once the game is installed |
+
+The AppImage itself can be anywhere, and holds nothing of yours. To remove everything, delete it,
+`~/.local/share/HighGround` and the menu entry.
+
+### The icon and the menu entry
+
+The AppImage file shows HighGround's own icon, two crossed lightsabers. The game's icon is part of the game,
+so it is not in the AppImage: as on Windows, HighGround makes it from your own copy when the game is installed
+(`swrots.ico`, next to `swrots.exe`). From then on, the game's window has it, and your applications menu gets a
+**HighGround** entry with it, which starts the AppImage from where it is. Moved the AppImage? Start it once
+from its new place and the entry follows.
 
 ### Options
 
@@ -55,6 +65,7 @@ inside the AppImage; `wine`. Environment variables choose otherwise:
 | `HIGHGROUND_RUNNER=wine` | Use your system's Wine (it must run 32-bit programs), or any command: it is given `swrots.exe` and the arguments |
 | `HIGHGROUND_HOME=<folder>` | Another folder than `~/.local/share/HighGround` |
 | `WINEPREFIX=<folder>` | Another Wine prefix |
+| `HIGHGROUND_MENU=0` | Do not add HighGround to the applications menu |
 
 ### Updating
 

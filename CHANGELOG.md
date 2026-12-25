@@ -29,6 +29,9 @@ What changed in each release of HighGround, newest first. Downloads are on the
   Proton, which it downloads by itself the first time (or through Wine); the game, saves, settings and mods
   live in `~/.local/share/HighGround`. HighGround is still a Windows program: see
   [Linux](https://github.com/Mitoriii/HighGround/blob/main/docs/linux.md).
+- **The game's icon in the applications menu.** Once the game is installed, the AppImage adds a HighGround
+  entry to the menu with the game's own icon, made from your copy of the game as on Windows. The AppImage
+  file itself has a new icon of the project's own.
 
 ### Fixes
 
