@@ -24,7 +24,8 @@ relied on (its kernel, Direct3D, audio and controllers) are replaced by native W
 3. Press **Play**. The launcher's **Settings** and **Controls** pages hold the game's settings and key
    bindings, and its **Mods** page installs mods.
 
-More: [installing](docs/install.md), [the launcher](docs/launcher.md), and [Linux and Steam Deck](docs/linux.md).
+More: [installing](docs/install.md) and [the launcher](docs/launcher.md). On Linux or a Steam Deck, the release's
+`.AppImage` runs the same program through Proton: see [Linux and Steam Deck](docs/linux.md).
 
 ## Requirements
 
@@ -113,7 +114,7 @@ Keys can be rebound, and the mouse sensitivity and walk speed changed, on the la
 |---|---|
 | [Installing](docs/install.md) | Setup, the folder layout, uninstalling |
 | [The launcher](docs/launcher.md) | Play / Install, Settings, Controls, and the mod manager |
-| [Linux and Steam Deck](docs/linux.md) | Playing through Proton (community guide) |
+| [Linux and Steam Deck](docs/linux.md) | The AppImage, and playing through Steam's Proton (community guide) |
 | [Settings](docs/settings.md) | Window, graphics, frame rate, developer options |
 | [Controls](docs/controls.md) | Keyboard, mouse and controllers |
 | [Console and developer menu](docs/debug-menu.md) | The console, its cheats, the game's variables and debug displays |

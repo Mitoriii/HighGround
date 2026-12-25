@@ -33,6 +33,9 @@ jobs:
   build:
     needs: hygiene
     runs-on: windows-latest
+    outputs:
+      package: ${{ steps.package.outputs.name }}
+      version: ${{ steps.package.outputs.version }}
     steps:
       - uses: actions/checkout@v7
 
@@ -43,15 +46,18 @@ jobs:
         run: cmake --build build --config Release --parallel
 
       - name: Package
+        id: package
         shell: pwsh
         run: |
-          $name = if ($env:GITHUB_REF_TYPE -eq 'tag') { "HighGround-$env:GITHUB_REF_NAME" } else { "HighGround-$($env:GITHUB_SHA.Substring(0,7))" }
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { $env:GITHUB_SHA.Substring(0,7) }
+          $name = "HighGround-$version"
           $dir = "package/$name"
           New-Item -ItemType Directory -Force $dir | Out-Null
           # What is needed to run the launcher, the licences, and the file RecompLauncher reads.
           Copy-Item build/bin/swrots.exe, build/bin/core.dll, recomplauncher.json, README.md, LICENSE, THIRD_PARTY_NOTICES.md $dir
           Compress-Archive -Path "$dir/*" -DestinationPath "package/$name.zip"
           "PACKAGE=$name" >> $env:GITHUB_ENV
+          "name=$name", "version=$version" >> $env:GITHUB_OUTPUT
 
       - uses: actions/upload-artifact@v7
         with:
@@ -89,3 +95,32 @@ jobs:
           } else {
             gh release create $tag $zip --title $tag --generate-notes --latest
           }
+
+  appimage:
+    # The same build for Linux: an AppImage that runs it through Proton or Wine (docs/linux.md).
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build.outputs.package }}
+          path: windows
+
+      - name: Check the start script
+        run: sh packaging/linux/test-apprun.sh
+
+      - name: Build the AppImage
+        run: sh packaging/linux/build-appimage.sh windows "${{ needs.build.outputs.version }}" package
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ needs.build.outputs.package }}-x86_64.AppImage
+          path: package/*.AppImage
+
+      - name: Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.ref_name }}" package/*.AppImage

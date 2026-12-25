@@ -106,6 +106,7 @@ Read [how it works](docs/architecture.md) first. In short:
 | `src/input/` | Controllers, keyboard and mouse |
 | `src/game/` | Facts about this one executable (`game.h`), mod loading, developer options, game-bug guards |
 | `src/debug/` | The debug menu and the bridge to the game's console |
+| `packaging/linux/` | The AppImage: the script that starts the Windows program through Proton or Wine, and its build |
 | `tools/` | Symbol reconstruction, engine variable extraction (run on your own copy of the game) |
 | `docs/` | Player, modder and research documentation |
 
@@ -159,7 +160,8 @@ the Emperor's Tomb. Crash reports name game functions from it. It is never commi
    `git tag X.Y.Z` then `git push origin X.Y.Z`.
 
 The *Build* action then builds the tag and publishes the release: a `.zip` with `swrots.exe`, `core.dll`, the
-licences and the read-me, and the version's section of the changelog as its notes. The launcher's **Check for
+licences and the read-me, and the version's section of the changelog as its notes; then the `.AppImage` made
+from that build ([Linux](docs/linux.md#how-the-appimage-is-made)). The launcher's **Check for
 update** compares with that release. A tag that is not on `main` is refused.
 
 ## Where help is needed

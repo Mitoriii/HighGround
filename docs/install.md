@@ -66,6 +66,7 @@ starts the game with `swrots.exe --play`, without HighGround's own launcher.
   driver draws them in the wrong place. On a laptop that also has an NVIDIA or AMD graphics card, let the game
   use it: Windows Settings → System → Display → Graphics → add `swrots.exe` → **High performance**. Otherwise,
   update the Intel graphics driver.
-- **On Linux, a Steam Deck or a handheld**: see [Linux, Steam Deck and handhelds](linux.md).
+- **On Linux, a Steam Deck or a handheld**: use the release's `.AppImage`, or Steam: see
+  [Linux, Steam Deck and handhelds](linux.md).
 - **Anything else**: [report it](https://github.com/Mitoriii/HighGround/issues/new/choose) with
   `logs\swrots.log`; it records your system, graphics card and frame rate.

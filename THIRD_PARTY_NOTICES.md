@@ -41,6 +41,12 @@ It contains cJSON (MIT License, Copyright (c) 2009-2017 Dave Gamble and cJSON co
 rcheevos (MIT License, Copyright (c) RetroAchievements.org), each with its licence text in its folder under
 `third_party/rl_achievements/third_party/`.
 
+## umu-launcher
+
+<https://github.com/Open-Wine-Components/umu-launcher> -- GNU General Public License v3.0.
+Not in this repository: the Linux AppImage of a release includes its `umu-run` (version 1.4.4, unmodified),
+to run the program through Proton. Its licence text is the same as [LICENSE](LICENSE).
+
 ## Microsoft Windows components
 
 The port uses Direct3D 9, the Direct3D shader compiler, XAudio2, XInput and other components that
