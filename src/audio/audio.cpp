@@ -224,9 +224,11 @@ struct Listener {
 
 static bool g_AudioFailed = false; // no audio device or engine: buffers keep time silently
 
-// --- Mix tap (SetMixTap) ------------------------------------------------------------
-// An in-place effect on the mastering voice that hands each processed buffer to the tap. The voice's volume comes
-// first, so in a silent background run the voice keeps its volume and the effect silences the mix after the tap.
+// --- Output effect: subwoofer filter, level meter, mix tap (SetMixTap) ----------------
+// An in-place effect on the mastering voice. In surround it keeps only the lows in the subwoofer channel, as the
+// Xbox's Dolby Digital encoder did (its LFE channel stops at 120 Hz); then it measures the mix (the meter) and hands
+// each processed buffer to the tap. The voice's volume comes first, so in a silent background run the voice keeps
+// its volume and the effect silences the mix after the tap.
 static std::atomic<MixTap> g_MixTap = nullptr;
 static bool g_MixTapInstalled = false;
 static std::atomic<bool> g_MixTapMutes = false;
@@ -234,6 +236,7 @@ static std::atomic<bool> g_MixTapMutes = false;
 // (IXAPO written out: the SDK's helper base class comes in a library built for the dynamic C runtime.)
 class __declspec(uuid("5B3F6E2A-9C41-4D7B-8E52-0A6F1C3D9B17")) MixTapEffect : public IXAPO {
 public:
+    explicit MixTapEffect(int lfe) : m_Lfe(lfe) {} // the subwoofer's channel, -1: none
     STDMETHOD(QueryInterface)(REFIID riid, void** out) override
     {
         if (riid == __uuidof(IXAPO) || riid == __uuidof(IUnknown)) {
@@ -280,7 +283,7 @@ public:
         return requested ? S_OK : E_POINTER;
     }
     STDMETHOD(Initialize)(const void*, UINT32) override { return S_OK; }
-    STDMETHOD_(void, Reset)() override {}
+    STDMETHOD_(void, Reset)() override { ClearFilter(); }
     STDMETHOD(LockForProcess)(UINT32 inputCount, const XAPO_LOCKFORPROCESS_BUFFER_PARAMETERS* inputs, UINT32,
         const XAPO_LOCKFORPROCESS_BUFFER_PARAMETERS*) override
     {
@@ -288,6 +291,7 @@ public:
             m_Channels = inputs[0].pFormat->nChannels;
             m_Rate = inputs[0].pFormat->nSamplesPerSec;
         }
+        SetFilter();
         return S_OK;
     }
     STDMETHOD_(void, UnlockForProcess)() override {}
@@ -298,11 +302,16 @@ public:
         if (!inputCount)
             return;
         const bool valid = inputs[0].BufferFlags == XAPO_BUFFER_VALID;
+        if (m_Lfe >= 0 && unsigned(m_Lfe) < m_Channels) {
+            if (valid)
+                FilterLfe(static_cast<float*>(inputs[0].pBuffer), inputs[0].ValidFrameCount);
+            else
+                ClearFilter();
+        }
         if (g_Meter)
             Meter(valid ? static_cast<const float*>(inputs[0].pBuffer) : nullptr, inputs[0].ValidFrameCount);
-        if (!tap)
-            return;
-        tap(valid ? static_cast<const float*>(inputs[0].pBuffer) : nullptr, inputs[0].ValidFrameCount, m_Channels, m_Rate);
+        if (tap)
+            tap(valid ? static_cast<const float*>(inputs[0].pBuffer) : nullptr, inputs[0].ValidFrameCount, m_Channels, m_Rate);
         if (valid && g_MixTapMutes)
             std::memset(inputs[0].pBuffer, 0, size_t(inputs[0].ValidFrameCount) * m_Channels * sizeof(float));
     }
@@ -310,6 +319,50 @@ public:
     STDMETHOD_(UINT32, CalcOutputFrames)(UINT32 frames) override { return frames; }
 
 private:
+    // The subwoofer's low-pass: a 4th-order Butterworth at 120 Hz, as two second-order sections.
+    struct Section {
+        double b0 = 0, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
+        double z1 = 0, z2 = 0;
+    };
+
+    void SetFilter()
+    {
+        constexpr double kCutoff = 120.0, kQ[2] = { 0.54119610, 1.30656296 };
+        const double w = 2.0 * 3.14159265358979 * kCutoff / double(m_Rate);
+        for (int i = 0; i < 2; ++i) {
+            const double alpha = sin(w) / (2.0 * kQ[i]), a0 = 1.0 + alpha;
+            Section& s = m_Filter[i];
+            s.b1 = (1.0 - cos(w)) / a0;
+            s.b0 = s.b2 = s.b1 * 0.5;
+            s.a1 = -2.0 * cos(w) / a0;
+            s.a2 = (1.0 - alpha) / a0;
+        }
+    }
+
+    void ClearFilter()
+    {
+        for (Section& s : m_Filter)
+            s.z1 = s.z2 = 0.0;
+    }
+
+    void FilterLfe(float* samples, unsigned frames)
+    {
+        for (unsigned f = 0; f < frames; ++f) {
+            float& sample = samples[size_t(f) * m_Channels + unsigned(m_Lfe)];
+            double x = sample;
+            for (Section& s : m_Filter) {
+                const double y = s.b0 * x + s.z1;
+                s.z1 = s.b1 * x - s.a1 * y + s.z2;
+                s.z2 = s.b2 * x - s.a2 * y;
+                x = y;
+            }
+            sample = float(x);
+        }
+        for (Section& s : m_Filter) // a tail too faint to hear: no slow denormal numbers
+            if (fabs(s.z1) < 1e-15 && fabs(s.z2) < 1e-15)
+                s.z1 = s.z2 = 0.0;
+    }
+
     // Each channel's peak over the last second, in dB, to the log.
     void Meter(const float* samples, unsigned frames)
     {
@@ -335,18 +388,22 @@ private:
     }
 
     std::atomic<long> m_Refs = 1;
+    const int m_Lfe;
     unsigned m_Channels = 2, m_Rate = 48000;
+    Section m_Filter[2];
     float m_Peak[8] = {};
     unsigned m_MeterFrames = 0;
 };
 
+// Only when something needs the effect: plain stereo output goes without it.
 static void InstallMixTap()
 {
-    if (g_MixTapInstalled || !g_Master || (!g_MixTap && !g_Meter))
+    const int lfe = g_Speakers.surround ? g_Speakers.lfe : -1;
+    if (g_MixTapInstalled || !g_Master || (!g_MixTap && !g_Meter && lfe < 0))
         return;
     XAUDIO2_VOICE_DETAILS details = {};
     g_Master->GetVoiceDetails(&details);
-    MixTapEffect* effect = new MixTapEffect();
+    MixTapEffect* effect = new MixTapEffect(lfe);
     XAUDIO2_EFFECT_DESCRIPTOR descriptor = { static_cast<IXAPO*>(effect), TRUE, details.InputChannels };
     XAUDIO2_EFFECT_CHAIN chain = { 1, &descriptor };
     const HRESULT hr = g_Master->SetEffectChain(&chain);
@@ -356,7 +413,8 @@ static void InstallMixTap()
         g_MixTapMutes = true;
         g_Master->SetVolume(1.0f);
     }
-    LOG_INFO("Audio: mix tap %s (%08lX)", g_MixTapInstalled ? "on" : "failed", hr);
+    LOG_INFO("Audio: output effect %s (%08lX)%s", g_MixTapInstalled ? "on" : "failed", hr,
+        lfe >= 0 ? ", subwoofer low-pass at 120 Hz" : "");
 }
 
 void SetMixTap(MixTap tap)

@@ -73,11 +73,11 @@ Notes:
   speakers (quadraphonic, 5.1 or 7.1 in the Windows speaker setup), each sound goes to the speaker the game
   sends it to: the movies' dialogue to the centre, their low effects to the subwoofer, their rear channels
   to the rear speakers, and the sounds of the 3D world (lightsabers, blasters, voices) are placed around the
-  camera, and sent to the centre and the subwoofer too. On a 7.1 system the rear channels are shared by the
-  side and back speakers. With a stereo device (two speakers, most headphones) nothing changes, whatever the
-  setting. A headset or a spatial sound mode (Windows Sonic, Dolby Atmos for Headphones) that Windows sees
-  as 7.1 gets the surround mix; `Surround=0` goes back to stereo. `swrots.log` says which is used (`Audio:
-  XAudio2 ready`).
+  camera, and sent to the centre and the subwoofer too. The subwoofer gets only the low part of what it is
+  sent, below 120 Hz. On a 7.1 system the rear channels are shared by the side and back speakers. With a
+  stereo device (two speakers, most headphones) nothing changes, whatever the setting. A headset or a
+  spatial sound mode (Windows Sonic, Dolby Atmos for Headphones) that Windows sees as 7.1 gets the surround
+  mix; `Surround=0` goes back to stereo. `swrots.log` says which is used (`Audio: XAudio2 ready`).
 
 ## Folders next to the game
 
