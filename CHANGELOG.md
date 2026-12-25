@@ -5,6 +5,17 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ## [Unreleased]
 
+### Sound
+
+- **Surround sound.** With Windows set to 5.1 or 7.1 (or quadraphonic), the game is no longer folded down to
+  stereo: the movies' 5.1 sound track plays on its own speakers (dialogue in the centre, the subwoofer, the
+  rear channels), and the sounds of the 3D world are placed all around the camera, behind included. Stereo
+  speakers and headphones sound as before. `Surround=0` under `[Audio]` in `settings.ini`, or the launcher's
+  Settings page, keeps stereo. See
+  [Settings](https://github.com/Mitoriii/HighGround/blob/main/docs/settings.md).
+- **Movie dialogue in the middle.** In stereo, the centre channel and the low effects of the movies' sound
+  track were a little louder on the left than on the right.
+
 ## [0.3.0] - 2026-12-25
 
 Achievements through RecompLauncher, an AppImage for Linux and the Steam Deck, the right voices for modded

@@ -184,13 +184,23 @@ enum : ULONG { REG_DWORD_X = 4, REG_BINARY_X = 3 };
 // frame, which the port extends at the sides (d3d.h).
 static ULONG VideoFlags() { return (GetSettings().widescreen == 1 ? 0x00010000 : 0) | 0x00080000 | 0x00020000; }
 
+// Dashboard audio settings: stereo (0), or with surround output (audio.h) what a console on a 5.1 system
+// has: surround (2) with Dolby Digital (0x00010000). SWROTS_XC_AUDIO=<hex> sets them, for tests.
+static ULONG AudioFlags()
+{
+    char text[16] = {};
+    if (GetEnvironmentVariableA("SWROTS_XC_AUDIO", text, sizeof text))
+        return strtoul(text, nullptr, 16);
+    return audio::SurroundOutput() ? 0x00010002 : 0;
+}
+
 NTSTATUS XBAPI ExQueryNonVolatileSetting(ULONG ValueIndex, ULONG* Type, void* Value, ULONG ValueLength, ULONG* ResultLength)
 {
     ULONG dword;
     switch (ValueIndex) {
     case 0x7: dword = game::ConsoleLanguage(); break; // XC_LANGUAGE
     case 0x8: dword = VideoFlags(); break; // XC_VIDEO
-    case 0x9: dword = 0; break;          // XC_AUDIO: stereo
+    case 0x9: dword = AudioFlags(); break; // XC_AUDIO
     case 0xA: case 0xB: case 0xC: dword = 0; break; // parental controls off
     case 0x11: dword = 0; break;         // XC_MISC
     case 0x12: dword = 1; break;         // XC_DVD_REGION

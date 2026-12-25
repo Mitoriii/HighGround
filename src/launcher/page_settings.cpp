@@ -185,6 +185,13 @@ void GameSettings()
         ImGui::EndTable();
     }
 
+    SectionTitle(T("Audio"));
+    if (BeginRows("audio")) {
+        Row(N_("Surround sound"), N_("With Windows set to 5.1 or 7.1: uses the rear speakers, the centre and the subwoofer. Stereo and headphones are not changed."));
+        changed |= ImGui::Checkbox("##surround", &s.surround);
+        ImGui::EndTable();
+    }
+
     SectionTitle(T("Game"));
     if (BeginRows("game")) {
         Row(N_("Frame rate"), N_("30 is the original; 60 is experimental."));

@@ -14,6 +14,10 @@ void InitXboxGlobals();
 using MixTap = void (*)(const float* samples, unsigned frames, unsigned channels, unsigned sampleRate);
 void SetMixTap(MixTap tap);
 
+// Whether the game's sound goes out in surround (the device has rear speakers and [Audio] Surround is on)
+// rather than stereo. Opens the audio device if it is not open yet.
+bool SurroundOutput();
+
 // Stops all sound output (used when the game restarts itself).
 void Silence();
 
