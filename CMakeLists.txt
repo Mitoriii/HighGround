@@ -53,6 +53,19 @@ set(IMGUI_SOURCES
   ${IMGUI_DIR}/imgui.cpp ${IMGUI_DIR}/imgui_draw.cpp ${IMGUI_DIR}/imgui_tables.cpp ${IMGUI_DIR}/imgui_widgets.cpp
   ${IMGUI_DIR}/backends/imgui_impl_dx9.cpp ${IMGUI_DIR}/backends/imgui_impl_win32.cpp)
 
+# Recomp Achievements (third_party/rl_achievements): tells RecompLauncher what the player unlocks. Its own
+# third-party parts are cJSON and rcheevos' runtime (both MIT).
+set(RLACH_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/rl_achievements)
+file(GLOB RLACH_SOURCES CONFIGURE_DEPENDS
+  ${RLACH_DIR}/src/*.c ${RLACH_DIR}/third_party/cjson/cJSON.c
+  ${RLACH_DIR}/third_party/rcheevos/src/runtime/*.c ${RLACH_DIR}/third_party/rcheevos/src/util/*.c)
+add_library(RLAchievements STATIC ${RLACH_SOURCES})
+target_include_directories(RLAchievements
+  PUBLIC ${RLACH_DIR}/include
+  PRIVATE ${RLACH_DIR}/third_party/rcheevos/include ${RLACH_DIR}/third_party/rcheevos/src ${RLACH_DIR}/third_party/cjson)
+target_compile_definitions(RLAchievements PRIVATE RC_DISABLE_LUA _CRT_SECURE_NO_WARNINGS)
+target_compile_options(RLAchievements PRIVATE /W0 /GS-)
+
 add_library(SWROTSCore SHARED ${CORE_SOURCES} ${CORE_HEADERS} ${IMGUI_SOURCES})
 source_group(imgui FILES ${IMGUI_SOURCES})
 target_include_directories(SWROTSCore PRIVATE src ${IMGUI_DIR} ${CMAKE_BINARY_DIR}/generated)
@@ -66,7 +79,7 @@ target_compile_definitions(SWROTSCore PRIVATE
   WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE)
 target_compile_options(SWROTSCore PRIVATE /W3 /GS- /EHsc /Zi /utf-8)
 set_target_properties(SWROTSCore PROPERTIES LINK_FLAGS "/LARGEADDRESSAWARE /SAFESEH:NO /DEBUG")
-target_link_libraries(SWROTSCore PRIVATE ntdll bcrypt winmm user32 dbghelp xinput d3d9 d3dcompiler xaudio2 windowscodecs ole32 shell32 comdlg32 uuid hid setupapi propsys winhttp)
+target_link_libraries(SWROTSCore PRIVATE RLAchievements ntdll bcrypt winmm user32 dbghelp xinput d3d9 d3dcompiler xaudio2 windowscodecs ole32 shell32 comdlg32 uuid hid setupapi propsys winhttp)
 
 add_dependencies(SWROTS SWROTSCore)
 set_target_properties(SWROTS PROPERTIES OUTPUT_NAME swrots)

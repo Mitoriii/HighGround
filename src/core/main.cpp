@@ -22,6 +22,7 @@
 #include "d3d/recorder.h"
 #include "debug/console.h"
 #include "debug/menu.h"
+#include "game/achievements.h"
 #include "game/aliases.h"
 #include "game/characters.h"
 #include "game/classsetup.h"
@@ -190,6 +191,7 @@ static void StartGame(const void* launchData)
     game::InstallDevMap(g_Boot.paths.gameData, g_Boot.paths.mods);
     game::InstallFrontEnd();
     game::InstallQuitMenu();
+    game::InstallAchievements(g_Boot.paths.saves);
     game::InstallResourceHooks(g_Boot.paths.gameData, g_Boot.paths.mods, g_Boot.paths.cache, g_Boot.dumpDir,
         g_Boot.logResources);
     game::ForgetStaleBindings(g_Boot.paths.cache);

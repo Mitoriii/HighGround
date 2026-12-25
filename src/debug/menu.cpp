@@ -15,6 +15,7 @@
 #include "backends/imgui_impl_win32.h"
 #include "core/log.h"
 #include "debug/console.h"
+#include "game/achievements.h"
 #include "game/characters.h"
 #include "game/customchars.h"
 #include "game/borrowedmoves.h"
@@ -1020,6 +1021,8 @@ bool MenuWindowMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, LRESUL
         if (!(lParam & (1 << 30))) { // not an auto-repeat
             g_Open = !g_Open;
             if (g_Open)
+                game::AchievementsDeveloperMenu(); // its buttons are cheats
+            if (g_Open)
                 g_OpenedSinceLastFrame = true;
         }
         g_SwallowChar = true; // TranslateMessage already queued the key's character
@@ -1126,6 +1129,7 @@ void MenuAfterFrame()
     game::PlayerFrame();
     game::BorrowedMovesFrame();
     game::DevMapFrame();
+    game::AchievementsFrame();
 }
 
 } // namespace swrots::debug
