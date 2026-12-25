@@ -1,0 +1,113 @@
+#!/bin/sh
+# Starts HighGround on Linux. HighGround is a 32-bit Windows program (the game's own x86 code runs in
+# its process), so the AppImage carries swrots.exe and core.dll and runs them through Proton or Wine.
+#
+# The AppImage itself is read-only, and the game keeps everything next to swrots.exe (GameData, saves,
+# mods, settings, logs). So the two files are copied to a folder of the player's, and run from there:
+#
+#   ~/.local/share/HighGround/game     swrots.exe, core.dll, and all the game writes
+#   ~/.local/share/HighGround/prefix   the Wine prefix
+#
+# What runs them, the first that is there:
+#   1. $HIGHGROUND_RUNNER, a command of the player's choice (e.g. "wine", or a script);
+#   2. umu-run, when umu-launcher is installed: Proton in the Steam runtime, without Steam;
+#   3. the umu-run inside this AppImage (needs python3);
+#   4. wine.
+# docs/linux.md describes all of this for players.
+set -eu
+
+here=$(dirname "$(readlink -f "$0")")
+payload=$here/usr/share/highground
+home=${HIGHGROUND_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/HighGround}
+game=$home/game
+
+# A message the player sees even without a terminal (started from a file manager or a menu).
+say()
+{
+    printf 'HighGround: %s\n' "$1" >&2
+    if command -v zenity >/dev/null 2>&1; then
+        zenity --error --title=HighGround --text="$1" 2>/dev/null || true
+    elif command -v kdialog >/dev/null 2>&1; then
+        kdialog --title HighGround --error "$1" 2>/dev/null || true
+    elif command -v xmessage >/dev/null 2>&1; then
+        xmessage "HighGround: $1" 2>/dev/null || true
+    fi
+}
+
+# An absolute Linux path as Wine sees it: its drive Z: is the root of the file system.
+windows_path()
+{
+    printf 'Z:%s' "$(readlink -f -- "$1" | tr / '\\')"
+}
+
+# This version's program files, replaced only when they differ (an update is a new AppImage), each
+# written beside its place and moved over it, so a copy cut short leaves the old file whole.
+mkdir -p "$game"
+for file in swrots.exe core.dll LICENSE THIRD_PARTY_NOTICES.md; do
+    [ -f "$payload/$file" ] || continue
+    if ! cmp -s "$payload/$file" "$game/$file"; then
+        cp "$payload/$file" "$game/$file.new"
+        mv -f "$game/$file.new" "$game/$file"
+    fi
+done
+if [ ! -f "$game/swrots.exe" ] || [ ! -f "$game/core.dll" ]; then
+    say "swrots.exe and core.dll are missing from this AppImage."
+    exit 1
+fi
+
+# `--install <image>` and `--install=<image>` take a Linux path here; the program gets a Windows one.
+count=$#
+image_next=0
+while [ "$count" -gt 0 ]; do
+    arg=$1
+    shift
+    count=$((count - 1))
+    if [ "$image_next" = 1 ]; then
+        image_next=0
+        if [ -e "$arg" ]; then arg=$(windows_path "$arg"); fi
+    else
+        case $arg in
+            --install) image_next=1 ;;
+            --install=*)
+                image=${arg#--install=}
+                if [ -e "$image" ]; then arg=--install=$(windows_path "$image"); fi
+                ;;
+        esac
+    fi
+    set -- "$@" "$arg"
+done
+
+export WINEPREFIX="${WINEPREFIX:-$home/prefix}"
+cd "$game"
+
+if [ -n "${HIGHGROUND_RUNNER:-}" ]; then
+    # Split on spaces on purpose: "wine", or "gamemoderun umu-run".
+    # shellcheck disable=SC2086
+    exec $HIGHGROUND_RUNNER "$game/swrots.exe" "$@"
+fi
+
+umu=
+if command -v umu-run >/dev/null 2>&1; then
+    umu=umu-run
+elif [ -f "$here/usr/lib/umu/umu-run" ] && command -v python3 >/dev/null 2>&1; then
+    umu="python3 $here/usr/lib/umu/umu-run"
+fi
+if [ -n "$umu" ]; then
+    # Without PROTONPATH, umu downloads and uses the latest UMU-Proton; PROTONPATH=GE-Proton, or the
+    # path of a Proton, chooses another.
+    if [ ! -d "$WINEPREFIX" ]; then
+        printf '%s\n' "HighGround: first start. Proton and the Steam runtime are downloaded if they are not" \
+            "here yet (about a gigabyte), and the game's Windows folder is created. This takes a few minutes." >&2
+    fi
+    export GAMEID="${GAMEID:-umu-default}"
+    # shellcheck disable=SC2086
+    exec $umu "$game/swrots.exe" "$@"
+fi
+
+if command -v wine >/dev/null 2>&1; then
+    export WINEDEBUG="${WINEDEBUG:--all}"
+    exec wine "$game/swrots.exe" "$@"
+fi
+
+say "Nothing here can run a Windows program. Install python3 (Proton is then downloaded by itself), or umu-launcher, or Wine, and start HighGround again."
+exit 1

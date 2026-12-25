@@ -3,3 +3,5 @@
 *.sln text eol=crlf
 *.bat text eol=crlf
 *.rc text eol=crlf
+*.sh text eol=lf
+packaging/linux/AppRun text eol=lf

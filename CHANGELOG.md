@@ -5,6 +5,14 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ## [Unreleased]
 
+### Linux
+
+- **An AppImage.** Releases now come with `HighGround-<version>-x86_64.AppImage` for Linux and the Steam Deck
+  ([#5](https://github.com/Mitoriii/HighGround/issues/5)). It holds the Windows program and starts it through
+  Proton, which it downloads by itself the first time (or through Wine); the game, saves, settings and mods
+  live in `~/.local/share/HighGround`. HighGround is still a Windows program: see
+  [Linux](https://github.com/Mitoriii/HighGround/blob/main/docs/linux.md).
+
 ## [0.2.0] - 2026-12-24
 
 The launcher in five languages, a folder for each mod, a console as in Jedi Outcast and PlayStation button prompts.

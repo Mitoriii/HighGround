@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- HighGround's icon on Linux: a blue lightsaber. Original art, drawn for this project. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="back" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#131a2a"/>
+      <stop offset="1" stop-color="#090c14"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#5a6274"/>
+      <stop offset="0.5" stop-color="#d7dce8"/>
+      <stop offset="1" stop-color="#5a6274"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="44" fill="url(#back)" stroke="#26324c" stroke-width="4"/>
+  <g transform="rotate(35 128 128)">
+    <rect x="113" y="14" width="30" height="150" rx="15" fill="#3a96ff" opacity="0.22"/>
+    <rect x="118" y="18" width="20" height="146" rx="10" fill="#3a96ff" opacity="0.55"/>
+    <rect x="123" y="22" width="10" height="142" rx="5" fill="#eaf4ff"/>
+    <rect x="114" y="160" width="28" height="10" rx="2" fill="#8a96b0"/>
+    <rect x="117" y="170" width="22" height="62" rx="3" fill="url(#metal)"/>
+    <rect x="117" y="184" width="22" height="5" fill="#1b2233"/>
+    <rect x="117" y="194" width="22" height="5" fill="#1b2233"/>
+    <rect x="117" y="204" width="22" height="5" fill="#1b2233"/>
+    <rect x="114" y="228" width="28" height="8" rx="2" fill="#8a96b0"/>
+    <circle cx="128" cy="177" r="3" fill="#ff6b6b"/>
+  </g>
+</svg>

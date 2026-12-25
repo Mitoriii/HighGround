@@ -5,7 +5,7 @@
 - [Installing](install.md): setup from your disc image, the folder layout, uninstalling
 - [The launcher](launcher.md): Play / Install, Settings, Controls, updates, the mod manager and the format of
   a mod
-- [Linux, Steam Deck and handhelds](linux.md): playing through Proton
+- [Linux, Steam Deck and handhelds](linux.md): the AppImage, or Steam's Proton
 - [Settings](settings.md): `settings.ini`: window, graphics, frame rate, developer options
 - [Controls](controls.md): keyboard, mouse and controllers, `controls.ini`
 - [Console and developer menu](debug-menu.md): the console and its cheats, the game's variables and debug displays, and playing
