@@ -71,6 +71,7 @@ static int FvfTexcoords(DWORD fvf, WORD offsets[8], BYTE sizes[8])
 struct DrawStats {
     DWORD draws, programmable, fixed, pixelShader, skipped;
     DWORD world; // depth-tested vertex program draws into a wide target (the 3D scene), this frame
+    bool movie;  // a movie's picture was drawn grown (Placement::Movie), this frame
 };
 static DrawStats g_Stats;
 
@@ -371,6 +372,7 @@ static const char* PlacementName(Placement p)
     case Placement::Right: return "at the right edge";
     case Placement::Cover: return "covering the width";
     case Placement::Movie: return "a movie, filling the width";
+    case Placement::BelowMovie: return "the black below a movie";
     case Placement::Centre: break;
     }
     return "in the middle";
@@ -538,6 +540,18 @@ static bool MovieDraw(const ScreenBounds& b)
         std::fabs(b.maxY - b.minY - float(height)) <= 2.0f;
 }
 
+// The black the game draws under a movie's picture before each frame's subtitles, to erase the last ones (the
+// movie player clears the frame only once): from the picture's bottom to the frame's, across its width. Left there
+// it would cover the grown picture, as a box behind the subtitles.
+static bool BelowMovieDraw(const SurfaceMap& map, const ScreenBounds& b)
+{
+    int width = 0, height = 0;
+    if (!g_Stats.movie || !game::MoviePicture(width, height))
+        return false;
+    return b.minX <= 1.0f && b.maxX >= float(map.xboxWidth) - 1.0f && b.maxY >= float(map.xboxHeight) - 1.0f &&
+        std::fabs(b.minY - float(int(map.xboxHeight) + height) * 0.5f) <= 2.0f;
+}
+
 static Placement Decide(const SurfaceMap& map, const ScreenBounds& b)
 {
     if (!b.any)
@@ -553,8 +567,12 @@ static Placement Decide(const SurfaceMap& map, const ScreenBounds& b)
     // The menus: the front end (the shell up and not in a level: the shell stays up in a level, for the pause
     // menu) and the pause menu.
     const bool menus = (game::InShell() && !game::InLevel() && !game::PlayerObject()) || game::GamePaused();
-    if (MovieDraw(b))
+    if (MovieDraw(b)) {
+        g_Stats.movie = true;
         return Placement::Movie;
+    }
+    if (BelowMovieDraw(map, b))
+        return Placement::BelowMovie;
     if (LoadingScreen())
         return Placement::Centre; // its band is still noted (ContinuedSides), to know the next frame is it too
     if (b.minX <= 1.0f && b.maxX >= width - 1.0f) {

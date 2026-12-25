@@ -29,6 +29,8 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 - **A crash after a loading screen.** The game could stop just after a level's loading screen (seen in the first
   mission) when it drew once more with a picture it had already freed.
+- **No black box behind the intro's subtitles.** In true widescreen (`Widescreen=2`), the subtitles of the story
+  movies were drawn on a black box over the picture. They are now drawn on the picture itself.
 
 ## [0.2.0] - 2026-12-24
 

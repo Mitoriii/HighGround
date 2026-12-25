@@ -111,7 +111,9 @@ struct SurfaceMap {
 // end's background movies, like CSS object-fit: cover).
 // Movie: a movie's picture wider than the frame (the film's, 640x272, MoviePictureOnScreen), grown about the
 // frame's middle to fill the width, or the height when filling the width would cut too much of it.
-enum class Placement { Centre, Stretch, Left, Right, Cover, Movie };
+// BelowMovie: the black drawn under a movie's picture, from the grown picture's bottom down (nothing when the
+// picture reaches the bottom of the screen).
+enum class Placement { Centre, Stretch, Left, Right, Cover, Movie, BelowMovie };
 // How an Xbox surface's pixels map to its host surface.
 SurfaceMap MapFor(const xd3d::PixelContainer* surface);
 // Host width of a render target of this Xbox size.

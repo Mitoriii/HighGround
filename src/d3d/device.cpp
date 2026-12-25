@@ -133,6 +133,7 @@ float MapScreenX(const SurfaceMap& m, float x, Placement placement)
         return x * k + (k - 1.0f) * 0.5f + m.left;
     case Placement::Right:
         return x * k + (k - 1.0f) * 0.5f + m.right;
+    case Placement::BelowMovie:
     case Placement::Centre:
         break;
     }
@@ -146,6 +147,14 @@ float MapScreenY(const SurfaceMap& m, float y, Placement placement)
         int width = 0, height = 0;
         const float scale = game::MoviePicture(width, height) ? MovieScale(m, float(height)) : k;
         return (y + 0.5f - float(m.xboxHeight) * 0.5f) * scale + float(m.hostHeight) * 0.5f - 0.5f;
+    }
+    if (m.wide && placement == Placement::BelowMovie) {
+        int width = 0, height = 0;
+        const float y0 = y * k + (k - 1.0f) * 0.5f;
+        if (!game::MoviePicture(width, height))
+            return y0;
+        const float bottom = (float(m.hostHeight) + float(height) * MovieScale(m, float(height))) * 0.5f - 0.5f;
+        return std::max(y0, bottom);
     }
     if (!m.wide || placement != Placement::Cover)
         return y * k + (k - 1.0f) * 0.5f;
