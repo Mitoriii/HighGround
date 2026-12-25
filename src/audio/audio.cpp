@@ -581,8 +581,9 @@ static void RouteBin(float* out, DWORD bin, float level, int fallback)
 }
 
 // A 3D sound at `rel` from the listener, panned between the two speakers it lies between, as the Xbox did
-// with its four 3D mix bins (no centre speaker, no subwoofer). A sound in front is as in stereo; the whole
-// keeps stereo's power, and a sound above or below the listener spreads to every speaker.
+// with its four 3D mix bins. A sound in front is as in stereo; the whole keeps stereo's power, and a sound above
+// or below the listener spreads to all of these speakers. The centre and the subwoofer are not panned: they get
+// the sound at the level the game's mix bins give (ApplyMix), as on the Xbox.
 static void Pan3d(float* out, const Vec3& rel)
 {
     const Speakers& s = g_Speakers;
@@ -751,6 +752,13 @@ struct Voice : IXAudio2VoiceCallback {
                     Pan3d(out[0], from);
                 else
                     out[0][g_Speakers.fl] = out[0][g_Speakers.fr] = 1.0f;
+                // The game's own centre and subwoofer sends; without those speakers they are dropped, as in stereo.
+                for (const MixBinVolumePair& p : mixBins) {
+                    if (p.dwMixBin == 2)
+                        ToSpeaker(out[0], g_Speakers.fc, DbToGain(p.lVolume));
+                    else if (p.dwMixBin == 3)
+                        ToSpeaker(out[0], g_Speakers.lfe, DbToGain(p.lVolume));
+                }
                 const float share = 1.0f / sqrtf(float(ch));
                 for (DWORD c = 1; c < ch; ++c)
                     for (DWORD o = 0; o < kMaxOutputs; ++o)
