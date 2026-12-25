@@ -57,8 +57,13 @@ struct XboxState {
     xd3d::Surface* renderTarget = nullptr;
     xd3d::Surface* depthStencil = nullptr;
     Viewport viewport = {};
+    // The bound textures and palettes: null, or the copies below of their headers as they were when bound. The
+    // console's SetTexture gives the GPU the header's contents, so what becomes of the header later (freed, its
+    // memory used for something else) does not matter until the next SetTexture.
     xd3d::BaseTexture* textures[4] = {};
     xd3d::Palette* palettes[4] = {};
+    xd3d::BaseTexture boundTextures[4] = {};
+    xd3d::Palette boundPalettes[4] = {};
     DWORD textureStates[4][xd3d::TSS_COUNT] = {}; // non-deferred texture states (22+)
     struct Stream {
         xd3d::VertexBuffer* buffer;
@@ -106,7 +111,9 @@ struct SurfaceMap {
 // end's background movies, like CSS object-fit: cover).
 // Movie: a movie's picture wider than the frame (the film's, 640x272, MoviePictureOnScreen), grown about the
 // frame's middle to fill the width, or the height when filling the width would cut too much of it.
-enum class Placement { Centre, Stretch, Left, Right, Cover, Movie };
+// BelowMovie: the black drawn under a movie's picture, from the grown picture's bottom down (nothing when the
+// picture reaches the bottom of the screen).
+enum class Placement { Centre, Stretch, Left, Right, Cover, Movie, BelowMovie };
 // How an Xbox surface's pixels map to its host surface.
 SurfaceMap MapFor(const xd3d::PixelContainer* surface);
 // Host width of a render target of this Xbox size.

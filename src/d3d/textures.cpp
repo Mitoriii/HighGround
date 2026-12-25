@@ -362,6 +362,18 @@ IDirect3DBaseTexture9* UploadTexture(BaseTexture* texture, Palette* palette)
     }
 
     bool recreate = !ht.texture || ht.format != texture->Format || ht.size != texture->Size;
+    // A texture still bound after the game freed its data (seen in the first frame after a loading screen): the
+    // console would read whatever is there; here the pages are gone. Drawn as it was, or without a texture.
+    if (!kernel::IsReadable(data, bytes) || (pal && !kernel::IsReadable(pal, 1024))) {
+        static bool logged = false;
+        if (!logged) {
+            logged = true;
+            LOG_WARN("Texture %08lX (%ux%u fmt %02lX) is drawn after its memory was freed", texture->Data, d.width,
+                d.height, d.xboxFormat);
+        }
+        ht.lastUsed = g_TextureFrame;
+        return recreate ? nullptr : ht.texture;
+    }
     if (recreate && ht.texture) {
         ht.texture->Release();
         ht.texture = nullptr;

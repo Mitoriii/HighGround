@@ -82,6 +82,20 @@ bool ConsumeWrites(const void* p, uint32_t size)
     return true;
 }
 
+bool IsReadable(const void* p, uint32_t size)
+{
+    uint64_t at = uintptr_t(p);
+    const uint64_t end = at + size;
+    while (at < end) {
+        MEMORY_BASIC_INFORMATION info;
+        if (at > UINTPTR_MAX || !VirtualQuery(reinterpret_cast<const void*>(uintptr_t(at)), &info, sizeof(info)) ||
+            info.State != MEM_COMMIT || (info.Protect & (PAGE_GUARD | PAGE_NOACCESS)))
+            return false;
+        at = uint64_t(uintptr_t(info.BaseAddress)) + info.RegionSize;
+    }
+    return true;
+}
+
 void* XBAPI MmAllocateContiguousMemoryEx(ULONG NumberOfBytes, ULONG_PTR LowestAcceptableAddress,
     ULONG_PTR HighestAcceptableAddress, ULONG Alignment, ULONG ProtectionType)
 {
