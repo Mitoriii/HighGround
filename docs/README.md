@@ -8,6 +8,7 @@
 - [Linux, Steam Deck and handhelds](linux.md): playing through Proton
 - [Settings](settings.md): `settings.ini`: window, graphics, frame rate, developer options
 - [Controls](controls.md): keyboard, mouse and controllers, `controls.ini`
+- [Achievements](achievements.md): Recomp Achievements with RecompLauncher, the list and what counts
 - [Console and developer menu](debug-menu.md): the console and its cheats, the game's variables and debug displays, and playing
   as any character (class, costume, texture set, body)
 

@@ -5,6 +5,13 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ## [Unreleased]
 
+### Achievements
+
+- **Recomp Achievements.** Started from RecompLauncher, the game now unlocks achievements: one for each story
+  mission and single-player bonus mission, and others for fully upgrading Obi-Wan or Anakin, unlocking every
+  duelist, arena and piece of concept art, playing a duel or a cooperative mission, and a secret one. Unlocks
+  earned with the console's cheats on do not count on the leaderboards. See [docs/achievements.md](docs/achievements.md).
+
 ### Mods
 
 - **Custom characters' voices in the PAL game.** In French, Spanish and Italian, a mod's characters said the
