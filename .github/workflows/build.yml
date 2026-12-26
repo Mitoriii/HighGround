@@ -55,7 +55,8 @@ jobs:
           New-Item -ItemType Directory -Force $dir | Out-Null
           # What is needed to run the launcher, the licences, and the file RecompLauncher reads.
           Copy-Item build/bin/swrots.exe, build/bin/core.dll, recomplauncher.json, README.md, LICENSE, THIRD_PARTY_NOTICES.md $dir
-          Compress-Archive -Path "$dir/*" -DestinationPath "package/$name.zip"
+          # (RecompLauncher picks a system's download by the words in its name.)
+          Compress-Archive -Path "$dir/*" -DestinationPath "package/$name-Windows-x64.zip"
           "PACKAGE=$name" >> $env:GITHUB_ENV
           "name=$name", "version=$version" >> $env:GITHUB_OUTPUT
 
@@ -87,7 +88,7 @@ jobs:
             if (($notes | Where-Object { $_.Trim() }).Count -gt 0) { break }
             $notes = @()
           }
-          $zip = "package/${{ env.PACKAGE }}.zip"
+          $zip = "package/${{ env.PACKAGE }}-Windows-x64.zip"
           if ($notes.Count -gt 0) {
             $notes += "", "All releases: [changelog](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md)"
             Set-Content -Path release-notes.md -Value $notes -Encoding utf8
