@@ -407,14 +407,4 @@ void AchievementsCheatsOn()
     rl_ach_casual("cheats");
 }
 
-void AchievementsDeveloperMenu()
-{
-    static bool told = false;
-    if (!g_Started || told)
-        return;
-    told = true;
-    LOG_INFO("Achievements: the developer menu was used; nothing more is ranked");
-    rl_ach_casual("debug");
-}
-
 } // namespace swrots::game

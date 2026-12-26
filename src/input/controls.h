@@ -74,7 +74,7 @@ struct FreeCameraControls {
     float speed;              // hold multiplier: faster above 1, slower below
     int speedSteps;           // base speed changes asked for (wheel, D-pad)
 };
-// Reads them (nothing while the game window is inactive or the debug menu is open).
+// Reads them (nothing while the game window is inactive or the console is open).
 FreeCameraControls ReadFreeCameraControls();
 // A developer tool's scripted player 1 (on top of the real input): buttons held for that long ("A", "B", "X", "Y",
 // "Black", "White", "LT", "RT", "Start", "Back", "Up", "Down", "Left", "Right", several joined with '+'), and the left
@@ -83,6 +83,19 @@ void ScriptButtons(const char* buttons, double seconds);
 void ScriptStick(float x, float y, double seconds);
 // Whether player 1's input is held back from the game (the free camera has it).
 void HoldPlayerInput(bool hold);
+// The same for a menu of the port's own (the Characters menu): the two holds do not undo each other.
+void HoldPlayerInputForMenu(bool hold);
+
+// Player 1's input (controller, and keyboard as bound in controls.ini) as a menu of the port's own reads it while the
+// game does not get it: the buttons as held now.
+struct MenuPad {
+    bool up, down, left, right;       // D-pad, or the left stick past half way
+    bool a, b, x, y, black, white;    // black and white: RB and LB on today's controllers
+    bool leftTrigger, rightTrigger;
+    bool start, back;
+    float lookX, lookY;               // the right stick, -1 to 1
+};
+MenuPad ReadMenuPad();
 
 // For SWROTS_TEST_BUTTONS' screen marks (@<screen>): the front end switched screens; `matches` tells whether a mark's
 // screen name is the one switched to.

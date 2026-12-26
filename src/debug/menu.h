@@ -6,20 +6,18 @@ struct IDirect3DDevice9;
 
 namespace swrots::debug {
 
-// The debug menu: a Dear ImGui overlay on the game window ([Debug] DebugMenu=1 in
-// settings.ini; [Debug] MenuKey, default ~, toggles it) with the game's console and
-// developer switches.
+// The port's overlay on the game window, drawn with Dear ImGui: the console (Shift + the key left of
+// 1). The Characters menu is not drawn here: it is a screen of the game's own (debug/charmenu.h).
 //
 // Threads: window messages arrive on the process's main thread, the game renders
-// on its own. Messages for the menu are queued and fed to ImGui on the game thread
-// when it builds the menu's frame.
+// on its own. Messages for the overlay are queued and fed to ImGui on the game thread
+// when it builds the overlay's frame.
 
-// `key`: the toggle key's name from settings.ini ("~", "F1", "Insert", a letter...).
-void ConfigureMenu(bool enabled, const wchar_t* key);
+// Whether it is open: it then has the keyboard and the mouse.
 bool MenuOpen();
 
 // Window thread, first thing in the game window's procedure. Returns true (with
-// `result`) when the menu consumed the message.
+// `result`) when the overlay consumed the message.
 bool MenuWindowMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, LRESULT* result);
 
 // Game thread: the host device was created / is about to be released.
