@@ -44,6 +44,7 @@ Saber2=255 0 0           ; player 2's when both Versus players pick it (optional
 SaberLeft=255 0 0        ; its second saber's colour, the one in its left hand (optional; on a two-saber base)
 Blades=single            ; its saber: single, double (double-bladed) or dual (two sabers) (optional; the base's)
 Hilt=LsaberObi\LsaberObi ; its hilt, a weapon mesh under meshes\weapons, without .msh (optional; the base's)
+HiltLeft=LsaberAnakin\LsaberAnakin ; its second saber's hilt, the one in its left hand (optional; on a two-saber base)
 Scale=1                  ; its size (optional; 0.86 makes a Jedi Brute body about as tall as Vader)
 Health=1000              ; its health (optional; the base's: the Jedi Brute 220, Anakin 1000)
 Force=1000               ; the Force it holds (optional; the base's: the Jedi Brute has none, Anakin 1000)
@@ -129,7 +130,8 @@ out of the hand across the hilt and hits nothing. The kinds:
 - `dual`: two sabers, the second like the first. Only a base whose moves use the off hand (Serra Keto, `ISerra`)
   wields it; with the others the second saber hangs at the side.
 
-`SaberLeft=` colours the second saber (the left hand's) on its own, e.g. a purple and a red one.
+`SaberLeft=` colours the second saber (the left hand's) on its own, e.g. a purple and a red one, and `HiltLeft=` gives it
+another hilt than the first's (`Hilt=` alone changes the first only, except with `Blades=dual`, where both have it).
 
 The Jedi classes' Init fills up to four weapon records (character +0x1064, 0x20 bytes each: +0 the double-bladed
 flag, +4 the hilt mesh, +8 its colour) before their weapon setup (0x2814C0) makes a saber of each record that has a
