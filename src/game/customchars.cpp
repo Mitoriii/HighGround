@@ -20,6 +20,7 @@
 #include <sstream>
 #include <utility>
 
+#include "audio/audio.h"
 #include "core/log.h"
 #include "core/modroots.h"
 #include "core/patch.h"
@@ -1441,6 +1442,27 @@ void ReadCharactersIn(const std::wstring& mods, std::vector<std::wstring>& seen)
             readVoice(L"Voice", c.voice);
             readVoice(L"Voice2", c.voice2);
         }
+        // its weapon's sounds: [WeaponSounds] <game sound>=<file> <file> ..., the files characters\<name>\sounds\<file>.wav
+        {
+            const std::wstring folder = file.substr(0, file.size() - 4) + L"\\sounds\\";
+            wchar_t keys[2048] = {};
+            GetPrivateProfileStringW(L"WeaponSounds", nullptr, L"", keys, 2048, file.c_str());
+            for (const wchar_t* k = keys; *k; k += wcslen(k) + 1) {
+                WeaponSound sound;
+                for (const wchar_t* ch = k; *ch; ++ch)
+                    sound.name += char(*ch < 128 ? *ch : '?');
+                std::istringstream words(ProfileIn(file, L"WeaponSounds", k));
+                std::string word, error;
+                while (words >> word) {
+                    if (const audio::Sample* s = audio::LoadSample(folder + std::wstring(word.begin(), word.end()) + L".wav", error))
+                        sound.samples.push_back(s);
+                    else
+                        LOG_WARN("Custom characters: %s's weapon sound %s: %s", c.className.c_str(), word.c_str(), error.c_str());
+                }
+                if (!sound.samples.empty())
+                    c.weaponSounds.push_back(std::move(sound));
+            }
+        }
         LOG_INFO("Custom characters: %s (%s, from %s), from characters\\%s", c.className.c_str(), c.name.c_str(),
             c.base.c_str(), source.c_str());
         g_Customs.push_back(std::move(c));
@@ -1783,6 +1805,23 @@ void BuildVoiceArchive(const std::wstring& mods, const std::wstring& gameData, c
 void ForgetStaleBindings(const std::wstring& cache)
 {
     ForgetStaleYodaBindings(cache);
+}
+
+const CustomCharacter* CustomSoundOwner(const uint8_t* object)
+{
+    __try {
+        for (uint8_t* c : g_Made) {
+            if (!IsLiveObject(c))
+                continue;
+            if (c == object)
+                return CustomCharacterOf(c);
+            for (int i = 0; i < 4; ++i)
+                if (*reinterpret_cast<uint8_t**>(c + kCharacterWeapons + i * 0x20) == object)
+                    return CustomCharacterOf(c);
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+    return nullptr;
 }
 
 void InstallCustomCharacters(const std::wstring& mods, const std::wstring& gameData, const std::wstring& cache)

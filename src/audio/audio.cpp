@@ -17,6 +17,9 @@
 #include <cmath>
 #include <cstring>
 #include <deque>
+#include <fstream>
+#include <iterator>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -388,6 +391,7 @@ struct Voice : IXAudio2VoiceCallback {
     LONG volume = 0;
     LONG headroom = 0;
     DWORD frequency = 0;
+    DWORD baseRate = 0; // the rate `frequency` is for, when it is not the format's (a mod's sample)
     std::vector<MixBinVolumePair> mixBins;
     Ds3dBuffer params3d = {};
     // Xbox rolloff curve: volume factors spaced evenly from min to max
@@ -520,7 +524,8 @@ struct Voice : IXAudio2VoiceCallback {
         }
         source->SetOutputMatrix(g_Master, ch, g_MasterChannels, matrix);
         source->SetVolume(gain);
-        float ratio = frequency && format.nSamplesPerSec ? float(frequency) / float(format.nSamplesPerSec) : 1.0f;
+        const DWORD base = baseRate ? baseRate : format.nSamplesPerSec;
+        float ratio = frequency && base ? float(frequency) / float(base) : 1.0f;
         source->SetFrequencyRatio(std::clamp(ratio, XAUDIO2_MIN_FREQ_RATIO, 4.0f));
     }
 
@@ -560,6 +565,8 @@ struct Voice : IXAudio2VoiceCallback {
 };
 
 static std::vector<Voice*> g_Voices; // for listener-driven 3D updates
+
+static thread_local const Sample* t_PlayInstead = nullptr;
 
 // --- Sound buffers --------------------------------------------------------------------
 
@@ -613,6 +620,54 @@ struct SoundBuffer : Voice {
         if (format.wFormatTag == kFormatXboxAdpcm)
             return offset / (kAdpcmBlock * Channels()) * kAdpcmSamplesPerBlock;
         return format.nBlockAlign ? offset / format.nBlockAlign : 0;
+    }
+
+    // A mod's sample in place of the game's (PlayInstead), until the next start: the game's own, kept aside.
+    bool replaced = false;
+    uint8_t* gameData = nullptr;
+    DWORD gameBytes = 0;
+    XWaveFormat gameFormat = {};
+
+    void ChangeFormat(const XWaveFormat& to)
+    {
+        if (source && (format.nChannels != to.nChannels || format.nSamplesPerSec != to.nSamplesPerSec ||
+                format.wFormatTag != to.wFormatTag || format.wBitsPerSample != to.wBitsPerSample)) {
+            source->DestroyVoice();
+            source = nullptr;
+        }
+        format = to;
+    }
+
+    void Replace(const Sample* sample)
+    {
+        if (replaced) {
+            if (source) {
+                source->Stop();
+                source->FlushSourceBuffers();
+            }
+            ChangeFormat(gameFormat);
+            data = gameData;
+            bytes = gameBytes;
+            baseRate = 0;
+            replaced = false;
+        }
+        if (!sample)
+            return;
+        gameData = data;
+        gameBytes = bytes;
+        gameFormat = format;
+        XWaveFormat own = format;
+        own.wFormatTag = WAVE_FORMAT_PCM;
+        own.nChannels = WORD(sample->channels);
+        own.nSamplesPerSec = sample->sampleRate;
+        own.wBitsPerSample = 16;
+        own.nBlockAlign = WORD(sample->channels * 2);
+        own.nAvgBytesPerSec = own.nBlockAlign * own.nSamplesPerSec;
+        ChangeFormat(own);
+        baseRate = gameFormat.nSamplesPerSec;
+        data = const_cast<uint8_t*>(sample->data.data()); // only read
+        bytes = DWORD(sample->data.size());
+        replaced = true;
     }
 
     void Submit(DWORD fromSample)
@@ -1082,6 +1137,7 @@ static HRESULT __stdcall XbBufSetBufferData(SoundBuffer* b, void* data, DWORD by
     if (b->source)
         b->source->Stop();
     b->playing = false;
+    b->Replace(nullptr);
     b->owned.reset();
     b->data = static_cast<uint8_t*>(data);
     b->bytes = bytes;
@@ -1092,12 +1148,8 @@ static HRESULT __stdcall XbBufSetBufferData(SoundBuffer* b, void* data, DWORD by
 static HRESULT __stdcall XbBufSetFormat(SoundBuffer* b, const XWaveFormat* format)
 {
     std::lock_guard<std::recursive_mutex> lock(g_Lock);
-    if (b->source && (b->format.nChannels != format->nChannels || b->format.nSamplesPerSec != format->nSamplesPerSec ||
-            b->format.wFormatTag != format->wFormatTag || b->format.wBitsPerSample != format->wBitsPerSample)) {
-        b->source->DestroyVoice();
-        b->source = nullptr;
-    }
-    b->format = *format;
+    b->Replace(nullptr);
+    b->ChangeFormat(*format);
     return S_OK;
 }
 
@@ -1127,6 +1179,11 @@ static HRESULT __stdcall XbBufPlay(SoundBuffer* b, DWORD, DWORD, DWORD flags)
             p.flMaxDistance, p.flRolloffFactor, b->volume, b->headroom, b->mixBins.size());
     }
     DWORD from = (flags & DSBPLAY_FROMSTART) ? 0 : (playing ? b->CurrentSample() : b->startOffset);
+    const Sample* instead = loop ? nullptr : t_PlayInstead;
+    if (instead || (b->replaced && from == 0)) { // (one stopped halfway goes on with the sample it had)
+        b->Replace(instead);
+        from = instead ? 0 : from;
+    }
     b->looping = loop;
     b->paused = false;
     b->Submit(from);
@@ -1456,6 +1513,54 @@ void Silence()
     std::lock_guard<std::recursive_mutex> lock(g_Lock);
     if (g_XAudio)
         g_XAudio->StopEngine();
+}
+
+const Sample* LoadSample(const std::wstring& path, std::string& error)
+{
+    static std::map<std::wstring, std::unique_ptr<Sample>> samples;
+    auto known = samples.find(path);
+    if (known != samples.end())
+        return known->second.get();
+    std::ifstream in(path.c_str(), std::ios::binary);
+    std::vector<uint8_t> file((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (file.size() < 12 || std::memcmp(file.data(), "RIFF", 4) || std::memcmp(file.data() + 8, "WAVE", 4)) {
+        error = file.empty() ? "no such file" : "not a .wav file";
+        return nullptr;
+    }
+    auto sample = std::make_unique<Sample>();
+    for (size_t at = 12; at + 8 <= file.size();) {
+        uint32_t size;
+        std::memcpy(&size, &file[at + 4], 4);
+        const uint8_t* body = file.data() + at + 8;
+        const size_t left = std::min<size_t>(size, file.size() - at - 8);
+        if (!std::memcmp(&file[at], "fmt ", 4) && left >= 16) {
+            uint16_t tag, channels, bits;
+            std::memcpy(&tag, body, 2);
+            std::memcpy(&channels, body + 2, 2);
+            std::memcpy(&sample->sampleRate, body + 4, 4);
+            std::memcpy(&bits, body + 14, 2);
+            const bool pcm = tag == WAVE_FORMAT_PCM || tag == WAVE_FORMAT_EXTENSIBLE;
+            sample->channels = pcm && bits == 16 && (channels == 1 || channels == 2) ? channels : 0;
+        } else if (!std::memcmp(&file[at], "data", 4)) {
+            sample->data.assign(body, body + left);
+        }
+        at += 8 + left + (left & 1);
+    }
+    if (!sample->channels || sample->sampleRate < 8000 || sample->sampleRate > 96000) {
+        error = "not 16-bit PCM, mono or stereo";
+        return nullptr;
+    }
+    sample->data.resize(sample->data.size() / (sample->channels * 2) * (sample->channels * 2));
+    if (sample->data.empty()) {
+        error = "it is empty";
+        return nullptr;
+    }
+    return (samples[path] = std::move(sample)).get();
+}
+
+void PlayInstead(const Sample* sample)
+{
+    t_PlayInstead = sample;
 }
 
 void ResetForReboot()
