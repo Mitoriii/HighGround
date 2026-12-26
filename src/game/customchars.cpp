@@ -416,8 +416,14 @@ void __cdecl ApplyBlades(uint8_t* character)
     // its own hilt (a single blade's: a double-bladed one keeps the double hilt the blades need)
     if (!custom->hilt.empty() && custom->blades != 2 && !first[0])
         AssignString(first + 4, custom->hilt.c_str());
+    // its second saber's own (HiltLeft=), last: on a base with two sabers, or a second one given below
+    const auto leftHilt = [&] {
+        const char* its = *reinterpret_cast<const char**>(second + 4);
+        if (!custom->hiltLeft.empty() && its && *its && !second[0])
+            AssignString(second + 4, custom->hiltLeft.c_str());
+    };
     if (!custom->blades)
-        return;
+        return leftHilt();
     const char* hilt = *reinterpret_cast<const char**>(first + 4);
     const bool hadDouble = first[0] != 0;
     if (custom->blades == 2) {
@@ -437,6 +443,7 @@ void __cdecl ApplyBlades(uint8_t* character)
     second[0] = 0; // dual: a second saber like the first, in the other hand
     AssignString(second + 4, *reinterpret_cast<const char**>(first + 4));
     std::memcpy(second + 8, first + 8, 12);
+    leftHilt();
 }
 
 // The Jedi set-up (0x2814C0, thiscall () -> bool: the sabers made, then the Force set to a constant, +0xA40 and its
@@ -1379,9 +1386,13 @@ void ReadCharactersIn(const std::wstring& mods, std::vector<std::wstring>& seen)
                 LOG_WARN("Custom characters: %ls: Intro=%s is not a duelist with an intro of its own", found.cFileName,
                     intro.c_str());
         }
-        c.hilt = Profile(file, L"Hilt");
-        if (!c.hilt.empty() && _strnicmp(c.hilt.c_str(), "Meshes", 6) != 0) // "lsaberluke\lsaberluke" alone too
-            c.hilt = "Meshes\\Weapons\\" + c.hilt;
+        const auto readHilt = [&](const wchar_t* key) {
+            const std::string hilt = Profile(file, key);
+            return hilt.empty() || _strnicmp(hilt.c_str(), "Meshes", 6) == 0 ? hilt // "lsaberluke\lsaberluke" alone too
+                : "Meshes\\Weapons\\" + hilt;
+        };
+        c.hilt = readHilt(L"Hilt");
+        c.hiltLeft = readHilt(L"HiltLeft");
         const std::string blades = Profile(file, L"Blades");
         c.blades = _stricmp(blades.c_str(), "single") == 0 ? 1 : _stricmp(blades.c_str(), "double") == 0 ? 2
             : _stricmp(blades.c_str(), "dual") == 0 ? 3 : 0;
