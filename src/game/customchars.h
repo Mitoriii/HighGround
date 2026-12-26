@@ -4,6 +4,10 @@
 #include <string>
 #include <vector>
 
+namespace swrots::audio {
+struct Sample;
+}
+
 namespace swrots::game {
 
 // Characters of mods' own (docs/modding/custom-characters.md): a file under mods\characters\ (<name>.ini) makes a new
@@ -12,6 +16,13 @@ namespace swrots::game {
 // class's (its base, e.g. IAnakin); its body, costume, saber colour, name and side its own. The class lookup
 // (0xE9B60) answers the new name with a copy of the base's class info whose create gives the character the custom
 // costume list (its own costume first, then the base's).
+
+// A game weapon sound's own version: the game's "wep_ls_<name>..." (e.g. "swing", "hit", "on") is one of these, in turn.
+struct WeaponSound {
+    std::string name;
+    std::vector<const audio::Sample*> samples;
+    mutable unsigned turn = 0; // the next one
+};
 
 struct CustomCharacter {
     std::string className;   // e.g. "ILuke"
@@ -64,6 +75,7 @@ struct CustomCharacter {
     std::string hudFace;     // the HUD portrait shown for it (a donor's path, its picture served: see customchars.cpp)
     std::string face;        // its HUD portrait's path (interfc\hud_b\hud_face_<costume>01), when the mod has one
     std::string duelFace;    // player 2's HUD portrait in Versus (<face>_duel, beside its <texture>_duel look), if any
+    std::vector<WeaponSound> weaponSounds; // its weapon's own sounds ([WeaponSounds]; weaponsounds.cpp)
     std::string source;      // the file it came from
 };
 
@@ -82,6 +94,9 @@ const CustomCharacter* FindCustomCharacter(const char* className);
 // True when the mods folder has this file (relative, e.g. a custom character's pictures), from the start of the
 // game on (before the resource hooks are installed).
 bool ModFileExists(const std::string& relative);
+
+// The custom character an object is, or whose saber (its four weapon slots) it is; null for any other.
+const CustomCharacter* CustomSoundOwner(const uint8_t* object);
 
 // Each frame: what custom characters keep up (their second saber's own colour, SaberLeft=).
 void CustomCharactersFrame();
