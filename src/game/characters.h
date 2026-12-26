@@ -79,8 +79,27 @@ enum class SpawnSide { Default, Ally, Enemy, Neutral, Riot };
 // wears one (its own copy of the class's costume list, the body in its costume's record). Called as the duel creates
 // the fighter, before its body loads; returns the costume to use.
 int DressMirrorPlayer2(uint8_t* fighter, int variant, const std::string& mesh);
+// `sideways`: how far to the player's right of that place (negative: to its left), for several at once.
 bool SpawnCharacter(const char* className, const std::string& costume, const std::string& skin,
-    const std::string& mesh, SpawnSide side, std::string& error);
+    const std::string& mesh, SpawnSide side, std::string& error, float sideways = 0.0f);
+// A side by its name ("default", "ally", "enemy", "neutral", "riot", any case). False for another word.
+bool ParseSide(const std::string& word, SpawnSide& side);
+
+// The Characters menu's preview: one character in front of the player, facing it, that attacks no one and that no
+// one sets out for. It is apart from the spawned ones: not counted with them and not removed with them. Spawning
+// one takes the earlier one away. `farther`: that many times the usual distance away. Game thread.
+bool SpawnPreview(const char* className, const std::string& costume, const std::string& skin, const std::string& mesh,
+    float farther, std::string& error);
+void RemovePreview();
+// The preview while it is in the level, or null; and where it stands (its placement's rows: right, up, forward,
+// position), false without one.
+uint8_t* PreviewObject();
+bool PreviewPlacement(float rows[16]);
+// Every frame while the Characters screen is up over the paused game, with the AI off: updates the preview and what it
+// carries alone, gives characters made meanwhile their first moments, and lets removed ones go. Game thread.
+void UpdateWhilePaused(float seconds);
+// The game goes on: it updates them all itself.
+void ForgetPausedCharacters();
 const char* SideName(SpawnSide side);
 
 // The running level's player, for display: its class (type name), costume, position and heading
@@ -144,7 +163,11 @@ int RemoveSpawned();
 // Changes the running level's player at once, where it stands, to the current choice (class, costume,
 // texture set, body; the player's own class when none is chosen): a new character takes over the
 // controls, the camera and the level's references to the player. False with `error` set when it cannot.
+// Nothing to do, and true, when the player is that choice already.
 bool ReplacePlayer(std::string& error);
+// Whether the running level's player is the current choice already; and whether it is the level's own, unchanged.
+bool PlayerIsAsChosen();
+bool PlayerIsLevelsOwn();
 
 // The player's saber colour (r, g, b, 0-1), its own only: other characters keep theirs, and power-ups
 // no longer change it. Applies at once to a running level's player, and from then on; null goes back

@@ -2,7 +2,7 @@
 
 How the game decides what the player character is and looks like, and what the port changes so
 that any story level can be played as any character ([`player` and the Characters
-tab](../debug-menu.md#playing-as-another-character)). Addresses are the retail Xbox executable's
+menu](../debug-menu.md#playing-as-another-character)). Addresses are the retail Xbox executable's
 (NTSC-U), as loaded. The code is `src/game/characters.cpp` (the player's class, costume, texture set
 and body; HUD portraits), `src/game/resources.cpp` (loading from other levels, animation lookups),
 `src/game/fixes.cpp` (the animation binding rebuild), `src/kernel/misc.cpp` (restarting a mission)
@@ -304,7 +304,7 @@ stiffly and never got into a lock, and neither did the player's own Obi-Wan agai
 settings' developer switch `optionalanims` (`[[0x66F7A4]+4]` +0xE4, registered at 0x14983; +0xE3 forces
 it) has the level loader (the one read, 0xB12E9) load every optional sequence of the level's
 characters and the animations they play. The port turns it on (`[Debug] OptionalMoves`, on with the
-debug menu) by making that read `mov dl, 1`. The extra animations come from other levels' PAKs like
+console's cheats) by making that read `mov dl, 1`. The extra animations come from other levels' PAKs like
 any missing one; eight were never made and get a close relative as a stand-in (Anakin's force jump
 C1/C2, the grapple droid's mount V3 and hole-out, the clone's cover-out left and slide in/loop/out:
 `StandInAnimation`, `src/game/resources.cpp`); without them those classes fail to initialise ("You

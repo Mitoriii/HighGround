@@ -545,9 +545,18 @@ static void ReadScripted(XGamepad& g)
 // ---------------------------------------------------------------------------
 static std::atomic<bool> g_HoldPlayer = false;
 
+static std::atomic<bool> g_HoldPlayerFlight = false, g_HoldPlayerMenu = false;
+
 void HoldPlayerInput(bool hold)
 {
-    g_HoldPlayer = hold;
+    g_HoldPlayerFlight = hold;
+    g_HoldPlayer = g_HoldPlayerFlight || g_HoldPlayerMenu;
+}
+
+void HoldPlayerInputForMenu(bool hold)
+{
+    g_HoldPlayerMenu = hold;
+    g_HoldPlayer = g_HoldPlayerFlight || g_HoldPlayerMenu;
 }
 
 static float Stick(SHORT value)
@@ -606,6 +615,43 @@ FreeCameraControls ReadFreeCameraControls()
         c.speedSteps += wheel / WHEEL_DELTA;
     }
     return c;
+}
+
+// A menu of the port's own: player 1's controller and keyboard, as the game's menus get them (and the developer tools'
+// scripted input, for unattended tests).
+MenuPad ReadMenuPad()
+{
+    MenuPad pad = {};
+    if (!GameWindowActive() && !RunningInBackground())
+        return pad;
+    XGamepad g = {};
+    if (!RunningInBackground()) {
+        ReadHostPad(0, g);
+        NotePadActivity(g);
+    }
+    ReadKeyboard(g);
+    ReadTestInput(g);
+    ReadTestButtons(g);
+    ReadScripted(g);
+    const float x = g.sThumbLX / 32768.0f, y = g.sThumbLY / 32768.0f;
+    pad.up = (g.wButtons & XB_DPAD_UP) != 0 || y > 0.6f;
+    pad.down = (g.wButtons & XB_DPAD_DOWN) != 0 || y < -0.6f;
+    pad.left = (g.wButtons & XB_DPAD_LEFT) != 0 || x < -0.6f;
+    pad.right = (g.wButtons & XB_DPAD_RIGHT) != 0 || x > 0.6f;
+    const auto held = [&](int button) { return g.bAnalogButtons[button] >= 0x40; };
+    pad.a = held(XB_A);
+    pad.b = held(XB_B);
+    pad.x = held(XB_X);
+    pad.y = held(XB_Y);
+    pad.black = held(XB_BLACK);
+    pad.white = held(XB_WHITE);
+    pad.leftTrigger = held(XB_LEFT_TRIGGER);
+    pad.rightTrigger = held(XB_RIGHT_TRIGGER);
+    pad.start = (g.wButtons & XB_START) != 0;
+    pad.back = (g.wButtons & XB_BACK) != 0;
+    pad.lookX = Stick(g.sThumbRX);
+    pad.lookY = Stick(g.sThumbRY);
+    return pad;
 }
 
 // ---------------------------------------------------------------------------

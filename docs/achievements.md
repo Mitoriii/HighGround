@@ -32,7 +32,7 @@ are not for everyone.
 RecompLauncher counts an unlock on its leaderboards (ranked) when it is earned live. With HighGround an unlock
 is kept but only casual:
 
-- once the console's cheats have been turned on or the developer menu opened, until the game is closed;
+- once the console's cheats have been turned on (the Characters menu needs them), until the game is closed;
 - when a saved game already has it as it is loaded (a profile with every duelist, for example).
 
 ## For developers

@@ -16,6 +16,5 @@ void InstallAchievements(const std::wstring& saves);
 void AchievementsFrame();
 // The cheats were turned on (the console's /helpusobi 1): its own event, and nothing after it is ranked.
 void AchievementsCheatsOn();
-// The developer menu was used: nothing after it is ranked.
-void AchievementsDeveloperMenu();
+
 } // namespace swrots::game

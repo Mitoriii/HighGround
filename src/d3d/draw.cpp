@@ -18,6 +18,7 @@
 #include "d3d/recorder.h"
 #include "d3d/shaders.h"
 #include "game/characters.h"
+#include "game/charscreen.h"
 #include "game/session.h"
 #include "game/menus.h"
 #include "game/widescreen.h"
@@ -28,6 +29,8 @@ namespace swrots::d3d {
 using namespace xd3d;
 
 bool ApplyDrawState(const DWORD* registerPresent);
+IDirect3DSurface9* HostDepthBuffer();
+void ClearStencilBits(DWORD bits, DWORD value = 0);
 extern bool g_PretransformedDraw;
 const float* TextureScale(int stage);
 
@@ -84,6 +87,20 @@ static void Skipped()
 // Per-draw log of one frame (F11, or env SWROTS_DRAWLOG_FRAME=n).
 static bool g_DrawLog = false;
 
+// --- Drawn above the menus ------------------------------------------------------------------------
+// The Characters menu's preview is drawn with the level, before the menu. Its pixels are marked in the frame's
+// stencil (the top bit, which the game's own few counts never reach), and what is drawn over the frame afterwards at
+// screen positions, the menu, leaves the marked pixels alone. Something of the level drawn in front of the preview
+// takes the mark away again.
+static constexpr DWORD kAboveMark = 0x80;
+static bool g_MarkAbove = false;  // the draws now are the preview's
+static bool g_MarksDrawn = false; // this frame has marked pixels
+
+bool HasAboveMarks()
+{
+    return g_MarksDrawn;
+}
+
 static void GroupHudPieces(); // true widescreen, below
 static void RowBandPieces();
 static bool LoadingScreen();
@@ -107,6 +124,7 @@ void LogFrameStats(DWORD frame)
         LOG_INFO("Frame %lu: %lu draws (%lu vertex program, %lu fixed-function, %lu pixel shader, %lu skipped)", frame,
             g_Stats.draws, g_Stats.programmable, g_Stats.fixed, g_Stats.pixelShader, g_Stats.skipped);
     g_Stats = {};
+    g_MarksDrawn = false;
 }
 
 // --- Resolution scaling ------------------------------------------------------------
@@ -524,6 +542,109 @@ static bool ReadsWideTarget()
     return false;
 }
 
+// For one draw: its stencil states for the marks, put back afterwards (apply.cpp keeps what it set).
+class AboveMarks {
+public:
+    AboveMarks(bool onScreen, const SurfaceMap& target)
+    {
+        const DWORD* rs = XboxRenderStates();
+        IDirect3DDevice9* dev = Device();
+        if (State().depthStencil && rs[RS_STENCILENABLE] && g_MarksDrawn) {
+            // The game's own use of the stencil (it draws the level's objects with one that writes 0): never of the
+            // marks' bit, which goes with what it writes.
+            constexpr DWORD kKeep = 0x1E00, kReplace = 0x1E01; // the Xbox's operations
+            const bool frame = FrameDepthBound();
+            const bool marks = !onScreen && frame && rs[RS_ZENABLE] && rs[RS_ZWRITEENABLE] &&
+                rs[RS_STENCILPASS] == kReplace && rs[RS_STENCILFAIL] == kKeep && rs[RS_STENCILZFAIL] == kKeep;
+            Set(D3DRS_STENCILMASK, rs[RS_STENCILMASK] & ~kAboveMark);
+            Set(D3DRS_STENCILWRITEMASK, marks ? rs[RS_STENCILWRITEMASK] | kAboveMark : rs[RS_STENCILWRITEMASK] & ~kAboveMark);
+            if (marks)
+                Set(D3DRS_STENCILREF, (rs[RS_STENCILREF] & ~kAboveMark) | (g_MarkAbove ? kAboveMark : 0));
+            return;
+        }
+        if (!onScreen) {
+            const bool writes = State().depthStencil && rs[RS_ZENABLE] && rs[RS_ZWRITEENABLE] && !rs[RS_STENCILENABLE];
+            if (!writes || !g_MarksDrawn || !FrameDepthBound())
+                return;
+            Set(D3DRS_STENCILENABLE, TRUE);
+            Set(D3DRS_STENCILFUNC, D3DCMP_ALWAYS);
+            Set(D3DRS_STENCILPASS, D3DSTENCILOP_REPLACE);
+            Set(D3DRS_STENCILREF, g_MarkAbove ? kAboveMark : 0);
+            Set(D3DRS_STENCILWRITEMASK, kAboveMark);
+        } else {
+            // Not the screen effects between the level and the menu, which read the frame, nor another target.
+            if (!g_MarksDrawn || rs[RS_STENCILENABLE] || DrawLook() == Look::Target || ReadsWideTarget())
+                return;
+            D3DSURFACE_DESC depth = {};
+            if (!HostDepthBuffer() || FAILED(HostDepthBuffer()->GetDesc(&depth)) || depth.Width != target.hostWidth ||
+                depth.Height != target.hostHeight)
+                return;
+            if (!FrameDepthBound()) {
+                if (State().depthStencil)
+                    return;
+                dev->SetDepthStencilSurface(HostDepthBuffer()); // the depth test is off: only the marks are read
+                m_boundDepth = true;
+            }
+            Set(D3DRS_STENCILENABLE, TRUE);
+            Set(D3DRS_STENCILFUNC, D3DCMP_EQUAL);
+            Set(D3DRS_STENCILREF, 0);
+            Set(D3DRS_STENCILMASK, kAboveMark);
+            Set(D3DRS_STENCILWRITEMASK, 0);
+        }
+    }
+    ~AboveMarks()
+    {
+        while (m_count)
+            --m_count, Device()->SetRenderState(m_saved[m_count].state, m_saved[m_count].value);
+        if (m_boundDepth)
+            Device()->SetDepthStencilSurface(nullptr);
+    }
+    AboveMarks(const AboveMarks&) = delete;
+    AboveMarks& operator=(const AboveMarks&) = delete;
+
+    static bool FrameDepthBound()
+    {
+        IDirect3DSurface9* bound = nullptr;
+        Device()->GetDepthStencilSurface(&bound);
+        if (bound)
+            bound->Release();
+        return bound && bound == HostDepthBuffer();
+    }
+
+private:
+    void Set(D3DRENDERSTATETYPE state, DWORD value)
+    {
+        DWORD was = 0;
+        Device()->GetRenderState(state, &was);
+        m_saved[m_count++] = { state, was };
+        Device()->SetRenderState(state, value);
+    }
+    struct {
+        D3DRENDERSTATETYPE state;
+        DWORD value;
+    } m_saved[6] = {};
+    int m_count = 0;
+    bool m_boundDepth = false;
+};
+
+void DrawAboveMenus(bool on)
+{
+    g_MarkAbove = on;
+    if (!on || g_MarksDrawn || !AboveMarks::FrameDepthBound())
+        return;
+    // The first of this frame: the marks of the last one go, over the whole target. Here, between two draws: done
+    // when a draw is ready to go, the draw is lost.
+    D3DSURFACE_DESC depth = {};
+    D3DVIEWPORT9 was = {};
+    if (FAILED(HostDepthBuffer()->GetDesc(&depth)) || FAILED(Device()->GetViewport(&was)))
+        return;
+    g_MarksDrawn = true;
+    const D3DVIEWPORT9 whole = { 0, 0, depth.Width, depth.Height, 0.0f, 1.0f };
+    if (SUCCEEDED(Device()->SetViewport(&whole)))
+        ClearStencilBits(kAboveMark);
+    Device()->SetViewport(&was);
+}
+
 // A film's movie (game/widescreen.h): its picture, wider than the frame, drawn from the texture the movie plays
 // into (as large as the picture) across the frame's width, out of the front end (where background movies cover
 // the width). Its black above and below is the cleared frame.
@@ -566,7 +687,8 @@ static Placement Decide(const SurfaceMap& map, const ScreenBounds& b)
     }
     // The menus: the front end (the shell up and not in a level: the shell stays up in a level, for the pause
     // menu) and the pause menu.
-    const bool menus = (game::InShell() && !game::InLevel() && !game::PlayerObject()) || game::GamePaused();
+    const bool menus = (game::InShell() && !game::InLevel() && !game::PlayerObject()) || game::GamePaused() ||
+        game::PauseMenuUp();
     if (MovieDraw(b)) {
         g_Stats.movie = true;
         return Placement::Movie;
@@ -1260,6 +1382,7 @@ static void DrawVertices(DWORD xprim, const std::vector<uint32_t>& vertices, con
         return;
     }
     dev->SetIndices(g_RingIB);
+    const AboveMarks marks(g_PretransformedDraw, MapFor(State().renderTarget));
     const ClampAcross clamp(clampMain);
     dev->DrawIndexedPrimitive(type, 0, 0, count, startIndex, prims);
     DrawContinuations(continuations, sources[0].stride, type, count, startIndex, prims);
@@ -1465,6 +1588,7 @@ static void EndFixedFunction(UINT n)
     if (!UploadIndices(indices, startIndex))
         return;
     dev->SetIndices(g_RingIB);
+    const AboveMarks marks(g_PretransformedDraw, MapFor(State().renderTarget));
     const ClampAcross clamp(clampMain);
     dev->DrawIndexedPrimitive(type, 0, 0, n, startIndex, prims);
     DrawContinuations(continuations, stride, type, n, startIndex, prims);
@@ -1529,6 +1653,7 @@ static void __stdcall XbEnd()
     if (!UploadIndices(indices, startIndex))
         return;
     dev->SetIndices(g_RingIB);
+    const AboveMarks marks(g_PretransformedDraw, MapFor(State().renderTarget));
     dev->DrawIndexedPrimitive(type, 0, 0, n, startIndex, prims);
 }
 
@@ -1537,8 +1662,21 @@ static void __stdcall XbSetVertexData4f(int reg, float a, float b, float c, floa
 
 // --- Partial clears --------------------------------------------------------------------------
 
+static void ClearQuad(DWORD channels, D3DCOLOR color, DWORD stencilBits, DWORD stencil);
+
 // Clears only the given color channels, which D3D9's Clear cannot do.
 void DrawClearQuad(DWORD channels, D3DCOLOR color)
+{
+    ClearQuad(channels, color, 0, 0);
+}
+
+// Sets only the given bits of the stencil, which D3D9's Clear cannot do either.
+void ClearStencilBits(DWORD bits, DWORD value)
+{
+    ClearQuad(0, 0, bits, value);
+}
+
+static void ClearQuad(DWORD channels, D3DCOLOR color, DWORD stencilBits, DWORD stencil)
 {
     IDirect3DDevice9* dev = Device();
     struct V {
@@ -1569,7 +1707,12 @@ void DrawClearQuad(DWORD channels, D3DCOLOR color)
     dev->SetTexture(0, nullptr);
     dev->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE);
     dev->SetRenderState(D3DRS_ZENABLE, FALSE);
-    dev->SetRenderState(D3DRS_STENCILENABLE, FALSE);
+    dev->SetRenderState(D3DRS_STENCILENABLE, stencilBits != 0);
+    dev->SetRenderState(D3DRS_TWOSIDEDSTENCILMODE, FALSE);
+    dev->SetRenderState(D3DRS_STENCILFUNC, D3DCMP_ALWAYS);
+    dev->SetRenderState(D3DRS_STENCILPASS, D3DSTENCILOP_REPLACE);
+    dev->SetRenderState(D3DRS_STENCILREF, stencil);
+    dev->SetRenderState(D3DRS_STENCILWRITEMASK, stencilBits);
     dev->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
     dev->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
     dev->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
