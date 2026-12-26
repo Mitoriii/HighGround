@@ -45,7 +45,6 @@ In `settings.ini` (details in [settings](docs/settings.md)):
 
 ```ini
 [Debug]
-DebugMenu=1        ; the developer menu (~): characters, variables, switches
 DebugDisplays=1    ; the engine's fps counter, profiler and memory display
 LogResources=1     ; every resource a level loads, with its path
 TraceSdk=1         ; the game's calls into Xbox libraries (verbose)
@@ -84,7 +83,10 @@ after the start, for Versus and two-player bonus mission tests; `<seconds>:run` 
 then, e.g. `9:until30`; `:shoot` makes its attacks heavy attacks, `:still` makes it stand and press every 2 s (with `:shoot`, hold Y); `:start<s>` presses player 1's Start then, `:pick<s>` Up then A (the pause entry above the first), `:a<s>`, `:b<s>` and `:down<s>` press A, B or Down
 then, to walk the menus), `SWROTS_COMMANDS="<seconds>:<command>;..."` (runs debug console
 commands that many seconds after the start, e.g. `"9:player IVader;12:spawn ICloneTrooper enemy;15:despawn"`;
-`screenshot <name>` among them saves what the game shows then to `screenshots\<name>.png`),
+`screenshot <name>` among them saves what the game shows then to `screenshots\<name>.png`, and
+`screenshot <name> overlay` keeps the console in the picture; an item starting with `/`
+runs as a line typed in the console, e.g. `"8:/helpusobi 1"`; `charmenu` opens the Characters menu and
+`charmenu off` closes it),
 `SWROTS_BACKGROUND=1` (starts the game minimised and silent without taking the focus, so a test run
 leaves the desktop alone; it keeps drawing, and the screenshots work; controllers on the PC are not read),
 `SWROTS_TEST_BUTTONS="<seconds>:<button>;..."` (presses player 1's buttons at those times, each for 0.15 s:
@@ -110,7 +112,7 @@ Read [how it works](docs/architecture.md) first. In short:
 | `src/audio/` | DirectSound on XAudio2 |
 | `src/input/` | Controllers, keyboard and mouse |
 | `src/game/` | Facts about this one executable (`game.h`), mod loading, developer options, game-bug guards |
-| `src/debug/` | The debug menu and the bridge to the game's console |
+| `src/debug/` | The console, the Characters menu and the bridge to the game's console |
 | `packaging/linux/` | The AppImage: the script that starts the Windows program through Proton or Wine, and its build |
 | `tools/` | Symbol reconstruction, engine variable extraction (run on your own copy of the game) |
 | `docs/` | Player, modder and research documentation |

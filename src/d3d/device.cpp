@@ -527,6 +527,8 @@ static void __stdcall XbSetScreenSpaceOffset(float x, float y)
 // partial clears are drawn as a masked full-viewport quad.
 // ---------------------------------------------------------------------------
 void DrawClearQuad(DWORD channels, D3DCOLOR color);
+void ClearStencilBits(DWORD bits, DWORD value = 0);
+bool HasAboveMarks();
 
 static void __stdcall XbClear(DWORD count, const D3DRECT* rects, DWORD flags, D3DCOLOR color, float z, DWORD stencil)
 {
@@ -554,8 +556,12 @@ static void __stdcall XbClear(DWORD count, const D3DRECT* rects, DWORD flags, D3
         host |= D3DCLEAR_TARGET;
     if ((flags & CLEAR_ZBUFFER) && g_State.depthStencil)
         host |= D3DCLEAR_ZBUFFER;
-    if ((flags & CLEAR_STENCIL) && g_State.depthStencil)
-        host |= D3DCLEAR_STENCIL;
+    if ((flags & CLEAR_STENCIL) && g_State.depthStencil) {
+        if (HasAboveMarks()) // (draw.cpp, AboveMarks)
+            ClearStencilBits(0x7F, stencil);
+        else
+            host |= D3DCLEAR_STENCIL;
+    }
     if (host)
         g_Device->Clear(count, rects, host, color, z, stencil);
     if ((flags & CLEAR_TARGET) && (flags & CLEAR_TARGET) != CLEAR_TARGET)
@@ -729,7 +735,7 @@ static bool EnsureWindowChain()
     return true;
 }
 
-// Draws the debug menu over the window's back buffer (it saves and restores the
+// Draws the console over the window's back buffer (it saves and restores the
 // device state it changes; the render target and depth buffer are ours to restore).
 static void DrawMenu()
 {
@@ -781,6 +787,7 @@ static void PresentFrame()
     TapFrame(g_SwapChainBuffer);
     if (debug::MenuOpen())
         DrawMenu();
+    SavePendingScreenshot(g_SwapChainBuffer, true);
     HRESULT presented = g_WindowChain->Present(nullptr, nullptr, nullptr, nullptr, 0);
     if (SUCCEEDED(presented))
         NoteGameFramePresented();

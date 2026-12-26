@@ -338,7 +338,7 @@ static void MouseStick(KeyboardPad& pad, bool active)
 KeyboardPad ReadKeyboardPad()
 {
     KeyboardPad pad = {};
-    if (!GameWindowActive() || debug::MenuOpen()) { // the debug menu takes the keyboard
+    if (!GameWindowActive() || debug::MenuOpen()) { // the console takes the keyboard
         MouseStick(pad, false);
         return pad;
     }

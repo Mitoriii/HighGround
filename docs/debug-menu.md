@@ -1,7 +1,7 @@
-# Console and developer menu
+# Console and Characters menu
 
-Two overlays for cheating, testing and modding: the **console**, always there, and the **developer menu**
-(lists and sliders for the same things), which a setting turns on.
+For cheating, testing and modding: the **console**, always there, and the **Characters menu**, which the cheats
+add to a mission's pause menu.
 
 ## Console
 
@@ -35,59 +35,66 @@ With the cheats on. The first column is what Jedi Outcast calls it, where it has
 |---|---|---|
 | `/god` | `god` | you take no damage; again, back to normal |
 | `/give health`, `/give force`, `/give all` | `give ...` | fills your health, your Force, or both |
+| `/give health <100-1000>` | `give health <n>` | sets your maximum health and fills it (a clone or droid has 50, a Jedi 1000), until the mission restarts |
+| `/notarget [1\|0]` | `notarget` | every other character stops acting, your allies too (the game's `aiDisabled`); alone, turns it on or off |
 | `/kill` | `kill` | your character falls at once, as by a killing blow (a mission's Game Over) |
 | `/setforceall <0-3>` | `setForceAll` | your Force powers' level (the game's `forcelevel` and `forcepowerlevel`) |
 | `/setsaberoffense <0-3>` | `setSaberOffense` | your combat moves' level (the game's `combatskilllevel`) |
 | `/sabercolor <red\|green\|blue\|purple\|<r> <g> <b>\|off>` | `saberColor` | your saber's colour, its own only, at once (see below) |
-| `/npc spawn <class> [<costume>] [skin <set>] [mesh <mesh>] [ally\|enemy\|neutral\|riot] [scale <size>]` | `npc spawn` | a character in front of you, at once (see below) |
+| `/npc spawn <class> [<count>] [default\|ally\|neutral\|enemy\|riot] [costume <costume>] [skin <set>] [mesh <mesh>] [scale <size>]` | `npc spawn` | one or several characters (1 to 10) in front of you, at once, on the side you give them (see below) |
 | `/npc kill all` | `npc kill all` | every other character of the level falls |
 | `/npc remove` | | removes the characters you spawned in this level |
 | `/npc list` | | every character in the level: side, AI controller, health, distance, target |
 | `/playermodel [<class>\|- [<costume>] [skin <set>] [mesh <mesh>\|off]\|off]` | `playermodel` | plays story levels as another character, costume, texture set or body (see below) |
 | `/timescale [<speed>]` | `timescale` | the game's speed: 1 normal, 0.5 half |
+| `/g_spskill [<0-3>]` | `g_spskill` | the difficulty (the game's `difficultyLevel`); alone, shows it |
+| `/cg_draw2D [<0-1>]` | `cg_draw2D` | the HUD (the game's `hud`): 0 hides it, for clean screenshots, 1 shows it, between the two it is see-through; alone, shows the value |
+| `/cg_drawFPS [1\|0]` | `cg_drawFPS` | the engine's frame rate counter, with the debug displays it is part of; alone, turns it on or off |
+| `/debugdisplays [1\|0]` | | the engine's debug displays: frame profiler and memory; alone, turns them on or off |
+| `/viewpos` | `viewpos` | your class and costume, position and facing, health and Force |
+| `/meminfo` | `meminfo` | the Xbox memory the game uses (of the 128 MiB the port gives it), other memory it allocated, and the characters spawned in this level |
 | `/devmap [<map>]`, `/map <map>` | `devmap`, `map` | the game restarts into the developer map: an empty, lit, flat floor under the sky with nothing on it but you; with a map's name, a [custom map](modding/custom-maps.md) on it |
 | `/map_restart` | `map_restart` | restarts the running mission (as the pause menu's Restart Mission does) |
 | `/cvarlist [text]` | `cvarlist` | lists every variable (name, type, current value), or those whose name contains `text` |
 | `/set <variable> <value>`, `/get <variable>`, `/toggle <variable>` | `set` | changes, shows or flips one of the game's variables, e.g. `/set hud 0` |
-| `/infiniteforce [on\|off]` | | your Force stays full |
+| `/infiniteforce [1\|0]` | | your Force stays full; alone, says whether it does |
 | `/scale [<size>] [spawned]` | | your size (or the last spawned character's): `/scale 2` a giant, 1 your own |
-| `/freecam [on\|off]` | | the free camera (see below); alone, turns it on or off |
+| `/freecam [1\|0]` | | the free camera (see below); alone, turns it on or off |
 | `/versus <class> <class> [map <map>] [rounds <n>]` | | a Versus duel, you against the computer, on the developer map or a [custom map](modding/custom-maps.md#in-versus) |
 | `/duelist [<slot> <class>]` | | lists the versus select screen's fighters, or puts a character class in a slot (see below) |
 | `/variants <class>` | | lists a character class's costumes and texture sets |
 | `/meshes [text]` | | lists the character bodies on the disc and under `mods\` (those containing the text) |
-| `/autorestart [on\|off]` | | whether a `/playermodel` change applies at once during a mission: live, or by restarting it (on by default) |
+| `/autorestart [1\|0]` | | whether a `/playermodel` change applies at once during a mission: live, or by restarting it (on by default) |
 | `/unlockprofile` | | the game's developer cheat: unlocks everything in the signed-in profile (story, fighters, arenas, bonus missions, concept art); the game saves it with the profile, so back up `saves\` first to keep your progress |
-| `/memory`, `/peek <hex offset> [count]`, `/team [spawned] [<hex teams>]`, `/findrefs [spawned]` | | research: memory use, your character's raw fields, teams and AI data, and where the game keeps pointers to a character |
+| `/peek <hex offset> [count]`, `/team [spawned] [<hex teams>]`, `/findrefs [spawned]` | | research: your character's raw fields, teams and AI data, and where the game keeps pointers to a character |
 | anything else | | runs through the game's own console: the game's commands |
 
-Jedi Outcast's `noclip`, `notarget` and `undying` have no equivalent in this game: `/freecam` flies the view
-without moving you, and `/set aiDisabled true` stops every character.
+Jedi Outcast's `noclip` and `undying` have no equivalent in this game: `/freecam` flies the view without moving
+you. Its `notarget` hides you from the enemies; this game has no such switch, so here every character stands idle.
+Command names can be typed in capitals or not.
 
 The rest of this page writes the commands by the port's own names, which the console understands too, except
 `player`: typed, it is `/playermodel` only (`/playermodel IVader`). `spawn` is `/npc spawn`, `despawn` is `/npc remove`, `characters` is `/npc list`,
-`saber` is `/sabercolor`, `restart` is `/map_restart`, `listvars` is `/cvarlist`. Typed in the console they
+`saber` is `/sabercolor`, `restart` is `/map_restart`, `listvars` is `/cvarlist`, `memory` is `/meminfo`. Typed in the console they
 need the slash and the cheats like any other (`/spawn IVader`).
 
-## Developer menu
+### Variables
 
-Lists, buttons and sliders for the same tools, for modders. Enable it in `settings.ini` (or the launcher's
-**Settings**, *Debug menu*):
-
-```ini
-[Debug]
-DebugMenu=1
-MenuKey=~         ; the key that opens it: ~ (default), F1-F24, Insert, Home, a letter...
-DebugDisplays=1   ; lets the engine draw its fps counter, profiler and memory display
-```
-
-Press its key in game to open or close it (alone: with Shift, the key left of 1 is the console's; while the
-console is open, that key closes the console first). Its
-buttons need neither the slash nor the cheats. What a command printed is in the console.
-
-Variables take effect immediately. To set them at every start, put them in `mods\vars_xbox.cfg`
+`/cvarlist` lists the game's own variables and `/set` changes them, at once: `/set forcelevel 2` and
+`/set forcepowerlevel 2` are the two that `/setforceall` sets together. To set them at every start, put them in `mods\vars_xbox.cfg`
 (`name=value`, one per line). The full list with descriptions is in
 [engine variables](research/engine-variables.md).
+
+`[Debug] DebugDisplays=1` in `settings.ini` shows the debug displays from the start, as `/debugdisplays 1` does.
+
+### The developer map
+
+`/devmap` restarts the game into an empty, lit, flat floor under the sky (22,500 × 10,800 units), with nothing on it
+but you (Anakin; `/playermodel` picks another character); its loading screen is a plain dark one (or a custom map's
+own picture). Spawn characters there (`/npc spawn`) to test anything without a mission's scripts, enemies or walls in
+the way. `/devmap <map>` puts a [custom map](modding/custom-maps.md) on it. The port builds it as the level loads,
+from the bonus mission *Grievous Survival*'s own files; `/map_restart` keeps it. How it is made:
+[levels](research/levels.md#the-developer-map).
 
 ### Versus fighters
 
@@ -116,7 +123,7 @@ moveset may not work as fighters.
 ### Playing as another character
 
 Any story level can be played as another character, in any of its costumes, texture sets or in
-another character's body. The **Characters tab** (below) does it with lists; the `player` command
+another character's body. The **Characters menu** (below) does it with lists and a preview; the `player` command
 does the same from the console. The choice lasts until the game is closed, and applies to every
 level you play.
 
@@ -144,13 +151,13 @@ character its own maximum back. The console prints
 `changed at once`. When that cannot be done, it prints why and restarts the mission with the new
 character instead, as the pause menu's Restart Mission does: from the mission's start, not your last
 checkpoint. That happens when a spawned character's class already wore the body in this level (see
-*Spawning*), or for a class without a body on the disc. `autorestart off` (or `[Debug] AutoRestart=0` in `settings.ini`) keeps
+*Spawning*), or for a class without a body on the disc. `autorestart 0` (or `[Debug] AutoRestart=0` in `settings.ini`) keeps
 the mission running instead; the change then applies from the next level start or restart
 (`restart`). Outside a mission (in the menus, or while a level loads) a change simply waits for the
 next level.
 
 **Classes.** A class is the character's behaviour: its moves, weapons, health and AI, e.g. `IAnakin`,
-`IObiwan`, `ICloneTrooper`, `IBattleDroid`, `IYoda`. The Characters tab lists the classes that have
+`IObiwan`, `ICloneTrooper`, `IBattleDroid`, `IYoda`. The Characters menu lists the classes that have
 costumes; the game knows more (`player` refuses names it does not know). Characters a level does
 not contain are loaded from other levels' PAKs, like versus fighters (see
 [how loading works](modding/how-loading-works.md#what-the-port-changes)). Missions may expect their
@@ -210,7 +217,7 @@ shaped like the class's look right (any human on a Jedi); others may stretch or 
 Anakin works, but moves like Anakin). `mesh off` goes back to the costume's own body.
 
 **Your own meshes.** Put a mesh with its textures under `mods\meshes\chars\<folder>\` and it appears in
-`meshes` and the Characters tab; name it `<folder>` or `<folder>\<file>`. A mesh without its textures
+`meshes` and the Characters menu; name it `<folder>` or `<folder>\<file>`. A mesh without its textures
 is drawn plain green. See [swapping characters](modding/swapping-characters.md) for how a mesh
 names its textures.
 
@@ -224,13 +231,15 @@ redefines a colour for every saber that has it, so `sabercolor blue 255 0 0` tur
 red, and the power-up's brighter blade (which is not one of the four colours) shows the original
 colour while it lasts.
 
-**Spawning.** `spawn <class> [<costume>] [skin <set>] [mesh <mesh>]` puts a character in front of
-you, facing you, in the running mission at once: `spawn IVader`, `spawn ICloneTrooper horde skin 1`
+**Spawning.** `spawn <class> [<count>] [<side>] [costume <costume>] [skin <set>] [mesh <mesh>]` puts a
+character in front of you, facing you, in the running mission at once: `spawn IVader`,
+`spawn ICloneTrooper 5 ally` (five clones on your side, in a row), `spawn ICloneTrooper horde skin 1`
 (a 501st trooper), `spawn IObiwan duel`, `spawn IAnakin mesh stormtrooper` (Anakin's moves in a
 stormtrooper's body, worn as its own copy, so the level's characters in that body keep theirs). It is loaded from another level if this one lacks it (a short pause
 the first time), and fights for its class's side with its own AI (clones and droids attack Jedi, Jedi
-fight clones), or for the side you give it: `spawn IBattleDroid ally` fights for you, `spawn
-ICloneTrooper enemy` against you. A side is the game's own: an ally fights the level's enemies and
+fight clones: that is `default`, which needs no typing), or for the side you give it: `spawn IBattleDroid ally` fights for you, `spawn
+ICloneTrooper enemy` against you. The count is 1 to 10 for one command. A number alone is the count, so a
+costume by its number is written `costume 2`; a costume's name needs no keyword. A side is the game's own: an ally fights the level's enemies and
 they fight it, an enemy fights you and your allies. `neutral` attacks no one and no one attacks it,
 until it is hit: then it riots. `riot` attacks everyone, and everyone attacks it. `scale <size>` makes it bigger or smaller (`spawn IVader scale 3`). `characters` lists every character in the level with its side, AI controller, health, distance
 and what it is attacking. Spawned characters stay until the mission restarts or the level changes, or until
@@ -250,8 +259,8 @@ the level has clone troopers).
 **Every move, in every level.** A level normally loads only the moves its own characters use: in a
 level without lightsaber duels, a hero you spawn (and your own Jedi against him) would lack the duel
 moves: blocks against a lightsaber, the clashes that lead to a saber lock, some specials. With the
-debug menu on, every level loads all of its characters' optional moves (`[Debug] OptionalMoves`, see
-[settings](settings.md)), so duels look and play as in the duel levels anywhere.
+cheats on, every level loaded from then on has all of its characters' optional moves (or always, with
+`[Debug] OptionalMoves=1`, see [settings](settings.md)), so duels look and play as in the duel levels anywhere.
 
 **Versus.** `player` and `spawn` are for story levels: Versus creates its fighters its own way, so
 there they do nothing (a change waits for the next story level). Use `duelist` (above) to choose the
@@ -259,8 +268,8 @@ fighters.
 
 **If something goes wrong.**
 
-- *Nothing happens after Apply or `player`*: look at the lines the command printed (under the
-  Characters tab's buttons, or in the console). An unknown class, costume or set is refused there.
+- *Nothing happens after Play as this character or `player`*: look at the lines the command printed (at the
+  bottom of the Characters menu, or in the console). An unknown class, costume or set is refused there.
 - *The game freezes or crashes on a combination*: close it; the choice is not saved, so the next start
   is normal. A crash leaves `logs\swrots.log` with the details (and `logs\Message.log`, the game's
   own error report). If a restart cannot stop the game, the port starts the game process again,
@@ -277,8 +286,8 @@ How it works, with addresses: [characters](research/characters.md).
 `freecam` detaches the view from the game's camera, starting where it was, and lets you fly it
 anywhere; the player stands still (your input goes to the camera), and the game keeps running as
 it was. The game's camera effects -- the shake of a hit, the zoom of a fight -- are kept off the
-flown view; outside the free camera they are as always. Close the debug menu to fly. `freecam` again
-(or `freecam off`) gives the view and the controls back. It is off again after a level change or
+flown view; outside the free camera they are as always. Close the console to fly. `freecam` again
+(or `freecam 0`) gives the view and the controls back. It is off again after a level change or
 restart. How it works: [the camera system](research/camera-system.md).
 
 | | Keyboard and mouse | Controller |
@@ -292,7 +301,7 @@ restart. How it works: [the camera system](research/camera-system.md).
 For screenshots, freeze the game and hide the HUD first: `set timeScale 0` and `set hud 0` (and
 `set timeScale 1`, `set hud 1` afterwards). The camera flies on real time, so it moves with the game
 frozen. `hud 0` hides the HUD but not the on-screen tips. `screenshot` then saves the picture to
-`screenshots\` without the debug menu in it.
+`screenshots\` without the console or the menus in it.
 
 Some of the game's commands:
 
@@ -303,67 +312,50 @@ Some of the game's commands:
 Not everything works: the Xbox release removed a lot of the developer-only code, so some variables
 (debug drawing such as `saberdebug`) and commands exist but do nothing.
 
-## Characters tab
+## Characters menu
 
-Two areas: **Play as** (who you are) and **Spawn** (characters you add to the mission).
+Playing as another character and spawning characters, with a preview, on a controller. Turn the cheats on in the
+console (`/helpusobi 1`), then pause a story mission: **Characters** is the row under *Quit Mission* (it is not
+there without the cheats, in Versus or in two-player missions). It opens a screen of the pause menu, like
+*Settings* or *Combat*: the same bars, font, sounds and prompts. B goes back to the pause menu, Start goes on
+with the game.
 
-**Play as** is the `player` command with lists, for picking a character without typing names.
+The character you are picking stands in front of yours, on the right of the picture, and changes with the rows; it
+is not there for a class or costume whose body is not on the disc, nor when the level has too little memory left
+for it. It is drawn above the menu, which does not cover it, and is removed when you leave. The game stays paused
+while the screen is up: only the preview moves. What you spawn stands in its place, and starts to act once you go on
+with the game.
 
-- **Class**: the classes that have costumes, with a filter box; greyed out *(cut)* ones cannot be
-  played (see above). *Default* keeps each level's own character. *All classes* lists every class the
-  game registers; most of those are not characters (props, weapons, effects).
-- **Costume**: the picked class's costumes, numbered as in `variants`; greyed out ones were cut and
-  are not on the disc, and hovering one shows its mesh. *Default* is the costume the level picks.
-  Below them, the class's **texture sets**, if it has any: *Default* (the plain textures), then the
-  sets (`_var01` is the clone trooper's 501st).
-- **Mesh**: every character body on the disc and under `mods\`, with a filter box. *Default* keeps
-  the costume's body.
+| | Controller | Keyboard |
+|---|---|---|
+| Move through the rows | D-pad or left stick | the same keys as in the pause menu |
+| Change a row's value (held: faster and faster) | D-pad left / right | the same |
+| Ten values at once | LT / RT (or the shoulder buttons) | the keys bound to them |
+| Do what a row says | A | the same as in the pause menu |
+| Turn the previewed character, bring it nearer or farther | Right stick | the mouse, or the keys bound to it |
+| Back to the pause menu | B | the same as in the pause menu |
 
-The buttons:
+The rows (in the game's language):
 
-- **Apply** runs the `player` command for the picks (shown in grey under the buttons, so you can
-  type it next time). During a mission your character changes at once, where you stand (or, when
-  that cannot be done, the mission restarts with it: see *When it applies* above).
-- **Back to normal** runs `player off`.
-- **Restart mission** restarts the running mission (greyed out outside a mission).
-- **Apply at once** is `autorestart`: off, Apply only sets the character for the next level start.
+- **Class**: the classes that have costumes, without the `I` their names start with (`IVader` is *Vader*).
+  *The level's* keeps each level's own character.
+- **Costume**: the picked class's costumes, as in `variants`; *Default* is the costume the level picks.
+- **Textures**: the class's texture sets, if it has any (`_var01` is the clone trooper's 501st).
+- **Mesh**: every character body on the disc and under `mods\`. *The costume's* keeps the costume's body.
+- **Play as this character** runs the `player` command for the picks. Your character changes at once, where
+  you stand (or, when that cannot be done, the mission restarts with it: see *When it applies* above).
+  **The level's own character** is `player off`: it gives you back the character the mission is meant to be played
+  with, and is greyed out while you are playing it. **At once** is `autorestart`: at *No*, the change waits for the
+  next level start.
+- **How many** (1 to 10) and **Side** (*Default*: its class's own; *Ally*, *Neutral*, *Enemy*, *Riot*), then
+  **Spawn**: `spawn` with the picks, where the preview stands. **Remove the spawned** is `despawn`.
 
-What a command printed (the choice, or why it was refused) is in the console.
-
-**Spawn** uses the Play-as picks above (class, costume, skin and body), with **How many** (1 to 5), **Side** (*Default*: its class's own; *Ally*, *Enemy*, *Neutral*, *Riot*: as
-`spawn ... ally|enemy|neutral|riot`), **Size** and **Spawn** (`spawn`, once per character). **Remove spawned** (`despawn`) removes the
-characters you spawned in this level; their count is shown beside it.
-
-## Game tab
-
-Your character's live data and quick helpers, the game's own variables (the ones `set` changes) and
-switches, in one place.
-
-- **Levels**: a button for each [custom map](modding/custom-maps.md) beside it (`devmap <map>`). **Developer map** (`devmap`): the game restarts into an empty, lit, flat floor under the sky
-  (22,500 × 10,800 units), with nothing on it but you (Anakin; `player` picks another character); its loading screen is a plain dark one (or a custom map's own picture). Spawn
-  characters there (`spawn`) to test anything without a mission's scripts, enemies or walls in the way. The port
-  builds it as the level loads, from the bonus mission *Grievous Survival*'s own files; `restart` keeps it. How it
-  is made: [levels](research/levels.md#the-developer-map).
-- **Player**: your class and costume, position and facing, health and maximum health, and Force
-  and maximum Force (Jedi-like characters), read from your character as you play (outside a mission: none; `player`
-  in the console prints the same). **God mode**, **Infinite Force** (`infiniteforce`: your Force stays full; the game
-  has no switch for it), **Refill health**, **Max health** (100 to 1000, filled
-  at once: a clone or droid has 50, a Jedi 1000; until the mission restarts), **Size** (`scale`: 0.25 to
-  4 times your own, kept when you change character), buttons setting the
-  **Force level**, **combat skill** and **Force power level** (0 to 3: they unlock moves and powers; the
-  game's variables only set them, so the current level is not shown), and **your saber** colour
-  (`saber`: the game's, red, green, blue, purple, or any colour; yours only, at once).
-- **World**: the **time scale** (slow motion below 1, with 1/4, 1/2 and 1x buttons), **AI disabled**
-  (characters stop acting), the **HUD**'s opacity (0 hides it, for clean screenshots) and the
-  **difficulty**.
-- **Camera**: the **free camera** (`freecam`); close the menu to fly.
-- **Debug displays**: the engine's own displays (fps counter, frame profiler and memory display) and
-  its fps counter, then a **memory** line: the Xbox memory the game uses (of 128 MiB the port gives
-  it), other memory it allocated, and the characters spawned in this level.
+What a command answered (the choice, or why it was refused) is shown for a few seconds on the line under the rows,
+and in the console. Using the menu makes achievements unranked until the game is closed, as the cheats already do.
 
 ## How it works (for contributors)
 
-`src/debug/console.cpp`, `src/debug/menu.cpp`; addresses in `src/game/game.h`.
+`src/debug/console.cpp`, `src/debug/menu.cpp`, `src/debug/charmenu.cpp`, `src/game/pausemenu.cpp`; addresses in `src/game/game.h`.
 
 - The engine console object (console.cpp in the game, vtable 0x55FF58) is created at startup and kept at
   `[[0x66F7A4]+0x48]`. Its `Execute(line, echo)` (slot +0x04) splits the line, looks the first word up
@@ -377,9 +369,25 @@ switches, in one place.
 - Console tables (variables at console +0x1C, commands at +0x2B4) are hash tables of 37 buckets of
   `{value, name, next}` nodes.
 - Commands are queued and run on the game thread after a frame is presented. A line typed in the console goes
-  through `RunTyped` first (the slash, the cheats, Jedi Outcast's names); the developer menu's buttons queue
-  the port's commands as they are.
-- New port commands go in `RunPortCommand` (`src/debug/console.cpp`).
+  through `RunTyped` first (the slash, the cheats, Jedi Outcast's names); the Characters menu
+  queues the port's commands as they are.
+- New port commands go in `RunPortCommand`, those with a typed form only in `RunTyped` (`src/debug/console.cpp`);
+  `kTyped` lists what can be typed, for the suggestions.
+- The Characters menu keeps the AI off while it is up, so `/notarget` typed over it changes what the menu gives back
+  (`SetAiDisabled`).
 - The character commands (`player`, `variants`, `meshes`, `restart`, `autorestart`, `duelist`) need no
   engine console object, so they also run while it does not exist (in the menus' early life, during
-  loading). The Characters tab builds `player` commands and queues them like typed ones.
+  loading). The Characters menu builds `player` and `spawn` commands and queues them the same way.
+- The pause menu's Characters row (`pausemenu.cpp`) is added to the level's `interfc\pausescreen.xml` as it
+  loads: a copy of the Quit Mission row, its bar and its veils, one row lower, with handlers of the port's
+  own registered with the HUD. They are the game's Resume Game, bar and veil handlers with a draw of their
+  own: each frame it draws the row, and links it into the rows' Up / Down ring, only while the cheats are on.
+  Chosen, the row goes to its screen as the game's Settings row does.
+- The Characters screen (`charscreen.cpp`) is a screen of the game's menu system: the port adds it to the level's
+  list of menu screens and makes it from the game's own Settings screen as the level loads, with rows of its own.
+  `charmenu.cpp` is what the rows say and do. The game cannot draw a model inside a menu, so the preview is a real
+  character of the level, spawned neutral in front of the player and seen through a camera the port places
+  (`game::SetCameraOverride`). The level stays paused: only the preview, and for a few frames what was just spawned
+  or played, is updated (`game::UpdateWhilePaused`). The pause's blur alone is lifted while the screen is up.
+- The preview is drawn above the menu by marking its pixels in the stencil (`d3d::DrawAboveMenus`), which the menu's
+  draws then leave alone. What it has see-through, such as a lightsaber's glow, marks nothing and stays under the menu.

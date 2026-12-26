@@ -22,7 +22,7 @@ launcher. Without the game files there is nothing to play, so the launcher opens
 ## Settings
 
 Everything in [`settings.ini`](settings.md) (window, picture, graphics, frame rate, the game's language, button
-prompts), and the debug menu's switch. Every change is written at once and applies the next time the game
+prompts). Every change is written at once and applies the next time the game
 starts.
 
 ## Controls

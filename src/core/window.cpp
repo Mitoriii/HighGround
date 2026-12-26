@@ -197,7 +197,7 @@ void CaptureMouse(HWND hwnd, bool capture)
 // and its buttons stay reachable.
 LRESULT CALLBACK GameProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
-    // The debug menu takes the keyboard and mouse while it is open (F1), with the cursor free.
+    // The console takes the keyboard and mouse while it is open, with the cursor free.
     const bool menuWasOpen = debug::MenuOpen();
     LRESULT menuResult = 0;
     if (debug::MenuWindowMessage(hwnd, msg, wParam, lParam, &menuResult)) {

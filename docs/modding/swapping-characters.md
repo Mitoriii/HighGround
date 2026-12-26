@@ -1,7 +1,7 @@
 # Swapping characters
 
 To **play** as another character, in another costume or in another character's body, no files are
-needed: the debug menu's Characters tab and `player` command do it
+needed: the pause menu's Characters menu and the `player` command do it
 ([playing as another character](../debug-menu.md#playing-as-another-character)), and a mesh of your
 own under `mods\meshes\chars\<folder>\` can be worn the same way. This page is about replacing a
 character's model **in the game's files**, which changes it everywhere it appears (NPCs and

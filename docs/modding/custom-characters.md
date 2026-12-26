@@ -1,8 +1,8 @@
 # Custom characters
 
 A mod can add a character of its own: a new character class (for example `ILuke`) that the game creates wherever
-it creates characters by name, beside the game's own (nobody is replaced). It shows up in the debug menu's
-Characters tab (play as it, spawn it), in the console (`player ILuke`, `spawn ILuke enemy`), on the
+it creates characters by name, beside the game's own (nobody is replaced). It shows up in the pause menu's
+Characters menu (play as it, spawn it), in the console (`player ILuke`, `spawn ILuke enemy`), on the
 [Versus select screen](#on-the-versus-select-screen), and a level can place it as an
 object.
 
