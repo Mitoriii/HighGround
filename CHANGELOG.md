@@ -15,6 +15,12 @@ What changed in each release of HighGround, newest first. Downloads are on the
   **Check for update**, and does not tick the Start menu shortcut.
 - **The Windows download says so in its name:** `HighGround-<version>-Windows-x64.zip`.
 
+### Linux
+
+- **No more AppImage.** It only ran the Windows program through Proton, which RecompLauncher does not accept as a Linux
+  download. Linux and the Steam Deck use the Windows `.zip` through Proton, with RecompLauncher or Steam. If you
+  used the AppImage, see [how to keep your saves](https://github.com/Mitoriii/HighGround/blob/main/docs/linux.md#coming-from-the-appimage-of-030).
+
 ### Console
 
 - **`/cg_draw2D` and `/cg_drawFPS` work anywhere,** without the cheats: in a mission, in Versus, in a cutscene
