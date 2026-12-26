@@ -354,6 +354,17 @@ private:
     uint32_t m_rootSector = 0, m_rootSize = 0;
 };
 
+// A line of the log for a file about to be copied.
+void LogFile(SetupProgress& p, const std::wstring& path, uint32_t bytes)
+{
+    wchar_t size[32];
+    if (bytes >= 1 << 20)
+        swprintf_s(size, L"  (%.1f MB)", bytes / 1048576.0);
+    else
+        swprintf_s(size, L"  (%u KB)", (bytes + 1023) / 1024);
+    p.Log(path + size);
+}
+
 bool ExtractIso(const std::wstring& image, const std::wstring& target, SetupProgress& p)
 {
     p.SetStatus(Tw("Reading the disc image..."));
@@ -402,14 +413,7 @@ bool ExtractIso(const std::wstring& image, const std::wstring& target, SetupProg
             continue;
         }
         p.SetStatus(Tw("Copying game files...") + L"\n" + f.path);
-        {
-            wchar_t size[32];
-            if (f.size >= 1 << 20)
-                swprintf_s(size, L"  (%.1f MB)", f.size / 1048576.0);
-            else
-                swprintf_s(size, L"  (%u KB)", (f.size + 1023) / 1024);
-            p.Log(f.path + size);
-        }
+        LogFile(p, f.path, f.size);
         HANDLE h = CreateFileW(out.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (h == INVALID_HANDLE_VALUE) {
             p.error = Tw("Could not write {0}", { out });
@@ -431,6 +435,101 @@ bool ExtractIso(const std::wstring& image, const std::wstring& target, SetupProg
             p.error = Tw("Could not copy {0} (the disc image may be damaged, or the drive is full).", { f.path });
             return false;
         }
+    }
+    return !p.cancel;
+}
+
+// --- Extracted folder ---------------------------------------------------------------------------
+
+// What `dir` holds, folders before their files' own. False when a folder in it cannot be read.
+bool ListFolder(const std::wstring& dir, const std::wstring& prefix, std::vector<IsoFile>& files)
+{
+    WIN32_FIND_DATAW found;
+    HANDLE h = FindFirstFileW((dir + L"\\" + prefix + L"*").c_str(), &found);
+    if (h == INVALID_HANDLE_VALUE)
+        return false;
+    bool ok = true;
+    do {
+        const std::wstring name = found.cFileName;
+        if (name == L"." || name == L".." || (found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT))
+            continue;
+        const bool directory = (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+        files.push_back({ prefix + name, 0, directory ? 0 : found.nFileSizeLow, directory });
+        if (directory)
+            ok = ListFolder(dir, prefix + name + L"\\", files);
+    } while (ok && FindNextFileW(h, &found));
+    FindClose(h);
+    return ok;
+}
+
+// One file of CopyGameFolder, for the progress of its copy.
+struct FolderCopy {
+    SetupProgress* p;
+    uint64_t before; // copied by the files before this one
+};
+
+DWORD CALLBACK FolderCopied(LARGE_INTEGER, LARGE_INTEGER done, LARGE_INTEGER, LARGE_INTEGER, DWORD, DWORD, HANDLE, HANDLE,
+    LPVOID data)
+{
+    const FolderCopy& copy = *static_cast<const FolderCopy*>(data);
+    copy.p->done = copy.before + uint64_t(done.QuadPart);
+    return copy.p->cancel ? PROGRESS_CANCEL : PROGRESS_CONTINUE;
+}
+
+// The same as ExtractIso, from a folder the player already extracted their disc image to.
+bool CopyGameFolder(const std::wstring& folder, const std::wstring& target, SetupProgress& p)
+{
+    p.SetStatus(Tw("Checking the game..."));
+    XbeFile xbe;
+    std::string error;
+    if (!xbe.Load(folder + L"\\default.xbe", error)) {
+        p.error = Tw("This folder does not contain the game (no default.xbe).");
+        p.wrongImage = true;
+        return false;
+    }
+    game::Release release;
+    if (!game::FindRelease(xbe.Md5Hex(), &release)) {
+        p.error = Tw("This folder has a different version of the game. Supported: {0}.", { game::kSupportedReleases });
+        p.wrongImage = true;
+        return false;
+    }
+    LOG_INFO("Setup: %s release", game::ReleaseName(release));
+    {
+        const std::string name = game::ReleaseName(release);
+        p.Log(L"Release: " + std::wstring(name.begin(), name.end()));
+    }
+    // Listed before anything is written, so a target inside the folder is not copied into itself.
+    std::vector<IsoFile> files;
+    if (!ListFolder(folder, L"", files)) {
+        p.error = Tw("Could not read {0}", { folder });
+        return false;
+    }
+    uint64_t total = 0;
+    for (const IsoFile& f : files)
+        total += f.size;
+    p.done = 0;
+    p.total = total;
+    CreateDirectoryW(target.c_str(), nullptr);
+    uint64_t before = 0;
+    for (const IsoFile& f : files) {
+        if (p.cancel)
+            return false;
+        const std::wstring out = target + L"\\" + f.path;
+        if (f.directory) {
+            CreateDirectoryW(out.c_str(), nullptr);
+            continue;
+        }
+        p.SetStatus(Tw("Copying game files...") + L"\n" + f.path);
+        LogFile(p, f.path, f.size);
+        FolderCopy copy = { &p, before };
+        if (!CopyFileExW((folder + L"\\" + f.path).c_str(), out.c_str(), &FolderCopied, &copy, nullptr, 0)) {
+            if (!p.cancel)
+                p.error = Tw("Could not copy {0} (it may be damaged, or the drive is full).", { f.path });
+            return false;
+        }
+        SetFileAttributesW(out.c_str(), FILE_ATTRIBUTE_NORMAL); // files copied from a disc are read-only
+        before += f.size;
+        p.done = before;
     }
     return !p.cancel;
 }
@@ -496,20 +595,23 @@ std::wstring ExePath()
     return exe;
 }
 
-// Copies the game files from `image` (a disc image, or an archive containing one) into `gameData`,
-// through GameData.partial so that a setup cut short never looks finished. Sets p.ok, or p.error.
+// Copies the game files from `image` (a disc image, an archive containing one, or the folder one was extracted
+// to) into `gameData`, through GameData.partial so that a setup cut short never looks finished. Sets p.ok, or
+// p.error.
 void InstallFiles(const std::wstring& exeDir, const std::wstring& gameData, const std::wstring& image, SetupProgress& p)
 {
     const std::wstring partial = gameData + L".partial", unpackDir = exeDir + L"\\cache\\setup";
     DeleteTree(partial);
+    const DWORD attributes = GetFileAttributesW(image.c_str());
+    const bool folder = attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);
     std::wstring iso = image;
-    if (!EndsWith(image, L".iso") && !EndsWith(image, L".xiso")) {
+    if (!folder && !EndsWith(image, L".iso") && !EndsWith(image, L".xiso")) {
         CreateDirectoryW((exeDir + L"\\cache").c_str(), nullptr);
         iso = UnpackArchive(image, unpackDir, p);
         if (iso.empty())
             return;
     }
-    if (!ExtractIso(iso, partial, p))
+    if (folder ? !CopyGameFolder(image, partial, p) : !ExtractIso(iso, partial, p))
         return;
     p.SetStatus(Tw("Checking the game files..."));
     XbeFile xbe;

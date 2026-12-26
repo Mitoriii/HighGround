@@ -55,6 +55,12 @@ bool ColouredButton(const char* label, const ImVec2& size, ImU32 base, ImU32 hov
 
 } // namespace
 
+bool StartedByRecompLauncher()
+{
+    wchar_t value[8] = {};
+    return GetEnvironmentVariableW(L"RECOMPLAUNCHER", value, DWORD(std::size(value))) != 0 && wcscmp(value, L"1") == 0;
+}
+
 bool AccentButton(const char* label, const ImVec2& size)
 {
     return ColouredButton(label, size, IM_COL32(34, 112, 214, 255), IM_COL32(58, 150, 255, 255),
@@ -453,6 +459,10 @@ void UpdatesClose()
 // Under the version, at the foot of the sidebar: the button, then what it found.
 void UpdateLine()
 {
+    if (StartedByRecompLauncher()) {
+        MutedText(T("RecompLauncher keeps this up to date."));
+        return;
+    }
     const Update state = g_Update;
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(S(10), S(4)));
     ImGui::BeginDisabled(state == Update::Asking);
