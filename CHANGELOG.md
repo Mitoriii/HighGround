@@ -5,6 +5,16 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ## [Unreleased]
 
+### RecompLauncher
+
+- **More of the game's settings on its RecompLauncher page:** the key bindings, the mouse sensitivity, the game's
+  language, Xbox or PlayStation button prompts, and the shape and HUD of true widescreen.
+- **An extracted disc image works too:** choose the folder that has `default.xbe`, in RecompLauncher or with
+  `swrots.exe --install <folder>`. A full disc image is compared with the known good copies.
+- **Updates are left to RecompLauncher** when the game is started from it: HighGround's own launcher then has no
+  **Check for update**, and does not tick the Start menu shortcut.
+- **The Windows download says so in its name:** `HighGround-<version>-Windows-x64.zip`.
+
 ### Console
 
 - **`/cg_draw2D` and `/cg_drawFPS` work anywhere,** without the cheats: in a mission, in Versus, in a cutscene

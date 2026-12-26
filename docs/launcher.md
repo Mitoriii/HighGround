@@ -54,7 +54,8 @@ and what a mod says about itself is shown as its author wrote it.
 
 The version is at the foot of the menu. **Check for update** asks GitHub for the project's latest release and
 compares; when there is a newer one, the button opens its page. Nothing is checked or downloaded unless you
-press it.
+press it. Started from [RecompLauncher](install.md#recomplauncher), which installs the updates itself, the launcher
+says so instead of showing the button.
 
 ## Mods
 

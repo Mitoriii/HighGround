@@ -5,6 +5,8 @@
 HighGround is not an emulator: the game's own code runs directly on your PC, and the parts of the Xbox it
 relied on (its kernel, Direct3D, audio and controllers) are replaced by native Windows code.
 
+<a href="https://recomplauncher.com/game/highground"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 > **You need your own copy of the game.** This project contains no game code, art, audio or other game data.
 
 > **Status: early development.** The game boots, plays its movies and menus, and is playable through level

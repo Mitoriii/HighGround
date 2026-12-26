@@ -27,7 +27,7 @@ std::thread g_Thread;
 
 std::wstring g_Image;                  // the disc image chosen
 bool g_ImageFromCommandLine = false;
-bool g_StartMenu = true, g_Desktop = false;
+bool g_StartMenu = !StartedByRecompLauncher(), g_Desktop = false;
 UninstallOptions g_Uninstall;
 
 // The last job's outcome, shown until the next one.
