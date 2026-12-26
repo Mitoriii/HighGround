@@ -5,6 +5,11 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ## [Unreleased]
 
+### Console
+
+- **`/cg_draw2D` and `/cg_drawFPS` work anywhere,** without the cheats: in a mission, in Versus, in a cutscene
+  and in the menus. They do not make achievements unranked.
+
 ### Characters menu
 
 - **A Characters menu in the pause menu.** With the console's cheats on, a story mission's pause menu has a

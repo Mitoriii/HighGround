@@ -280,6 +280,8 @@ void Help(uint8_t* console)
     Print(LineKind::Output, "  /help                    this list");
     Print(LineKind::Output, "  /clear                   empties the console");
     Print(LineKind::Output, "  /screenshot [name]       saves the game's picture (without the console) to screenshots");
+    Print(LineKind::Output, "  /cg_draw2D [<0-1>]       the HUD: 0 hides it, 1 shows it, between the two it is see-through");
+    Print(LineKind::Output, "  /cg_drawFPS [1|0]        the frame rate, with the engine's debug displays");
     Print(LineKind::Output, "  /quit                    closes the game");
     Print(LineKind::Port, "Cheats (%s):", g_Cheats ? "on" : "off");
     Print(LineKind::Output, "  /god                     you take no damage (again: back to normal)");
@@ -309,8 +311,6 @@ void Help(uint8_t* console)
     Print(LineKind::Output, "  /map_restart             restarts the mission");
     Print(LineKind::Output, "  /timescale [<speed>]     the game's speed: 1 normal, 0.5 half");
     Print(LineKind::Output, "  /g_spskill [<0-3>]       the difficulty");
-    Print(LineKind::Output, "  /cg_draw2D [<0-1>]       the HUD: 0 hides it, 1 shows it, between the two it is see-through");
-    Print(LineKind::Output, "  /cg_drawFPS [1|0]        the frame rate, with the engine's debug displays");
     Print(LineKind::Output, "  /debugdisplays [1|0]     the engine's debug displays (frame profiler, memory)");
     Print(LineKind::Output, "  /viewpos                 who you are, where, and your health and Force");
     Print(LineKind::Output, "  /meminfo                 the memory the game uses");
@@ -1235,8 +1235,8 @@ const struct TypedCommand {
     { "map_restart", false, "  restarts the mission" },
     { "timescale", false, "[<speed>]   the game's speed: 1 normal, 0.5 half" },
     { "g_spskill", false, "[<0-3>]   the difficulty" },
-    { "cg_draw2d", false, "[<0-1>]   the HUD: 0 hides it, 1 shows it, between the two it is see-through" },
-    { "cg_drawfps", false, "[1|0]   the frame rate, with the engine's debug displays" },
+    { "cg_draw2d", true, "[<0-1>]   the HUD: 0 hides it, 1 shows it, between the two it is see-through" },
+    { "cg_drawfps", true, "[1|0]   the frame rate, with the engine's debug displays" },
     { "debugdisplays", false, "[1|0]   the engine's debug displays (frame profiler, memory)" },
     { "viewpos", false, "  who you are, where, and your health and Force" },
     { "meminfo", false, "  the memory the game uses" },
