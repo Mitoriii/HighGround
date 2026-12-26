@@ -27,7 +27,13 @@ Always available:
 | `/help` (or `/cmdlist`) | lists the commands, and every command the game registered |
 | `/clear` | empties the console |
 | `/screenshot [name]` | saves the game's picture, without the console, to `screenshots\<name>.png` (no name: the date and time) |
+| `/cg_draw2D [<0-1>]` | the HUD (the game's `hud`, Jedi Outcast's `cg_draw2D`): 0 hides it, for clean screenshots, 1 shows it, between the two it is see-through; alone, shows the value |
+| `/cg_drawFPS [1\|0]` | the engine's frame rate counter (Jedi Outcast's `cg_drawFPS`), with the debug displays it is part of; alone, turns it on or off |
 | `/quit` | closes the game |
+
+These work anywhere, without the cheats: in a mission, in Versus, in a cutscene and in the menus (in the very first
+moments of the game, before its menus are up, the two `/cg_draw` commands answer that they are not available yet).
+They leave achievements ranked.
 
 With the cheats on. The first column is what Jedi Outcast calls it, where it has such a command:
 
@@ -48,8 +54,6 @@ With the cheats on. The first column is what Jedi Outcast calls it, where it has
 | `/playermodel [<class>\|- [<costume>] [skin <set>] [mesh <mesh>\|off]\|off]` | `playermodel` | plays story levels as another character, costume, texture set or body (see below) |
 | `/timescale [<speed>]` | `timescale` | the game's speed: 1 normal, 0.5 half |
 | `/g_spskill [<0-3>]` | `g_spskill` | the difficulty (the game's `difficultyLevel`); alone, shows it |
-| `/cg_draw2D [<0-1>]` | `cg_draw2D` | the HUD (the game's `hud`): 0 hides it, for clean screenshots, 1 shows it, between the two it is see-through; alone, shows the value |
-| `/cg_drawFPS [1\|0]` | `cg_drawFPS` | the engine's frame rate counter, with the debug displays it is part of; alone, turns it on or off |
 | `/debugdisplays [1\|0]` | | the engine's debug displays: frame profiler and memory; alone, turns them on or off |
 | `/viewpos` | `viewpos` | your class and costume, position and facing, health and Force |
 | `/meminfo` | `meminfo` | the Xbox memory the game uses (of the 128 MiB the port gives it), other memory it allocated, and the characters spawned in this level |

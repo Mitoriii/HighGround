@@ -5,6 +5,21 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ## [Unreleased]
 
+### RecompLauncher
+
+- **More of the game's settings on its RecompLauncher page:** the key bindings, the mouse sensitivity, the game's
+  language, Xbox or PlayStation button prompts, and the shape and HUD of true widescreen.
+- **An extracted disc image works too:** choose the folder that has `default.xbe`, in RecompLauncher or with
+  `swrots.exe --install <folder>`. A full disc image is compared with the known good copies.
+- **Updates are left to RecompLauncher** when the game is started from it: HighGround's own launcher then has no
+  **Check for update**, and does not tick the Start menu shortcut.
+- **The Windows download says so in its name:** `HighGround-<version>-Windows-x64.zip`.
+
+### Console
+
+- **`/cg_draw2D` and `/cg_drawFPS` work anywhere,** without the cheats: in a mission, in Versus, in a cutscene
+  and in the menus. They do not make achievements unranked.
+
 ### Characters menu
 
 - **A Characters menu in the pause menu.** With the console's cheats on, a story mission's pause menu has a
@@ -38,6 +53,16 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 - **A boss's bars in one piece in true widescreen.** With the player's experience bar long enough (Anakin against
   Serra, for one), the end of the frame around the boss's bars was drawn apart from it, near the middle of the screen.
+
+### Mods
+
+- **Weapon sounds for custom characters.** A `[WeaponSounds]` section in a character's file gives its weapon its
+  own swings, blows, blocks and more, from `.wav` files; other duelists keep the game's. See
+  [Custom characters](https://github.com/Mitoriii/HighGround/blob/main/docs/modding/custom-characters.md).
+- **A second weapon of its own for custom characters.** `HiltLeft=` in a character's file gives the saber in its left
+  hand another hilt than the right one's, on a duelist with two (Serra Keto's moves).
+- **Choosing an arena after a duel on a custom map no longer crashes the game now and then.** The arena screen
+  looked up the last arena played before the custom maps were on its list.
 
 ### Sound
 

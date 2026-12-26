@@ -44,6 +44,7 @@
 #include "game/resources.h"
 #include "game/roster.h"
 #include "game/versus.h"
+#include "game/weaponsounds.h"
 #include "game/widescreen.h"
 #include "d3d/d3d.h"
 #include "input/controls.h"
@@ -184,6 +185,7 @@ static void StartGame(const void* launchData)
     game::InstallClassSetup();
     game::InstallCustomCharacters(g_Boot.paths.mods, g_Boot.paths.gameData, g_Boot.paths.cache);
     game::InstallBorrowedMoves();
+    game::InstallWeaponSounds();
     game::InstallVersus();
     game::InstallRoster();
     game::InstallAnimationAliases();

@@ -1,9 +1,9 @@
 #pragma once
 // Game setup: fills GameData\ from the player's own disc image, and removes it again.
 //
-// Accepts an Xbox disc image (.iso: an XISO, or a full Redump-style image) or
+// Accepts an Xbox disc image (.iso: an XISO, or a full Redump-style image),
 // an archive containing one (.7z/.zip/.rar, unpacked with Windows' built-in
-// tar.exe). The game files are extracted to GameData\, the executable is
+// tar.exe), or the folder a disc image was extracted to. The game files are extracted to GameData\, the executable is
 // checked against the supported release, and the game's icon is created.
 // The launcher (src/launcher) runs these on a worker thread and shows their progress.
 
@@ -59,7 +59,7 @@ struct UninstallOptions {
 // Removes the game files and what `options` names. Sets p.ok or p.error, then p.finished.
 void UninstallGame(const std::wstring& exeDir, const UninstallOptions& options, SetupProgress& p);
 
-// The same setup without a window or questions, for launchers (`swrots.exe --prepare --install=<image>`):
+// The same setup without a window or questions, for launchers (`swrots.exe --prepare --install=<image or folder>`):
 // prints `progress <0-1> <text>` lines on standard output, `progress 1 Already built` when GameData is
 // already installed (the image is then not needed), and `wrong-input game <reason>` when the image is not the
 // supported release. Returns the process exit code: 0 when the game files are installed.

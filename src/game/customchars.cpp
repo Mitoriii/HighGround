@@ -20,6 +20,7 @@
 #include <sstream>
 #include <utility>
 
+#include "audio/audio.h"
 #include "core/log.h"
 #include "core/modroots.h"
 #include "core/patch.h"
@@ -415,8 +416,14 @@ void __cdecl ApplyBlades(uint8_t* character)
     // its own hilt (a single blade's: a double-bladed one keeps the double hilt the blades need)
     if (!custom->hilt.empty() && custom->blades != 2 && !first[0])
         AssignString(first + 4, custom->hilt.c_str());
+    // its second saber's own (HiltLeft=), last: on a base with two sabers, or a second one given below
+    const auto leftHilt = [&] {
+        const char* its = *reinterpret_cast<const char**>(second + 4);
+        if (!custom->hiltLeft.empty() && its && *its && !second[0])
+            AssignString(second + 4, custom->hiltLeft.c_str());
+    };
     if (!custom->blades)
-        return;
+        return leftHilt();
     const char* hilt = *reinterpret_cast<const char**>(first + 4);
     const bool hadDouble = first[0] != 0;
     if (custom->blades == 2) {
@@ -436,6 +443,7 @@ void __cdecl ApplyBlades(uint8_t* character)
     second[0] = 0; // dual: a second saber like the first, in the other hand
     AssignString(second + 4, *reinterpret_cast<const char**>(first + 4));
     std::memcpy(second + 8, first + 8, 12);
+    leftHilt();
 }
 
 // The Jedi set-up (0x2814C0, thiscall () -> bool: the sabers made, then the Force set to a constant, +0xA40 and its
@@ -1378,9 +1386,13 @@ void ReadCharactersIn(const std::wstring& mods, std::vector<std::wstring>& seen)
                 LOG_WARN("Custom characters: %ls: Intro=%s is not a duelist with an intro of its own", found.cFileName,
                     intro.c_str());
         }
-        c.hilt = Profile(file, L"Hilt");
-        if (!c.hilt.empty() && _strnicmp(c.hilt.c_str(), "Meshes", 6) != 0) // "lsaberluke\lsaberluke" alone too
-            c.hilt = "Meshes\\Weapons\\" + c.hilt;
+        const auto readHilt = [&](const wchar_t* key) {
+            const std::string hilt = Profile(file, key);
+            return hilt.empty() || _strnicmp(hilt.c_str(), "Meshes", 6) == 0 ? hilt // "lsaberluke\lsaberluke" alone too
+                : "Meshes\\Weapons\\" + hilt;
+        };
+        c.hilt = readHilt(L"Hilt");
+        c.hiltLeft = readHilt(L"HiltLeft");
         const std::string blades = Profile(file, L"Blades");
         c.blades = _stricmp(blades.c_str(), "single") == 0 ? 1 : _stricmp(blades.c_str(), "double") == 0 ? 2
             : _stricmp(blades.c_str(), "dual") == 0 ? 3 : 0;
@@ -1440,6 +1452,27 @@ void ReadCharactersIn(const std::wstring& mods, std::vector<std::wstring>& seen)
             };
             readVoice(L"Voice", c.voice);
             readVoice(L"Voice2", c.voice2);
+        }
+        // its weapon's sounds: [WeaponSounds] <game sound>=<file> <file> ..., the files characters\<name>\sounds\<file>.wav
+        {
+            const std::wstring folder = file.substr(0, file.size() - 4) + L"\\sounds\\";
+            wchar_t keys[2048] = {};
+            GetPrivateProfileStringW(L"WeaponSounds", nullptr, L"", keys, 2048, file.c_str());
+            for (const wchar_t* k = keys; *k; k += wcslen(k) + 1) {
+                WeaponSound sound;
+                for (const wchar_t* ch = k; *ch; ++ch)
+                    sound.name += char(*ch < 128 ? *ch : '?');
+                std::istringstream words(ProfileIn(file, L"WeaponSounds", k));
+                std::string word, error;
+                while (words >> word) {
+                    if (const audio::Sample* s = audio::LoadSample(folder + std::wstring(word.begin(), word.end()) + L".wav", error))
+                        sound.samples.push_back(s);
+                    else
+                        LOG_WARN("Custom characters: %s's weapon sound %s: %s", c.className.c_str(), word.c_str(), error.c_str());
+                }
+                if (!sound.samples.empty())
+                    c.weaponSounds.push_back(std::move(sound));
+            }
         }
         LOG_INFO("Custom characters: %s (%s, from %s), from characters\\%s", c.className.c_str(), c.name.c_str(),
             c.base.c_str(), source.c_str());
@@ -1783,6 +1816,23 @@ void BuildVoiceArchive(const std::wstring& mods, const std::wstring& gameData, c
 void ForgetStaleBindings(const std::wstring& cache)
 {
     ForgetStaleYodaBindings(cache);
+}
+
+const CustomCharacter* CustomSoundOwner(const uint8_t* object)
+{
+    __try {
+        for (uint8_t* c : g_Made) {
+            if (!IsLiveObject(c))
+                continue;
+            if (c == object)
+                return CustomCharacterOf(c);
+            for (int i = 0; i < 4; ++i)
+                if (*reinterpret_cast<uint8_t**>(c + kCharacterWeapons + i * 0x20) == object)
+                    return CustomCharacterOf(c);
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+    return nullptr;
 }
 
 void InstallCustomCharacters(const std::wstring& mods, const std::wstring& gameData, const std::wstring& cache)
