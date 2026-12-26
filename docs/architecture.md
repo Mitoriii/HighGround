@@ -95,7 +95,7 @@ to trap loudly, except pure computation that is safe to run as-is (`SDK_PASSTHRO
 - `aliases.cpp`: sequences added to a character class's animation alias list (which of its own
   animations it plays for a sequence it inherits): Yoda's blocks against duelists, which otherwise
   play Anakin's and leave him floating.
-- `characters.cpp`: what the player is (`player`, the Characters tab): its class, costume, texture
+- `characters.cpp`: what the player is (`player`, the Characters menu): its class, costume, texture
   set and body, from the game's per-class costume lists; class names the game knows; HUD portraits
   of characters a level did not expect. A change restarts the running mission
   (`kernel::RestartMission`, an in-process reboot with the launch data the game started with). See
@@ -107,9 +107,11 @@ to trap loudly, except pure computation that is safe to run as-is (`SDK_PASSTHRO
 - `freecam.cpp`: the free camera: the master camera's placement replaced by a flown one, the
   renderer's view and field of view kept free of the game's camera effects, player 1's input held
   back from the game meanwhile (`input.cpp`). Nothing changes outside a flight.
-- `src/debug/`: the debug menu (Dear ImGui: the Console, Characters and Game tabs) and the
+- `src/debug/`: the console (Dear ImGui), the Characters menu, and the
   bridge to the game's own console, whose window and output the retail build left out. See
-  [debug menu](debug-menu.md).
+  [console and Characters menu](debug-menu.md).
+- `pausemenu.cpp`: the pause menu's Characters row, added to the level's pause screen as it loads and shown
+  only while the cheats are on.
 
 ## The window (`src/core/window.cpp`)
 

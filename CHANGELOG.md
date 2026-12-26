@@ -5,6 +5,35 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ## [Unreleased]
 
+### Characters menu
+
+- **A Characters menu in the pause menu.** With the console's cheats on, a story mission's pause menu has a
+  **Characters** row under Quit Mission. It opens a screen in the game's own style, like Settings, to pick a
+  class, a costume, a texture set and a body with a **preview of the character** standing in front of yours, then
+  to play as it or spawn it (how many, on which side); B goes back to the pause menu. The game stays paused
+  meanwhile, and the preview is drawn above the menu. It replaces the developer
+  menu's Characters tab. See
+  [Console and Characters menu](https://github.com/Mitoriii/HighGround/blob/main/docs/debug-menu.md#characters-menu).
+- **`/npc spawn` takes a count and a side.** `/npc spawn ICloneTrooper 5 ally` spawns five at once (up to 10);
+  the side is `default` (the class's own, when none is given), `ally`, `neutral`, `enemy` or `riot`. A number
+  alone is now the count: a costume by its number is written `costume 2`.
+- **The developer menu is gone, its actions are console commands**, under Jedi Outcast's names where it has them:
+  `/notarget` (the other characters stop acting), `/give health <100-1000>` (your maximum health), `/g_spskill`
+  (difficulty), `/cg_draw2D` (HUD), `/cg_drawFPS` (frame rate), `/debugdisplays`, `/viewpos` (who and where you are,
+  your health and Force) and `/meminfo` (memory use). The others were there already: `/god`, `/infiniteforce`,
+  `/scale`, `/setforceall`, `/setsaberoffense`, `/sabercolor`, `/timescale`, `/freecam` and `/devmap`.
+  `[Debug] DebugMenu` and `MenuKey` are gone too, with the launcher's *Debug menu* switch. Every level's
+  optional moves are now loaded with the cheats on, or with `[Debug] OptionalMoves=1`.
+- **The console's switches take 1 or 0** instead of on or off, as `/helpusobi` does: `/freecam 1`,
+  `/infiniteforce 1`, `/autorestart 0`.
+- **`/npc remove` no longer crashes the game now and then.** A removed character could stay in the level's own list
+  as an empty entry, and the game stopped a moment later.
+- **Changing the character several times in a mission no longer crashes the game.** Each change could break the
+  list of what stands in the player's room, and the game stopped a few changes later. Choosing the character you are
+  already playing now does nothing.
+- **The console's commands work in every mission.** In some, such as the Jedi Temple duel with Serra Keto, the game
+  was taken to be in a cutscene all along, and `/npc`, `/god` and others were refused.
+
 ## [0.3.0] - 2026-12-25
 
 Achievements through RecompLauncher, an AppImage for Linux and the Steam Deck, the right voices for modded

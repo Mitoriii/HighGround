@@ -113,6 +113,7 @@ bool g_HaveGameView = false;
 Matrix g_GameView = {};             // the master camera's latest placement from the game
 Matrix g_ShownView = {};            // the same as shown (adjusted, see SetCameraAdjuster)
 CameraAdjuster g_Adjuster = nullptr;
+CameraAdjuster g_Override = nullptr; // the Characters menu's (SetCameraOverride)
 bool g_Adjusted = false;            // g_ShownView was adjusted last time
 float g_GameFov = 0.0f;             // the field of view the game gave the renderer (below)
 bool g_HaveGameFov = false;
@@ -195,7 +196,10 @@ void __fastcall SetTransformHook(void* camera, void* edx, const Matrix* transfor
         if (transform && !again)
             g_ShownView = *transform;
         g_Adjusted = false;
-        const bool adjusted = transform && !again && g_Adjuster && g_Adjuster(&g_ShownView.m[0][0], g_HaveGameFov ? g_GameFov : 0.0f);
+        const float fov = g_HaveGameFov ? g_GameFov : 0.0f;
+        bool adjusted = transform && !again && g_Adjuster && g_Adjuster(&g_ShownView.m[0][0], fov);
+        if (transform && !again && g_Override && g_Override(&g_ShownView.m[0][0], fov))
+            adjusted = true;
         if (adjusted) {
             g_Adjusted = true;
             g_OriginalSetTransform(camera, edx, &g_ShownView);
@@ -280,6 +284,11 @@ char __fastcall RenderFovHook(void* renderer, void* edx, float fov)
 void SetCameraAdjuster(CameraAdjuster adjuster)
 {
     g_Adjuster = adjuster;
+}
+
+void SetCameraOverride(CameraAdjuster adjuster)
+{
+    g_Override = adjuster;
 }
 
 void InstallFreeCamera()

@@ -14,5 +14,8 @@ bool FreeCameraOn();
 // with the game's placement and the field of view; true when it changed `rows`. Null for none.
 using CameraAdjuster = bool (*)(float rows[16], float fov);
 void SetCameraAdjuster(CameraAdjuster adjuster);
+// A second adjustment of the same kind, made after that one and outside a flight too: the Characters menu's view
+// of its preview. Null for none.
+void SetCameraOverride(CameraAdjuster adjuster);
 
 } // namespace swrots::game

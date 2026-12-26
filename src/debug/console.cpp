@@ -17,6 +17,8 @@
 #include "core/patch.h"
 #include "core/window.h"
 #include "d3d/recorder.h"
+#include "debug/charmenu.h"
+#include "debug/menu.h"
 #include "game/achievements.h"
 #include "game/freecam.h"
 #include "game/game.h"
@@ -34,6 +36,23 @@ namespace swrots::debug {
 namespace {
 
 constexpr size_t kMaxLines = 4000;
+// spawn: how many characters at a time, and how far apart (one is about 70 tall)
+constexpr int kMaxSpawnCount = 10;
+constexpr float kSpawnSpacing = 60.0f;
+// give health <amount>: a clone or droid has 50, a Jedi 1000
+constexpr int kLeastMaxHealth = 100, kMostMaxHealth = 1000;
+
+// A command's switch, `<command> [1|0]`: 1 or 0, or none to flip what it is now. False for anything else.
+bool ReadSwitch(const std::vector<std::string>& words, bool now, bool& on)
+{
+    if (words.size() == 1)
+        on = !now;
+    else if (words.size() == 2 && (words[1] == "1" || words[1] == "0"))
+        on = words[1] == "1";
+    else
+        return false;
+    return true;
+}
 
 // The custom maps' ids, for the console's help ("none" without any).
 std::string CustomMapList()
@@ -265,14 +284,17 @@ void Help(uint8_t* console)
     Print(LineKind::Port, "Cheats (%s):", g_Cheats ? "on" : "off");
     Print(LineKind::Output, "  /god                     you take no damage (again: back to normal)");
     Print(LineKind::Output, "  /give <health|force|all> fills your health, your Force, or both");
-    Print(LineKind::Output, "  /infiniteforce [on|off]  your Force stays full");
+    Print(LineKind::Output, "  /give health <100-1000>  your maximum health, filled (until the mission restarts)");
+    Print(LineKind::Output, "  /notarget [1|0]          the other characters stop acting");
+    Print(LineKind::Output, "  /infiniteforce [1|0]     your Force stays full");
     Print(LineKind::Output, "  /kill                    your character falls at once");
     Print(LineKind::Output, "  /setforceall <0-3>       your Force powers' level");
     Print(LineKind::Output, "  /setsaberoffense <0-3>   your combat moves' level");
     Print(LineKind::Output, "  /sabercolor <red|green|blue|purple|<r> <g> <b>|off>  your saber's colour");
     Print(LineKind::Output, "  /scale [<size>] [spawned]  your size (or the last spawned character's), 1 being its own");
-    Print(LineKind::Output, "  /npc spawn <class> [<costume>] [skin <set>] [mesh <mesh>] [ally|enemy|neutral|riot]");
-    Print(LineKind::Output, "                           [scale <size>]: a character in front of you");
+    Print(LineKind::Output, "  /npc spawn <class> [<count>] [default|ally|neutral|enemy|riot] [costume <costume>] [skin <set>]");
+    Print(LineKind::Output, "                           [mesh <mesh>] [scale <size>]: characters in front of you (1 to %d;", kMaxSpawnCount);
+    Print(LineKind::Output, "                           default: the side its class has in the game)");
     Print(LineKind::Output, "  /npc kill all            every other character of the level falls");
     Print(LineKind::Output, "  /npc remove              removes the characters you spawned");
     Print(LineKind::Output, "  /npc list                every character of the level");
@@ -286,12 +308,18 @@ void Help(uint8_t* console)
     Print(LineKind::Output, "                           or a custom map on it (mods/maps; now: %s)", CustomMapList().c_str());
     Print(LineKind::Output, "  /map_restart             restarts the mission");
     Print(LineKind::Output, "  /timescale [<speed>]     the game's speed: 1 normal, 0.5 half");
-    Print(LineKind::Output, "  /freecam [on|off]        free camera: fly the view, the player stands still");
+    Print(LineKind::Output, "  /g_spskill [<0-3>]       the difficulty");
+    Print(LineKind::Output, "  /cg_draw2D [<0-1>]       the HUD: 0 hides it, 1 shows it, between the two it is see-through");
+    Print(LineKind::Output, "  /cg_drawFPS [1|0]        the frame rate, with the engine's debug displays");
+    Print(LineKind::Output, "  /debugdisplays [1|0]     the engine's debug displays (frame profiler, memory)");
+    Print(LineKind::Output, "  /viewpos                 who you are, where, and your health and Force");
+    Print(LineKind::Output, "  /meminfo                 the memory the game uses");
+    Print(LineKind::Output, "  /freecam [1|0]           free camera: fly the view, the player stands still");
     Print(LineKind::Output, "  /unlockprofile           unlocks everything in the signed-in profile (it is saved with it)");
     Print(LineKind::Output, "  /cvarlist [text]         the game's variables, or those whose name contains text");
     Print(LineKind::Output, "  /set <variable> <value>, /get <variable>, /toggle <variable>");
-    Print(LineKind::Output, "  /autorestart [on|off]    whether /playermodel applies at once (live, or by restarting)");
-    Print(LineKind::Output, "  /memory, /peek, /team, /findrefs   research");
+    Print(LineKind::Output, "  /autorestart [1|0]       whether /playermodel applies at once (live, or by restarting)");
+    Print(LineKind::Output, "  /peek, /team, /findrefs   research");
     if (!console) {
         Print(LineKind::Port, "The game's own commands are listed once its menus are up.");
         return;
@@ -397,7 +425,7 @@ void Restart()
 
 // After a change of character: the mission restarts with it, or it waits for the next level start.
 // After a change of character: during a mission it happens at once, the new character taking the old
-// one's place; when that cannot be done, the mission restarts with it (or, with autorestart off, it waits
+// one's place; when that cannot be done, the mission restarts with it (or, with autorestart 0, it waits
 // for the next level start).
 void PlayerChanged()
 {
@@ -406,6 +434,10 @@ void PlayerChanged()
         // A level without a story player (Versus creates its fighters its own way): nothing to change
         // or restart into.
         Print(LineKind::Output, "  (from the next story level: not in Versus)");
+        return;
+    }
+    if (game::PlayerIsAsChosen()) {
+        Print(LineKind::Output, "  you are playing it already");
         return;
     }
     std::string error;
@@ -418,7 +450,7 @@ void PlayerChanged()
     if (game::PlayerInLevel() && game::RestartOnChange())
         Restart();
     else if (game::PlayerInLevel())
-        Print(LineKind::Output, "  (from the next level start: restart to see it, or autorestart on)");
+        Print(LineKind::Output, "  (from the next level start: restart to see it, or autorestart 1)");
     else
         Print(LineKind::Output, "  (from the next level start)");
 }
@@ -548,58 +580,85 @@ void Saber(const std::vector<std::string>& words)
         Print(LineKind::Output, "  saber: the game's colours");
 }
 
-// spawn <class> [<costume>] [skin <set>] [mesh <mesh>] [ally|enemy] [scale <size>]. A body of another class's is worn
-// as a private copy (see game::PrivateBodyName), so the characters wearing the original keep theirs.
+// spawn <class> [<count>] [<side>] [costume <costume>] [skin <set>] [mesh <mesh>] [scale <size>]: characters in front
+// of the player. A number alone is how many (`count <n>` too), a side's name alone the side (`side <side>` too), any
+// other word alone the costume. A body of another class's is worn as a private copy (see game::PrivateBodyName), so
+// the characters wearing the original keep theirs.
+constexpr char kSpawnUsage[] = "spawn <class> [<count>] [default|ally|neutral|enemy|riot] [costume <costume>] [skin <set>] "
+    "[mesh <mesh>] [scale <size>]";
+
 void Spawn(const std::vector<std::string>& words)
 {
     std::string costume, skin, mesh;
     game::SpawnSide side = game::SpawnSide::Default;
     float scale = 0.0f;
-    std::vector<std::string> rest;
-    for (size_t i = 1; i < words.size(); ++i) {
-        if (_stricmp(words[i].c_str(), "scale") == 0 && i + 1 < words.size()) {
+    int count = 1;
+    bool bad = words.size() < 2;
+    const auto number = [](const std::string& word) {
+        return !word.empty() && word.find_first_not_of("0123456789") == std::string::npos;
+    };
+    for (size_t i = 2; i < words.size() && !bad; ++i) {
+        const std::string& word = words[i];
+        const bool more = i + 1 < words.size();
+        const auto is = [&](const char* name) { return _stricmp(word.c_str(), name) == 0; };
+        game::SpawnSide named;
+        if (is("scale") && more) {
             scale = float(atof(words[++i].c_str()));
-            continue;
-        }
-        static const struct { const char* name; game::SpawnSide side; } kSides[] = { { "ally", game::SpawnSide::Ally },
-            { "enemy", game::SpawnSide::Enemy }, { "neutral", game::SpawnSide::Neutral }, { "riot", game::SpawnSide::Riot } };
-        bool isSide = false;
-        for (const auto& s : kSides)
-            if (_stricmp(words[i].c_str(), s.name) == 0) {
-                side = s.side;
-                isSide = true;
-            }
-        if (isSide)
-            continue;
-        const bool isSkin = _stricmp(words[i].c_str(), "skin") == 0;
-        const bool isMesh = _stricmp(words[i].c_str(), "mesh") == 0;
-        if ((isSkin || isMesh) && i + 1 < words.size()) {
-            (isSkin ? skin : mesh) = words[i + 1];
-            ++i;
+        } else if (is("count") && more && number(words[i + 1])) {
+            count = atoi(words[++i].c_str());
+        } else if (is("side") && more) {
+            bad = !game::ParseSide(words[++i], side);
+        } else if (is("costume") && more) {
+            costume = words[++i];
+        } else if (is("skin") && more) {
+            skin = words[++i];
+        } else if (is("mesh") && more) {
+            mesh = words[++i];
+        } else if (game::ParseSide(word, named)) {
+            side = named;
+        } else if (number(word)) {
+            count = atoi(word.c_str());
+        } else if (costume.empty() && !is("scale") && !is("count") && !is("side") && !is("costume") && !is("skin") && !is("mesh")) {
+            costume = word;
         } else {
-            rest.push_back(words[i]);
+            bad = true;
         }
     }
-    if (rest.empty() || rest.size() > 2) {
-        Print(LineKind::Error, "spawn <class> [<costume>] [skin <set>] [mesh <mesh>] [ally|enemy|neutral|riot] [scale <size>]");
+    if (bad) {
+        Print(LineKind::Error, "%s", kSpawnUsage);
         return;
     }
-    const char* name = game::RegisteredClassName(rest[0].c_str());
-    if (name && rest.size() == 2 && game::FindVariantList(name) && game::ClassVariantIndex(name, rest[1]) < 0) {
-        Print(LineKind::Error, "%s has no costume '%s' (see variants %s)", name, rest[1].c_str(), name);
+    if (count < 1 || count > kMaxSpawnCount) {
+        Print(LineKind::Error, "spawn: 1 to %d characters at a time", kMaxSpawnCount);
+        return;
+    }
+    const char* name = game::RegisteredClassName(words[1].c_str());
+    if (name && !costume.empty() && game::FindVariantList(name) && game::ClassVariantIndex(name, costume) < 0) {
+        Print(LineKind::Error, "%s has no costume '%s' (see variants %s)", name, costume.c_str(), name);
         return;
     }
     if (name && !skin.empty() && game::ClassTextureSetIndex(name, skin) < 0) {
         Print(LineKind::Error, "%s has no texture set '%s' (see variants %s)", name, skin.c_str(), name);
         return;
     }
+    // Side by side in front of the player; with the Characters menu's preview standing there, on both sides of it.
+    const bool aroundPreview = game::PreviewObject() != nullptr;
+    int spawned = 0;
     std::string error;
-    if (game::SpawnCharacter(rest[0].c_str(), rest.size() == 2 ? rest[1] : "", skin, mesh, side, error)) {
+    for (int i = 0; i < count; ++i) {
+        const float sideways = aroundPreview ? float(i / 2 + 1) * kSpawnSpacing * (i % 2 ? -1.0f : 1.0f)
+                                             : (float(i) - float(count - 1) * 0.5f) * kSpawnSpacing;
+        if (!game::SpawnCharacter(words[1].c_str(), costume, skin, mesh, side, error, sideways))
+            break;
         if (scale >= 0.05f && scale <= 20.0f)
             game::SetCharacterScale(game::LastSpawnedObject(), scale);
-        Print(LineKind::Output, "  spawned %s", name);
+        ++spawned;
     }
-    else
+    if (spawned == 1)
+        Print(LineKind::Output, "  spawned %s (%s)", name, game::SideName(side));
+    else if (spawned)
+        Print(LineKind::Output, "  spawned %d %s (%s)", spawned, name, game::SideName(side));
+    if (spawned < count)
         Print(LineKind::Error, "%s", error.c_str());
 }
 
@@ -643,13 +702,16 @@ void Peek(const std::vector<std::string>& words)
 
 void InfiniteForceCommand(const std::vector<std::string>& words)
 {
-    if (words.size() == 2 && (_stricmp(words[1].c_str(), "on") == 0 || _stricmp(words[1].c_str(), "off") == 0))
-        game::SetInfiniteForce(_stricmp(words[1].c_str(), "on") == 0);
-    else if (words.size() != 1) {
-        Print(LineKind::Error, "infiniteforce [on|off]");
-        return;
+    // (alone, it says what it is)
+    bool on = false;
+    if (words.size() != 1) {
+        if (!ReadSwitch(words, false, on)) {
+            Print(LineKind::Error, "infiniteforce [1|0]");
+            return;
+        }
+        game::SetInfiniteForce(on);
     }
-    Print(LineKind::Output, "  infinite Force: %s", game::InfiniteForce() ? "on" : "off");
+    Print(LineKind::Output, "  infinite Force: %d", game::InfiniteForce() ? 1 : 0);
 }
 
 void Memory()
@@ -884,14 +946,17 @@ void FindRefs(const std::vector<std::string>& words)
 
 void AutoRestart(const std::vector<std::string>& words)
 {
-    if (words.size() == 2 && (_stricmp(words[1].c_str(), "on") == 0 || _stricmp(words[1].c_str(), "off") == 0))
-        game::SetRestartOnChange(_stricmp(words[1].c_str(), "on") == 0);
-    else if (words.size() != 1) {
-        Print(LineKind::Error, "autorestart [on|off]");
-        return;
+    // (alone, it says what it is)
+    bool on = false;
+    if (words.size() != 1) {
+        if (!ReadSwitch(words, false, on)) {
+            Print(LineKind::Error, "autorestart [1|0]");
+            return;
+        }
+        game::SetRestartOnChange(on);
     }
-    Print(LineKind::Output, "  autorestart: %s", game::RestartOnChange() ? "on (player changes restart the mission)" :
-        "off (player changes apply from the next level start)");
+    Print(LineKind::Output, "  autorestart: %s", game::RestartOnChange() ? "1 (player changes restart the mission)" :
+        "0 (player changes apply from the next level start)");
 }
 
 void Variants(const std::vector<std::string>& words)
@@ -933,16 +998,14 @@ void Meshes(const std::vector<std::string>& words)
 
 void FreeCamera(const std::vector<std::string>& words)
 {
-    if (words.size() == 1) {
-        game::SetFreeCamera(!game::FreeCameraOn());
-    } else if (words.size() == 2 && (_stricmp(words[1].c_str(), "on") == 0 || _stricmp(words[1].c_str(), "off") == 0)) {
-        game::SetFreeCamera(_stricmp(words[1].c_str(), "on") == 0);
-    } else {
-        Print(LineKind::Error, "freecam [on|off]");
+    bool on;
+    if (!ReadSwitch(words, game::FreeCameraOn(), on)) {
+        Print(LineKind::Error, "freecam [1|0]");
         return;
     }
+    game::SetFreeCamera(on);
     if (game::FreeCameraOn()) {
-        Print(LineKind::Output, "  free camera on (close this menu to fly): mouse / right stick look, W A S D / left stick move,");
+        Print(LineKind::Output, "  free camera on (close the console to fly): mouse / right stick look, W A S D / left stick move,");
         Print(LineKind::Output, "  E Q / RB LB up and down, Shift / RT faster, Alt / LT slower, wheel / D-pad base speed");
     } else {
         Print(LineKind::Output, "  free camera off");
@@ -980,7 +1043,8 @@ bool RunPortCommand(uint8_t* console, const std::string& line)
         command != "freecam" && command != "saber" && command != "spawn" && command != "peek" &&
         command != "infiniteforce" && command != "memory" && command != "team" &&
         command != "findrefs" && command != "despawn" && command != "characters" && command != "scale" &&
-        command != "screenshot" && command != "devmap" && command != "versus" && command != "kill")
+        command != "screenshot" && command != "devmap" && command != "versus" && command != "kill" &&
+        command != "charmenu")
         return false;
     if (g_Echo)
         Print(LineKind::Output, "> %s", line.c_str());
@@ -1016,6 +1080,12 @@ bool RunPortCommand(uint8_t* console, const std::string& line)
         Characters();
     } else if (command == "scale") {
         Scale(words);
+    } else if (command == "charmenu") {
+        // charmenu [off]: the Characters menu without its pause menu row (unattended tests)
+        if (words.size() == 2 && _stricmp(words[1].c_str(), "off") == 0)
+            CloseCharactersMenu();
+        else
+            OpenCharactersMenu();
     } else if (command == "versus") {
         // versus <player 1's class> <the computer's class> [map <map>] [rounds <n>]: the game's Versus duel on the
         // developer map or a custom map
@@ -1059,8 +1129,11 @@ bool RunPortCommand(uint8_t* console, const std::string& line)
         Print(LineKind::Output, "  starting the developer map...");
         game::StartDevMap(words.size() > 1 ? "custommap:" + words[1] : "");
     } else if (command == "screenshot") {
-        d3d::RequestScreenshot(words.size() > 1 ? words[1] : "");
-        Print(LineKind::Output, "  saved at the next frame, without this menu, to the screenshots folder");
+        // screenshot [name] [overlay]: `overlay` keeps the port's overlay in the picture (developer tools)
+        const bool overlay = words.size() > 2 && _stricmp(words[2].c_str(), "overlay") == 0;
+        d3d::RequestScreenshot(words.size() > 1 ? words[1] : "", overlay);
+        Print(LineKind::Output, overlay ? "  saved at the next frame, with the console, to the screenshots folder" :
+            "  saved at the next frame, without the console, to the screenshots folder");
     } else if (command == "despawn") {
         Print(LineKind::Output, "  %d spawned character(s) removed", game::RemoveSpawned());
     } else if (command == "unlockprofile") {
@@ -1112,26 +1185,6 @@ void AddConsoleLine(LineKind kind, const char* text)
         AddLines(kind, text);
 }
 
-bool ReadGameVariable(const char* name, std::string& value)
-{
-    uint8_t* console = Console();
-    uint8_t* var = console ? FindVariable(console + game::kConsoleRegistry, name) : nullptr;
-    char text[128];
-    if (!var || !SafeValue(var, text, sizeof(text)))
-        return false;
-    value = text;
-    return true;
-}
-
-bool WriteGameVariable(const char* name, const std::string& value)
-{
-    uint8_t* console = Console();
-    if (!console || !FindVariable(console + game::kConsoleRegistry, name))
-        return false;
-    SetVariable(console + game::kConsoleRegistry, name, value.c_str());
-    return true;
-}
-
 void QueueConsoleCommand(const std::string& line)
 {
     std::lock_guard<std::mutex> lock(g_Lock);
@@ -1163,14 +1216,15 @@ const struct TypedCommand {
     { "screenshot", true, "[name]   saves the game's picture" },
     { "quit", true, "  closes the game" },
     { "god", false, "  you take no damage (again: back to normal)" },
-    { "give", false, "<health|force|all>   fills your health, your Force, or both" },
-    { "infiniteforce", false, "[on|off]   your Force stays full" },
+    { "give", false, "<health|force|all>   fills your health, your Force, or both; health <100-1000> sets your maximum" },
+    { "notarget", false, "[1|0]   the other characters stop acting" },
+    { "infiniteforce", false, "[1|0]   your Force stays full" },
     { "kill", false, "  your character falls at once" },
     { "setforceall", false, "<0-3>   your Force powers' level" },
     { "setsaberoffense", false, "<0-3>   your combat moves' level" },
     { "sabercolor", false, "<red|green|blue|purple|<r> <g> <b>|off>   your saber's colour" },
     { "scale", false, "[<size>] [spawned]   your size, 1 being your own" },
-    { "npc", false, "spawn <class> [...] | kill all | remove | list   the level's characters" },
+    { "npc", false, "spawn <class> [<count>] [<side>] [...] | kill all | remove | list   the level's characters" },
     { "playermodel", false, "[<class>|- [<costume>] [skin <set>] [mesh <mesh>|off]|off]   play as a character" },
     { "variants", false, "<class>   a character class's costumes" },
     { "meshes", false, "[text]   the character meshes on the disc" },
@@ -1180,24 +1234,29 @@ const struct TypedCommand {
     { "map", false, "<map>   a custom map" },
     { "map_restart", false, "  restarts the mission" },
     { "timescale", false, "[<speed>]   the game's speed: 1 normal, 0.5 half" },
-    { "freecam", false, "[on|off]   free camera" },
+    { "g_spskill", false, "[<0-3>]   the difficulty" },
+    { "cg_draw2d", false, "[<0-1>]   the HUD: 0 hides it, 1 shows it, between the two it is see-through" },
+    { "cg_drawfps", false, "[1|0]   the frame rate, with the engine's debug displays" },
+    { "debugdisplays", false, "[1|0]   the engine's debug displays (frame profiler, memory)" },
+    { "viewpos", false, "  who you are, where, and your health and Force" },
+    { "meminfo", false, "  the memory the game uses" },
+    { "freecam", false, "[1|0]   free camera" },
     { "unlockprofile", false, "  unlocks everything in the signed-in profile" },
     { "cvarlist", false, "[text]   the game's variables" },
     { "set", false, "<variable> <value>   changes a variable" },
     { "get", false, "<variable>   shows a variable" },
     { "toggle", false, "<variable>   flips an on/off variable" },
-    { "autorestart", false, "[on|off]   whether /playermodel applies at once" },
-    { "memory", false, "  research: memory use" },
+    { "autorestart", false, "[1|0]   whether /playermodel applies at once" },
     { "peek", false, "<hex offset> [count]   research: your character's raw fields" },
     { "team", false, "[spawned] [<hex teams>]   research: teams and AI data" },
     { "findrefs", false, "[spawned]   research: pointers to a character" },
     // the port's earlier names, still understood
     { "spawn", false, nullptr }, { "despawn", false, nullptr },
     { "characters", false, nullptr }, { "saber", false, nullptr }, { "restart", false, nullptr },
-    { "listvars", false, nullptr },
+    { "listvars", false, nullptr }, { "memory", false, nullptr },
 };
 
-// Runs a command as the debug menu gives it: the port's own, else the game's console.
+// Runs a command as the Characters menu gives it: the port's own, else the game's console.
 void RunLine(const std::string& line)
 {
     uint8_t* console = Console();
@@ -1207,7 +1266,7 @@ void RunLine(const std::string& line)
         const std::vector<std::string> words = Words(line);
         static const char* const kStandalone[] = { "player", "variants", "meshes", "restart", "autorestart",
             "duelist", "freecam", "saber", "spawn", "peek", "infiniteforce", "memory", "team", "findrefs", "despawn",
-            "characters", "scale", "screenshot", "devmap", "versus", "kill", "clear", "cls", "help" };
+            "characters", "scale", "screenshot", "devmap", "versus", "kill", "clear", "cls", "help", "charmenu" };
         const bool standalone = !words.empty() && std::any_of(std::begin(kStandalone), std::end(kStandalone),
             [&](const char* c) { return _stricmp(words[0].c_str(), c) == 0; });
         if (standalone) {
@@ -1245,6 +1304,115 @@ bool IsNumber(const std::string& word)
 int Level(const std::vector<std::string>& words)
 {
     return words.size() == 2 && words[1].size() == 1 && words[1][0] >= '0' && words[1][0] <= '3' ? words[1][0] - '0' : -1;
+}
+
+// The options object: [[kEngineServices] + 0x38] + 8. Null while the game has none.
+uint8_t* Options()
+{
+    auto* services = *reinterpret_cast<uint8_t**>(uintptr_t(game::kEngineServices));
+    auto* core = services ? *reinterpret_cast<uint8_t**>(services + 0x38) : nullptr;
+    return core ? *reinterpret_cast<uint8_t**>(core + 8) : nullptr;
+}
+
+constexpr char kNotYet[] = "not available yet: try again once the menus are up";
+
+// notarget [1|0]: Jedi Outcast's enemies no longer see you; here the characters' AI stops, theirs and your allies'.
+void NoTarget(const std::vector<std::string>& words)
+{
+    bool on;
+    if (!ReadSwitch(words, AiDisabled(), on)) {
+        Print(LineKind::Error, "/notarget [1|0]");
+        return;
+    }
+    if (!SetAiDisabled(on))
+        Print(LineKind::Error, "%s", kNotYet);
+    else
+        Print(LineKind::Output, "notarget %s", on ? "ON" : "OFF");
+}
+
+// viewpos: the player's class, costume, place and numbers.
+void ViewPos()
+{
+    const game::PlayerInfo player = game::CurrentPlayer();
+    if (!player.valid) {
+        Print(LineKind::Error, "no player in the level");
+        return;
+    }
+    Print(LineKind::Output, "  %s%s%s", player.className.c_str(), player.costume.empty() ? "" : ", costume ",
+        player.costume.c_str());
+    Print(LineKind::Output, "  position %.0f %.0f %.0f, facing %.0f degrees", player.position[0], player.position[1],
+        player.position[2], player.facing);
+    if (player.hasPower)
+        Print(LineKind::Output, "  health %.0f / %.0f, Force %.0f / %.0f", player.health, player.maxHealth, player.power,
+            player.maxPower);
+    else
+        Print(LineKind::Output, "  health %.0f / %.0f", player.health, player.maxHealth);
+}
+
+// A game variable from 0 to `most` under Jedi Outcast's name for it: set, then shown (alone, shown).
+void NumberVariable(const std::vector<std::string>& words, const char* usage, const char* variable, const char* label,
+    int most, bool whole)
+{
+    uint8_t* console = Console();
+    uint8_t* registry = console ? console + game::kConsoleRegistry : nullptr;
+    uint8_t* var = registry ? FindVariable(registry, variable) : nullptr;
+    if (!var) {
+        Print(LineKind::Error, "%s", kNotYet);
+        return;
+    }
+    if (words.size() > 1) {
+        if (words.size() != 2 || !IsNumber(words[1]) || atof(words[1].c_str()) > most ||
+            (whole && words[1].find('.') != std::string::npos)) {
+            Print(LineKind::Error, "%s", usage);
+            return;
+        }
+        SetVariable(registry, variable, words[1].c_str());
+    }
+    Print(LineKind::Output, "  %s (%s): %s", label, variable, VariableValue(var).c_str());
+}
+
+// The engine's debug displays, which nothing in the game itself can show, and its frame rate, one of them.
+bool g_ShownForFps = false; // cg_drawfps 1 brought the displays up: cg_drawfps 0 takes them away again
+
+void DebugDisplays(const std::vector<std::string>& words)
+{
+    uint8_t* options = Options();
+    if (!options) {
+        Print(LineKind::Error, "%s", kNotYet);
+        return;
+    }
+    bool on;
+    if (!ReadSwitch(words, options[game::kOptionsHideDebugDisplays] == 0, on)) {
+        Print(LineKind::Error, "/debugdisplays [1|0]");
+        return;
+    }
+    options[game::kOptionsHideDebugDisplays] = on ? 0 : 1;
+    g_ShownForFps = false;
+    Print(LineKind::Output, "  debug displays: %d", on ? 1 : 0);
+}
+
+void DrawFps(const std::vector<std::string>& words)
+{
+    uint8_t* options = Options();
+    if (!options) {
+        Print(LineKind::Error, "%s", kNotYet);
+        return;
+    }
+    uint8_t& hidden = options[game::kOptionsHideDebugDisplays];
+    bool on;
+    if (!ReadSwitch(words, options[game::kOptionsFps] != 0 && !hidden, on)) {
+        Print(LineKind::Error, "/cg_drawFPS [1|0]");
+        return;
+    }
+    options[game::kOptionsFps] = on ? 1 : 0;
+    if (on && hidden) {
+        hidden = 0;
+        g_ShownForFps = true;
+    } else if (!on && g_ShownForFps) {
+        hidden = 1;
+        g_ShownForFps = false;
+    }
+    Print(LineKind::Output, "  frame rate: %d", on ? 1 : 0);
 }
 
 // A line typed in the console: echoed, then, when it is a command the player may use now, turned into
@@ -1291,7 +1459,7 @@ void RunTyped(const std::string& typed)
     }
 
     // What acts on the running level needs one, with a character to play.
-    static const char* const kInMission[] = { "god", "give", "infiniteforce", "kill", "setforceall", "setsaberoffense",
+    static const char* const kInMission[] = { "god", "notarget", "viewpos", "give", "infiniteforce", "kill", "setforceall", "setsaberoffense",
         "sabercolor", "saber", "scale", "npc", "spawn", "despawn", "characters", "map_restart", "restart", "freecam" };
     if (std::any_of(std::begin(kInMission), std::end(kInMission), [&](const char* name) { return command == name; }) &&
         ((!game::CurrentPlayer().valid && !game::PlayerObject()) || game::CutscenePlaying())) {
@@ -1299,7 +1467,7 @@ void RunTyped(const std::string& typed)
         return;
     }
     if (command == "player") {
-        // (the developer menu's own name for it; typed, the command is /playermodel only)
+        // (the Characters menu's own name for it; typed, the command is /playermodel only)
         Print(LineKind::Error, "Unknown command: /player. To play as a character: /playermodel");
         return;
     }
@@ -1326,13 +1494,21 @@ void RunTyped(const std::string& typed)
         Print(LineKind::Output, "godmode %s", VariableValue(var) == "true" ? "ON" : "OFF");
         return;
     } else if (command == "give") {
-        const std::string what = words.size() == 2 ? words[1] : "";
-        if (what != "health" && what != "force" && what != "all") {
-            Print(LineKind::Error, "/give <health|force|all>");
+        const std::string what = words.size() >= 2 ? words[1] : "";
+        const bool amount = words.size() == 3 && what == "health" && IsNumber(words[2]);
+        const float health = amount ? float(atof(words[2].c_str())) : 0.0f;
+        if ((what != "health" && what != "force" && what != "all") || (words.size() != 2 && !amount) ||
+            (amount && (health < kLeastMaxHealth || health > kMostMaxHealth))) {
+            Print(LineKind::Error, "/give <health|force|all>, /give health <%d-%d>", kLeastMaxHealth, kMostMaxHealth);
             return;
         }
         if (!game::CurrentPlayer().valid) {
             Print(LineKind::Error, "no player in the level");
+            return;
+        }
+        if (amount) {
+            game::SetPlayerMaxHealth(health);
+            Print(LineKind::Output, "  health and its maximum: %.0f", health);
             return;
         }
         if (what != "force")
@@ -1381,7 +1557,8 @@ void RunTyped(const std::string& typed)
         } else if (what == "list") {
             run = "characters";
         } else {
-            Print(LineKind::Error, "/npc spawn <class> [...], /npc kill all, /npc remove, /npc list");
+            Print(LineKind::Error, "/npc spawn <class> [<count>] [default|ally|neutral|enemy|riot] [...], /npc kill all, "
+                "/npc remove, /npc list");
             return;
         }
     } else if (command == "playermodel") {
@@ -1396,6 +1573,26 @@ void RunTyped(const std::string& typed)
         run = "restart";
     } else if (command == "timescale") {
         run = words.size() == 2 && IsNumber(words[1]) ? "set timeScale " + words[1] : "get timeScale";
+    } else if (command == "notarget") {
+        NoTarget(words);
+        return;
+    } else if (command == "viewpos") {
+        ViewPos();
+        return;
+    } else if (command == "g_spskill") {
+        NumberVariable(words, "/g_spskill [<0-3>]", "difficultyLevel", "difficulty", 3, true);
+        return;
+    } else if (command == "cg_draw2d") {
+        NumberVariable(words, "/cg_draw2D [<0-1>]", "hud", "HUD", 1, false);
+        return;
+    } else if (command == "cg_drawfps") {
+        DrawFps(words);
+        return;
+    } else if (command == "debugdisplays") {
+        DebugDisplays(words);
+        return;
+    } else if (command == "meminfo") {
+        run = "memory";
     } else if (command == "cvarlist") {
         run = "listvars" + Rest(words, 1);
     }

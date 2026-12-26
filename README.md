@@ -62,7 +62,7 @@ More: [installing](docs/install.md) and [the launcher](docs/launcher.md). On Lin
 ### Play your way
 
 - **Any character in story levels**, in any costume or body, changed on the spot from the
-  [console](docs/debug-menu.md) (`/playermodel IAnakin duel`) or the developer menu's Characters tab. Like the
+  [console](docs/debug-menu.md) (`/playermodel IAnakin duel`) or the pause menu's Characters menu. Like the
   commands below, it needs the cheats on: `/helpusobi 1`.
 - **Spawn any character** on your side or against you (`/npc spawn IVader`), and remove them again (`/npc remove`).
 - **Your own saber colour** (`/sabercolor red`, or any colour), which power-ups no longer change.
@@ -95,8 +95,8 @@ More: [installing](docs/install.md) and [the launcher](docs/launcher.md). On Lin
 - **[Custom characters](docs/modding/custom-characters.md)** with their own select-screen slot, model, voice,
   sabers, Force powers and intro (`mods\characters`).
 - **[Custom maps](docs/modding/custom-maps.md)** for Versus and the developer map (`mods\maps`).
-- **[Console](docs/debug-menu.md)** as in Jedi Outcast (Shift + ², `/helpusobi 1` for the cheats), and a developer menu
-  with the game's own hidden variables and debug displays.
+- **[Console](docs/debug-menu.md)** as in Jedi Outcast (Shift + ², `/helpusobi 1` for the cheats), with the game's own hidden
+  variables and debug displays, and a Characters menu in the pause menu.
 
 ## Controls
 
@@ -122,7 +122,7 @@ Keys can be rebound, and the mouse sensitivity and walk speed changed, on the la
 | [Linux and Steam Deck](docs/linux.md) | The AppImage, and playing through Steam's Proton (community guide) |
 | [Settings](docs/settings.md) | Window, graphics, frame rate, developer options |
 | [Controls](docs/controls.md) | Keyboard, mouse and controllers |
-| [Console and developer menu](docs/debug-menu.md) | The console, its cheats, the game's variables and debug displays |
+| [Console and Characters menu](docs/debug-menu.md) | The console, its cheats, the game's variables and debug displays |
 | [Achievements](docs/achievements.md) | The list, and what counts for RecompLauncher's leaderboards |
 | [Modding](docs/modding/README.md) | Loose-file mods, dumping assets, textures, character swaps |
 | [How it works](docs/architecture.md) | The port's design, for the curious and for contributors |
@@ -226,4 +226,4 @@ The game itself is not included and is not distributed by this project; you must
 - **LucasArts** and **The Collective**, who made the game and its engine, *Slayer*.
 - **Cxbx-Reloaded** and its contributors, whose research into the Xbox and its libraries this port builds on, and
   whose shader translation it adapts.
-- **Dear ImGui** by Omar Cornut and contributors, for the launcher and the debug menu.
+- **Dear ImGui** by Omar Cornut and contributors, for the launcher, the console and the menus the port adds.

@@ -7,7 +7,7 @@
 namespace swrots::debug {
 
 // Bridge to the engine's own console (console.cpp in the game): commands typed
-// in the debug menu run through the game's command handling (`set`, `listvars`,
+// in the overlay's console run through the game's command handling (`set`, `listvars`,
 // `help` and the game's commands), and the text the console prints -- which the
 // Xbox build discards -- is collected for display.
 
@@ -25,14 +25,8 @@ void InstallConsoleHooks();
 // Adds a line to the log (any thread).
 void AddConsoleLine(LineKind kind, const char* text);
 
-// A game variable's value as the engine formats it ("true", "0.5", "100"), or false when there is no
-// console yet or no such variable (or it cannot be read now). Game thread (the menu's frame).
-bool ReadGameVariable(const char* name, std::string& value);
-// Sets a game variable, as `set` does. Game thread.
-bool WriteGameVariable(const char* name, const std::string& value);
-
-// Queues a command line (any thread); it runs on the game thread at the next frame. This is the debug
-// menu's way in: the line is a command as it is, without the console's "/" and whatever the cheats' state.
+// Queues a command line (any thread); it runs on the game thread at the next frame. This is the
+// Characters menu's way in: the line is a command as it is, without the console's "/" and whatever the cheats' state.
 void QueueConsoleCommand(const std::string& line);
 // Queues a line typed in the console (any thread): a command starts with "/", and all but a few need the
 // cheats turned on first (/helpusobi 1).

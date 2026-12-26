@@ -25,6 +25,10 @@
 #include "game/resources.h"
 #include "kernel/kernel.h"
 
+namespace swrots::d3d {
+void DrawAboveMenus(bool on); // d3d/draw.cpp
+}
+
 namespace swrots::game {
 
 namespace {
@@ -245,6 +249,19 @@ static uint32_t kSaberVtables[] = { 0x005B1FF0, 0x005B2620, 0x005B2C90, 0x005B32
 GAME_VAS(kSaberVtables);
 
 uint8_t* g_Player = nullptr;      // the level's player, from its creation (this boot)
+// The choice g_Player was made with (className empty: the level's own class): the same one again changes nothing.
+struct PlayerLook {
+    std::string className, costume, skin, mesh;
+    bool operator==(const PlayerLook& o) const
+    {
+        return className == o.className && costume == o.costume && skin == o.skin && mesh == o.mesh;
+    }
+};
+PlayerLook g_PlayerLook;
+PlayerLook ChosenLook()
+{
+    return { g_PlayerClass ? g_PlayerClass : "", g_PlayerVariant, g_PlayerSkin, g_PlayerMesh };
+}
 uint32_t g_PlayerVtable = 0;      // its vtable then: the player is still there while it matches
 
 bool PlayerAlive()
@@ -422,7 +439,7 @@ constexpr SideData kSides[] = { { 0, 0, 0, "the class's own side" }, { kPortPlay
     { kPortEnemyTeam, 1, 0, "an enemy" }, { kPortNeutralTeam, 0, 1, "neutral" }, { kPortRiotTeam, 1, 0, "rioting" } };
 
 int g_SpawnedInLevel = 0;   // spawned in the running level
-// The maximum health chosen on the Game tab (0: the class's), kept through live changes.
+// The maximum health chosen with /give health <amount> (0: the class's), kept through live changes.
 float g_ChosenMaxHealth = 0;
 // The level's own player's maximum health (levels set their own: Obi-Wan 1000 in Utapau, his class 1500),
 // taken at its first live change and given back when its class is again ("player off").
@@ -437,6 +454,23 @@ struct SpawnedCharacter {
     uint32_t id; // its instance id (+4): still in the level while the object manager finds it by it
 };
 std::vector<SpawnedCharacter> g_SpawnedCharacters;
+// The Characters menu's preview (SpawnPreview), and its id.
+uint8_t* g_Preview = nullptr;
+uint32_t g_PreviewId = 0;
+alignas(16) float g_PreviewPlace[16] = {};  // where it was put
+std::vector<const uint8_t*> g_PreviewParts; // it and what it carries, as of this frame (UpdateWhilePaused)
+// Made while the game is paused: updated a few times all the same, to stand in its pose (SettleWhilePaused).
+struct Settling {
+    uint8_t* object;
+    uint32_t id;
+    int frames;
+};
+std::vector<Settling> g_Settling;
+constexpr int kSettleFrames = 6;
+void SettleWhilePaused(uint8_t* object)
+{
+    g_Settling.push_back({ object, *reinterpret_cast<uint32_t*>(object + 4), kSettleFrames });
+}
 
 // The game's own way to remove an object (0xA2FE0, cdecl (object): its tear-down, vfunc +0x1CC, then
 // the object manager's Delete, 0xB5840, which waits for the end of an update when one is running), as
@@ -529,6 +563,7 @@ int __stdcall PlayerVariant(void* player, int variant)
         g_LevelCostume = variant; // the level's costume for its own class
     g_LevelPlayerObject = g_Player;
     g_LevelPlayerIsOwn = !g_PlayerClass;
+    g_PlayerLook = ChosenLook();
     // A custom class (customchars.h) wears its own costume (the first of its list) unless one is chosen.
     const int chosen = g_PlayerClass && FindCustomCharacter(g_PlayerClass) ? 0
         : g_PlayerClass ? VariantOnDisc(player, variant) : variant;
@@ -993,6 +1028,8 @@ void CharactersFrame()
     }
 }
 
+static void InstallPreviewDrawing(); // below
+
 void InstallCharacters()
 {
     g_Neutrals.clear();
@@ -1068,6 +1105,9 @@ void InstallCharacters()
     g_SpawnedInLevel = 0;
     g_LastSpawned = nullptr;
     g_ReplacedPlayer = nullptr;
+    g_Preview = nullptr;
+    g_PreviewParts.clear();
+    g_Settling.clear();
     g_SpawnedCharacters.clear();
     g_BodyClasses.clear();
     g_LevelMaxHealth = 0;
@@ -1076,6 +1116,7 @@ void InstallCharacters()
     g_LevelPlayerObject = nullptr;
     g_LevelPlayerIsOwn = false;
     kernel::SetBeforeRelaunch(&HandChoiceToRelaunch);
+    InstallPreviewDrawing();
     uint8_t* stub = AllocStub(16);
     std::memcpy(stub, reinterpret_cast<const void*>(uintptr_t(kSpawnPlayer)), 5);
     stub[5] = 0xE9;
@@ -1315,9 +1356,13 @@ int ClassTextureSetIndex(const char* className, const std::string& spec)
 //   player's transform (+0x150);
 // - the level's own references to the player move to it (found by a scan, as `findrefs` lists them):
 //   the camera's focus lists (TCamComPrimaryFocusList +0x44) and controls (ICameraControl), the level's
-//   triggers and points (ICharacterGoto +0x1F0, IPointSpawnPlayer, ICinematicsPlayer, IGuardPoint,
-//   IInvisibleBrush), and other characters' references (their targets). The old body's own parts (its
-//   saber, effect groups, mesh instances, animation commits) keep pointing at it;
+//   triggers and points (ICharacterGoto +0x1F0, IPointSpawnPlayer, ICinematicsPlayer, IGuardPoint),
+//   and other characters' references (their targets). The old body's own parts (its
+//   saber, effect groups, mesh instances, animation commits) keep pointing at it. An object's fields from
+//   +0x40 to +0x60 are no references: they link it to its neighbours in the engine's lists (+0x58 and
+//   +0x5C: its room's objects). An IInvisibleBrush beside the player in its room had it at +0x5C; moved to
+//   the new player, that link broke the room's list, which later led to an object freed long before
+//   (a crash in 0xB5370, after a few changes);
 // - the old player is marked inactive (+0xC 0x08000000) and moved far below the level.
 static GAME_VA(kBindController, 0x00150580);    // thiscall (int id)
 static GAME_VA(kPrimaryCharacter, 0x0068DCEC);  // the player's creation record: +0xC the player
@@ -1346,7 +1391,6 @@ constexpr LevelReference kLevelReferences[] = {
     { 0x00580AF8, 0x21C, 0 },     // IPointSpawnPlayer
     { 0x00599128, 0x1E0, 0 },     // ICinematicsPlayer
     { 0x00592F30, 0x1F0, 0 },     // IGuardPoint
-    { 0x0057E168, 0x05C, 0 },     // IInvisibleBrush
 };
 
 // Pages known readable or not during a scan (RepointPlayerReferences), so that following a pointer
@@ -1451,9 +1495,33 @@ enum class Holder { None, Character, AIData };
 // as objects come and go; one moved to the new player broke its sector's list, and the new player was
 // not drawn (only its saber was) until moving put it in a sector again.
 constexpr uintptr_t kCharacterOwnFields = 0x200;
+// The level's object lists (0xB3B10: the instance manager's, [[0x68D944] +0x58], one per kind at +0x68, and that of all
+// at +0x58; each: room, count, entries). The game takes an object off them itself, by its pointer. Their entries can lie
+// just after a character, and were taken for its own fields: one set to none stayed in the list, and the next reader
+// of the list crashed (0xA9A1C, after the preview or a spawned character was removed).
+static GAME_VA(kLevelServices, 0x0068D944);
+constexpr uint32_t kInstanceManager = 0x58, kObjectListsAt = 0x58, kObjectListSize = 0x10;
+constexpr uint32_t kObjectLists = 33;
+bool InObjectList(uintptr_t a)
+{
+    uint32_t services = 0, manager = 0;
+    if (!ReadGameDword(kLevelServices, services) || !services || !ReadGameDword(services + kInstanceManager, manager) || !manager)
+        return false;
+    for (uint32_t i = 0; i < kObjectLists; ++i) {
+        const uintptr_t list = manager + kObjectListsAt + i * kObjectListSize;
+        uint32_t room = 0, entries = 0;
+        if (ReadGameDword(list, room) && ReadGameDword(list + 8, entries) && entries && room < 0x10000 && a >= entries &&
+            a - entries < room * 4)
+            return true;
+    }
+    return false;
+}
+
 // The nearest object start below `a` decides.
 Holder OtherCharacterHolding(uintptr_t a, uintptr_t base, const uint8_t* self, const uint8_t* fresh, uintptr_t& start)
 {
+    if (InObjectList(a))
+        return Holder::None;
     for (uintptr_t o = 0; o < 0x1200 && o <= a - base; o += 4) {
         start = (a & ~uintptr_t(3)) - o;
         uint32_t ai = 0;
@@ -1589,39 +1657,13 @@ static GAME_VA(kBlasterProjectileVtable, 0x005AAB90);
 static GAME_VA(kDeflectionProjectileVtable, 0x005AC4B8);
 static GAME_VA(kRocketProjectileVtable, 0x005B7B90);
 
-static GAME_VA(kCinematicsPlayerVtable, 0x00599128); // ICinematicsPlayer
-
-// The level's cutscene players, those still in it.
-static std::vector<uint8_t*> CinematicsPlayers()
-{
-    std::vector<uintptr_t> found(1024);
-    std::vector<uint8_t*> players;
-    for (const auto& [base, size] : kernel::GameMemoryRegions()) {
-        const size_t n = CollectCandidates(base, size, kCinematicsPlayerVtable, 1, kCinematicsPlayerVtable,
-            kCinematicsPlayerVtable, found.data(), found.size());
-        for (size_t i = 0; i < n; ++i) {
-            uint32_t id = 0;
-            // Still in the level: the object manager finds it by its instance id.
-            if (ReadGameDword(found[i] + 4, id) &&
-                reinterpret_cast<uint8_t*(__cdecl*)(uint32_t)>(uintptr_t(kObjectById))(id) == reinterpret_cast<uint8_t*>(found[i]))
-                players.push_back(reinterpret_cast<uint8_t*>(found[i]));
-        }
-    }
-    return players;
-}
-
-// A cutscene player keeps a list at +0x270 (first, last, count) that holds one entry while the level is played and
-// none while its cutscene runs (seen in the first mission: during its two cutscenes and between them).
-constexpr uint32_t kCinematicsWaitingCount = 0x278;
+// The cutscene that is playing: set as one starts (0x1CFF20), cleared as it stops (0x1D023A) or goes (0x1CFC40).
+static GAME_VA(kPlayingCutscene, 0x00695C88);
 
 bool CutscenePlaying()
 {
-    for (uint8_t* player : CinematicsPlayers()) {
-        uint32_t waiting = 0;
-        if (ReadGameDword(uintptr_t(player) + kCinematicsWaitingCount, waiting) && waiting == 0)
-            return true;
-    }
-    return false;
+    uint32_t cutscene = 0;
+    return ReadGameDword(kPlayingCutscene, cutscene) && cutscene != 0;
 }
 
 int RemoveProjectiles()
@@ -1878,12 +1920,24 @@ bool ResolveFocusList(uint8_t* object)
     }
 }
 
+bool PlayerIsAsChosen()
+{
+    return PlayerAlive() && g_PlayerLook == ChosenLook();
+}
+
+bool PlayerIsLevelsOwn()
+{
+    return PlayerIsAsChosen() && g_PlayerLook == PlayerLook();
+}
+
 bool ReplacePlayer(std::string& error)
 {
     if (!PlayerAlive()) {
         error = g_PlayerSpawned ? "only in story levels, not in Versus" : "no mission is running";
         return false;
     }
+    if (PlayerIsAsChosen())
+        return true;
     // The class: the chosen one, else the level's own (in its own costume unless one is chosen).
     const char* name = g_PlayerClass ? g_PlayerClass : RegisteredClassName(g_LevelClassName.c_str());
     if (!name && !g_PlayerClass) // the mission list names it without its "I" (Player:Anakin)
@@ -1940,7 +1994,7 @@ bool ReplacePlayer(std::string& error)
     float scale = 1.0f;
     if (CharacterScale(old, scale) && scale != 1.0f)
         SetCharacterScale(fresh, scale);
-    // Health carries over as a share of the maximum (the new class's, or the one chosen on the Game tab):
+    // Health carries over as a share of the maximum (the new class's, or the one chosen with /give health):
     // a change is not a heal.
     const float oldHealth = *reinterpret_cast<const float*>(old + kCharacterHealth);
     const float oldMax = *reinterpret_cast<const float*>(old + kCharacterMaxHealth);
@@ -1968,6 +2022,8 @@ bool ReplacePlayer(std::string& error)
     g_ReplacedPlayer = old;
     g_Player = fresh;
     g_PlayerVtable = *reinterpret_cast<uint32_t*>(fresh);
+    g_PlayerLook = ChosenLook();
+    SettleWhilePaused(fresh);
     LOG_INFO("Characters: the player changed live to %s (%d references moved)", name, moved);
     return true;
 }
@@ -1975,6 +2031,19 @@ bool ReplacePlayer(std::string& error)
 const char* SideName(SpawnSide side)
 {
     return kSides[int(side)].name;
+}
+
+bool ParseSide(const std::string& word, SpawnSide& side)
+{
+    static const struct { const char* name; SpawnSide side; } kNames[] = { { "default", SpawnSide::Default },
+        { "ally", SpawnSide::Ally }, { "enemy", SpawnSide::Enemy }, { "neutral", SpawnSide::Neutral },
+        { "riot", SpawnSide::Riot } };
+    for (const auto& n : kNames)
+        if (_stricmp(word.c_str(), n.name) == 0) {
+            side = n.side;
+            return true;
+        }
+    return false;
 }
 
 static void SetCharacterSide(uint8_t* character, SpawnSide side)
@@ -1996,45 +2065,58 @@ static void SetCharacterSide(uint8_t* character, SpawnSide side)
             *reinterpret_cast<const float*>(character + kCharacterHealth) });
 }
 
-bool SpawnCharacter(const char* className, const std::string& costume, const std::string& skin,
-    const std::string& mesh, SpawnSide side, std::string& error)
+// A character of a class made and placed in front of the player, facing it: `sideways` to the player's right
+// (negative: left), `distance` away. Null with `error` set when it cannot be.
+static uint8_t* SpawnInFront(const char* className, const std::string& costume, const std::string& skin,
+    const std::string& mesh, const char* who, float sideways, float distance, const char*& name, std::string& error)
 {
     if (!PlayerAlive()) {
         error = g_PlayerSpawned ? "only in story levels, not in Versus" : "no mission is running";
-        return false;
+        return nullptr;
     }
-    const char* name = RegisteredClassName(className);
+    name = RegisteredClassName(className);
     if (!name) {
         error = std::string(className) + ": not a class the game knows";
-        return false;
+        return nullptr;
     }
     if (!ClassHasBody(name)) {
         error = std::string(name) + " was cut from the game (none of its costumes is on the disc)";
-        return false;
+        return nullptr;
     }
-    char who[96];
-    sprintf_s(who, "spawned %s #%d", name, ++g_Spawned);
     uint8_t* object = CreateCharacter(name, costume, skin, mesh, who, error);
     if (!object)
-        return false;
+        return nullptr;
     RecordBody(g_Player);
     if (BodyBoundToAnotherClass(object)) {
         error = std::string(name) + " wears " + CharacterBody(object) + ", a body another class wore in this level "
             "(pick another costume, or restart the mission)";
-        return false;
+        return nullptr;
     }
     float m[16]; // in front of the player, facing it: right and forward turned round
     std::memcpy(m, g_Player + kCharacterTransform, sizeof(m));
     for (int i = 0; i < 3; ++i)
-        m[12 + i] += m[8 + i] * kSpawnDistance;
+        m[12 + i] += m[8 + i] * distance + m[i] * sideways;
     for (int i = 0; i < 3; ++i) {
         m[i] = -m[i];
         m[8 + i] = -m[8 + i];
     }
     if (!PlaceCharacter(object, m, name, error))
-        return false;
+        return nullptr;
     RecordBody(object);
-    LOG_INFO("Characters: %s at %.0f %.0f %.0f", who, m[12], m[13], m[14]);
+    LOG_INFO("Characters: %s (%p) at %.0f %.0f %.0f", who, object, m[12], m[13], m[14]);
+    InvalidateLevelCharacters(); // placed: in the next scan
+    return object;
+}
+
+bool SpawnCharacter(const char* className, const std::string& costume, const std::string& skin,
+    const std::string& mesh, SpawnSide side, std::string& error, float sideways)
+{
+    char who[96];
+    sprintf_s(who, "spawned %s #%d", className, ++g_Spawned);
+    const char* name = nullptr;
+    uint8_t* object = SpawnInFront(className, costume, skin, mesh, who, sideways, kSpawnDistance, name, error);
+    if (!object)
+        return false;
     if (side != SpawnSide::Default) {
         SetCharacterSide(object, side);
         LOG_INFO("Characters: %s is %s", who, SideName(side));
@@ -2042,8 +2124,251 @@ bool SpawnCharacter(const char* className, const std::string& costume, const std
     ++g_SpawnedInLevel;
     g_LastSpawned = object;
     g_SpawnedCharacters.push_back({ object, *reinterpret_cast<uint32_t*>(object + 4) });
-    InvalidateLevelCharacters(); // placed: in the next scan
+    SettleWhilePaused(object);
     return true;
+}
+
+// Takes characters the port made out of the level, as the game removes its own objects: nothing keeps aiming at
+// them first, and no bolt in the air involves them.
+static void RemoveCharacters(const std::vector<uint8_t*>& live)
+{
+    if (live.empty())
+        return;
+    InvalidateLevelCharacters();
+    std::vector<uint8_t*> others;
+    for (uint8_t* c : LevelCharacters())
+        if (std::find(live.begin(), live.end(), c) == live.end())
+            others.push_back(c);
+    const int cleared = ClearTargetsOn(live, others);
+    const int references = ClearReferencesTo(live);
+    if (cleared || references)
+        LOG_INFO("Characters: %d character(s) stopped targeting the removed ones, %d other reference(s) cleared",
+            cleared, references);
+    RemoveProjectiles();
+    for (uint8_t* object : live)
+        DestroyObject(object);
+    InvalidateLevelCharacters();
+}
+
+// The Characters menu's preview: one character, apart from the spawned ones (not counted, not removed with them).
+constexpr float kPreviewDistance = 150.0f;
+
+uint8_t* PreviewObject()
+{
+    if (!g_Preview || !PlayerAlive())
+        return nullptr;
+    // Still in the level: the object manager finds it by its id.
+    return reinterpret_cast<uint8_t*(__cdecl*)(uint32_t)>(uintptr_t(kObjectById))(g_PreviewId) == g_Preview ? g_Preview : nullptr;
+}
+
+void RemovePreview()
+{
+    if (uint8_t* object = PreviewObject()) {
+        RemoveCharacters({ object });
+        LOG_INFO("Characters: the preview was removed");
+    }
+    g_Preview = nullptr;
+    g_PreviewParts.clear();
+}
+
+bool SpawnPreview(const char* className, const std::string& costume, const std::string& skin, const std::string& mesh,
+    float farther, std::string& error)
+{
+    RemovePreview();
+    const char* name = nullptr;
+    uint8_t* object = SpawnInFront(className, costume, skin, mesh, "preview", 0.0f, kPreviewDistance * farther, name, error);
+    if (!object)
+        return false;
+    SetCharacterSide(object, SpawnSide::Neutral); // attacks no one, and no one sets out for it
+    g_Preview = object;
+    g_PreviewId = *reinterpret_cast<uint32_t*>(object + 4);
+    std::memcpy(g_PreviewPlace, object + kCharacterTransform, sizeof(g_PreviewPlace));
+    return true;
+}
+
+bool PreviewPlacement(float rows[16])
+{
+    const uint8_t* object = PreviewObject();
+    if (!object)
+        return false;
+    std::memcpy(rows, object + kCharacterTransform, sizeof(float) * 16);
+    return true;
+}
+
+// The renderer skips an object whose bounding sphere (its model's, +0x388 +0xC) is out of the picture, and that sphere
+// follows the character only when it is placed. With the AI off nothing moves the preview, so for many classes it
+// stayed where the model was made. Placed where it was put, every frame, the preview is drawn and does not drift.
+static void KeepPreviewInPlace(uint8_t* object)
+{
+    reinterpret_cast<void(__fastcall*)(uint8_t*, void*, const float*)>(
+        (*reinterpret_cast<void* const* const*>(object))[kPlace / 4])(object, nullptr, g_PreviewPlace);
+}
+
+// --- The preview while the game is paused --------------------------------------------------------------------------
+// Paused, the level's time stands still and the instance manager's update (0xB6FF0) does nothing at all: no object is
+// updated, none new gets its room, and none removed goes. A normal update (0xB6AA0) puts the new objects in their rooms
+// (0xB5E10), updates each object of the list for fixed steps (links at +0x4C, in it while +0x54 is set: vfunc +0xFC) and
+// of the one for the frame's time (+0x40, +0x48: vfunc +0xF8), then lets the removed ones go (0xB5930, 0xB6A60).
+// Here the same is done for the preview and what it carries alone: the level, its timers, its physics and its sounds
+// stay paused. While objects are updated +0x474 is set and +0x4C clear, as in the game's.
+static GAME_VA(kSortObjects, 0x000B5E10);   // thiscall ()
+static GAME_VA(kDeleteRemoved, 0x000B5930); // thiscall ()
+static GAME_VA(kEndRemoval, 0x000B6A60);    // thiscall ()
+constexpr uint32_t kManagerUpdating = 0x474, kManagerIdle = 0x4C;
+constexpr uint32_t kInFrameList = 0x48, kInStepList = 0x54, kObjectGone = 0x1C5;
+constexpr uint32_t kUpdateFrame = 0xF8, kUpdateStep = 0xFC; // vfuncs, thiscall (const ObjectTick&)
+constexpr uint32_t kFirstPart = 0xA8, kNextPart = 0xB0, kPartOf = 0xAC, kHeldBy = 0x64;
+constexpr float kStep = 1.0f / 60.0f; // the game's own ([0x645EA4])
+struct ObjectTick {
+    float seconds;
+    uint8_t fixedStep, lastStep;
+    float left;
+};
+
+static void AddWithParts(uint8_t* object, std::vector<uint8_t*>& out, int depth = 0)
+{
+    if (!object || depth > 4 || out.size() >= 64 || std::find(out.begin(), out.end(), object) != out.end())
+        return;
+    out.push_back(object);
+    for (uint8_t* part = *reinterpret_cast<uint8_t**>(object + kFirstPart); part && out.size() < 64;
+         part = *reinterpret_cast<uint8_t**>(part + kNextPart))
+        AddWithParts(part, out, depth + 1);
+}
+
+static std::vector<uint8_t*> WithParts(uint8_t* character)
+{
+    std::vector<uint8_t*> all;
+    AddWithParts(character, all);
+    if (!HasSaberColor(character)) // the others have no weapon slots, but something else there
+        return all;
+    for (int slot = 0; slot < kWeaponSlots; ++slot)
+        AddWithParts(*reinterpret_cast<uint8_t**>(character + kCharacterWeapons + slot * 0x20), all);
+    return all;
+}
+
+// A character's pose put where it stands, thiscall (const float* transform, or null: its own): the game does it when it
+// draws one, or in its update if it was not drawn lately. A character that moves is drawn a little behind (+0x220, what
+// is left of the way, which a running level brings to nothing): just put in its place it would be drawn, and its bounds
+// be, where it came from, the level's origin. 0x167C50, thiscall (), ends that, as the game does.
+static GAME_VA(kPlacePose, 0x00168650);
+static GAME_VA(kEndLag, 0x00167C50);
+static void PlacePose(uint8_t* character)
+{
+    reinterpret_cast<void(__fastcall*)(uint8_t*, void*)>(uintptr_t(kEndLag))(character, nullptr);
+    reinterpret_cast<void(__fastcall*)(uint8_t*, void*, const float*)>(uintptr_t(kPlacePose))(character, nullptr, nullptr);
+}
+
+static void UpdateObjects(const std::vector<uint8_t*>& objects, const std::vector<uint8_t*>& characters, uint32_t inList,
+    uint32_t vfunc, const ObjectTick& tick)
+{
+    for (uint8_t* object : objects) {
+        if (!object[inList] || object[kObjectGone])
+            continue;
+        reinterpret_cast<void(__fastcall*)(uint8_t*, void*, const ObjectTick*)>(
+            (*reinterpret_cast<void* const* const*>(object))[vfunc / 4])(object, nullptr, &tick);
+        // before what it carries is updated, which goes by its hands
+        if (!object[kObjectGone] && std::find(characters.begin(), characters.end(), object) != characters.end())
+            PlacePose(object);
+    }
+}
+
+void UpdateWhilePaused(float seconds)
+{
+    g_PreviewParts.clear();
+    auto* services = *reinterpret_cast<uint8_t**>(uintptr_t(kLevelServices));
+    auto* manager = services ? *reinterpret_cast<uint8_t**>(services + kInstanceManager) : nullptr;
+    if (!manager || !PlayerAlive() || manager[kManagerUpdating])
+        return;
+    const auto run = [manager](uint32_t function) {
+        reinterpret_cast<void(__fastcall*)(uint8_t*, void*)>(uintptr_t(function))(manager, nullptr);
+    };
+    run(kSortObjects);
+    std::vector<uint8_t*> objects, characters;
+    if (uint8_t* preview = PreviewObject()) {
+        characters.push_back(preview);
+        KeepPreviewInPlace(preview);
+        objects = WithParts(preview);
+        g_PreviewParts.assign(objects.begin(), objects.end());
+    }
+    for (Settling& s : g_Settling) {
+        if (reinterpret_cast<uint8_t*(__cdecl*)(uint32_t)>(uintptr_t(kObjectById))(s.id) != s.object)
+            s.frames = 0;
+        else {
+            characters.push_back(s.object);
+            for (uint8_t* part : WithParts(s.object))
+                if (std::find(objects.begin(), objects.end(), part) == objects.end())
+                    objects.push_back(part);
+        }
+        --s.frames;
+    }
+    g_Settling.erase(std::remove_if(g_Settling.begin(), g_Settling.end(), [](const Settling& s) { return s.frames <= 0; }),
+        g_Settling.end());
+
+    static float left = 0.0f; // not yet given to fixed steps
+    left = std::min(left + seconds, kStep * 4.0f);
+    manager[kManagerUpdating] = 1;
+    manager[kManagerIdle] = 0;
+    while (left >= kStep) {
+        left -= kStep;
+        UpdateObjects(objects, characters, kInStepList, kUpdateStep, { kStep, 1, uint8_t(left < kStep ? 1 : 0), left });
+    }
+    UpdateObjects(objects, characters, kInFrameList, kUpdateFrame, { seconds, 0, 0, 0.0f });
+    run(kSortObjects);
+    manager[kManagerUpdating] = 0;
+    run(kDeleteRemoved);
+    run(kEndRemoval);
+    manager[kManagerIdle] = 1;
+}
+
+void ForgetPausedCharacters()
+{
+    g_Settling.clear();
+}
+
+// The scene's render draws its models one by one with 0x84330 (thiscall (entry, pass)); an entry has the object it
+// belongs to at +8. The preview's are marked for the picture, which keeps the pause menu from covering them.
+static GAME_VA(kDrawEntry, 0x00084330);
+constexpr uint8_t kDrawEntryPrologue[] = { 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0, 0x83, 0xEC, 0x24 };
+using DrawEntryFn = void(__fastcall*)(void* scene, void* edx, uint8_t* entry, int pass);
+static DrawEntryFn g_OriginalDrawEntry = nullptr;
+
+static bool OfPreview(const uint8_t* object)
+{
+    const auto known = [](const uint8_t* o) {
+        return o && std::find(g_PreviewParts.begin(), g_PreviewParts.end(), o) != g_PreviewParts.end();
+    };
+    return known(object) || (object && (known(*reinterpret_cast<uint8_t* const*>(object + kPartOf)) ||
+        known(*reinterpret_cast<uint8_t* const*>(object + kHeldBy))));
+}
+
+static void __fastcall DrawEntryHook(void* scene, void* edx, uint8_t* entry, int pass)
+{
+    const bool mark = !g_PreviewParts.empty() && OfPreview(*reinterpret_cast<const uint8_t* const*>(entry + 8));
+    if (mark) {
+        uint8_t* object = *reinterpret_cast<uint8_t**>(entry + 8);
+        if (object == g_Preview && !object[kObjectGone])
+            PlacePose(object);
+        d3d::DrawAboveMenus(true);
+    }
+    g_OriginalDrawEntry(scene, edx, entry, pass);
+    if (mark)
+        d3d::DrawAboveMenus(false);
+}
+
+static void InstallPreviewDrawing()
+{
+    if (!MatchesCode(kDrawEntry, kDrawEntryPrologue, sizeof(kDrawEntryPrologue))) {
+        LOG_WARN("Characters: the scene's drawing code is not as expected; the menu covers the preview");
+        return;
+    }
+    constexpr uint32_t kLength = sizeof(kDrawEntryPrologue);
+    uint8_t* stub = AllocStub(kLength + 5);
+    std::memcpy(stub, reinterpret_cast<const void*>(uintptr_t(kDrawEntry)), kLength);
+    stub[kLength] = 0xE9;
+    const int32_t back = int32_t(kDrawEntry + kLength) - int32_t(uintptr_t(stub) + kLength + 5);
+    std::memcpy(stub + kLength + 1, &back, 4);
+    g_OriginalDrawEntry = reinterpret_cast<DrawEntryFn>(stub);
+    PatchJump(kDrawEntry, reinterpret_cast<const void*>(&DrawEntryHook));
 }
 
 constexpr uint32_t kCharacterPower = 0xA40;    // Force power, as `power` sets it (0x150480)
@@ -2252,24 +2577,8 @@ int RemoveSpawned()
         if (reinterpret_cast<uint8_t*(__cdecl*)(uint32_t)>(uintptr_t(kObjectById))(spawned.id) == spawned.object)
             live.push_back(spawned.object);
     }
-    if (!live.empty()) {
-        // Nothing keeps aiming at them, and no bolt in the air involves them.
-        std::vector<uint8_t*> others;
-        for (uint8_t* c : LevelCharacters())
-            if (std::find(live.begin(), live.end(), c) == live.end())
-                others.push_back(c);
-        const int cleared = ClearTargetsOn(live, others);
-        const int references = ClearReferencesTo(live);
-        if (cleared || references)
-            LOG_INFO("Characters: %d character(s) stopped targeting the spawned ones, %d other reference(s) cleared",
-                cleared, references);
-        RemoveProjectiles();
-    }
-    int removed = 0;
-    for (uint8_t* object : live) {
-        DestroyObject(object);
-        ++removed;
-    }
+    RemoveCharacters(live);
+    const int removed = int(live.size());
     g_SpawnedCharacters.clear();
     g_SpawnedInLevel = 0;
     g_LastSpawned = nullptr;
