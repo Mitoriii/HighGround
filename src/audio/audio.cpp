@@ -13,16 +13,19 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <cmath>
 #include <cstring>
 #include <deque>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <vector>
 
 #include "audio/audio.h"
 #include "core/log.h"
+#include "core/settings.h"
 #include "core/window.h"
 #include "game/release.h"
 #include "kernel/kernel.h"
@@ -186,6 +189,29 @@ static void DecodeAdpcm(const uint8_t* in, uint32_t bytes, uint32_t channels, st
 static IXAudio2* g_XAudio = nullptr;
 static IXAudio2MasteringVoice* g_Master = nullptr;
 static DWORD g_MasterChannels = 2;
+
+// Where each speaker is among the output's channels (-1: none). Stereo unless the player's device has rear
+// speakers (quadraphonic, 5.1, 7.1) and [Audio] Surround is on: then a sound goes to the speaker its Xbox mix
+// bin names, and 3D sounds are panned around the listener.
+struct Speakers {
+    bool surround = false;
+    int fl = 0, fr = 1, fc = -1, lfe = -1;
+    int bl = -1, br = -1; // the rear pair (the only one of a 5.1 layout, whether Windows calls it back or side)
+    int sl = -1, sr = -1; // 7.1's side pair
+};
+static Speakers g_Speakers;
+static char g_ChannelNames[8][4] = { "L", "R" }; // for the level meter
+constexpr DWORD kMaxOutputs = 16; // output channels the mix matrices cover
+
+static bool EnvSet(const char* name) { return GetEnvironmentVariableA(name, nullptr, 0) != 0; }
+// Development aids: SWROTS_AUDIO_TRACE=1 logs how the game sets its sounds up, SWROTS_AUDIO_METER=1 logs each
+// output channel's level once a second (what reaches each speaker, without the speakers).
+static bool AudioTrace()
+{
+    static const bool trace = EnvSet("SWROTS_AUDIO_TRACE");
+    return trace;
+}
+static std::atomic<bool> g_Meter = false;
 static std::recursive_mutex g_Lock;
 static LARGE_INTEGER g_StartQpc, g_QpcFreq;
 
@@ -198,9 +224,11 @@ struct Listener {
 
 static bool g_AudioFailed = false; // no audio device or engine: buffers keep time silently
 
-// --- Mix tap (SetMixTap) ------------------------------------------------------------
-// An in-place effect on the mastering voice that hands each processed buffer to the tap. The voice's volume comes
-// first, so in a silent background run the voice keeps its volume and the effect silences the mix after the tap.
+// --- Output effect: subwoofer filter, level meter, mix tap (SetMixTap) ----------------
+// An in-place effect on the mastering voice. In surround it keeps only the lows in the subwoofer channel, as the
+// Xbox's Dolby Digital encoder did (its LFE channel stops at 120 Hz); then it measures the mix (the meter) and hands
+// each processed buffer to the tap. The voice's volume comes first, so in a silent background run the voice keeps
+// its volume and the effect silences the mix after the tap.
 static std::atomic<MixTap> g_MixTap = nullptr;
 static bool g_MixTapInstalled = false;
 static std::atomic<bool> g_MixTapMutes = false;
@@ -208,6 +236,7 @@ static std::atomic<bool> g_MixTapMutes = false;
 // (IXAPO written out: the SDK's helper base class comes in a library built for the dynamic C runtime.)
 class __declspec(uuid("5B3F6E2A-9C41-4D7B-8E52-0A6F1C3D9B17")) MixTapEffect : public IXAPO {
 public:
+    explicit MixTapEffect(int lfe) : m_Lfe(lfe) {} // the subwoofer's channel, -1: none
     STDMETHOD(QueryInterface)(REFIID riid, void** out) override
     {
         if (riid == __uuidof(IXAPO) || riid == __uuidof(IUnknown)) {
@@ -254,7 +283,7 @@ public:
         return requested ? S_OK : E_POINTER;
     }
     STDMETHOD(Initialize)(const void*, UINT32) override { return S_OK; }
-    STDMETHOD_(void, Reset)() override {}
+    STDMETHOD_(void, Reset)() override { ClearFilter(); }
     STDMETHOD(LockForProcess)(UINT32 inputCount, const XAPO_LOCKFORPROCESS_BUFFER_PARAMETERS* inputs, UINT32,
         const XAPO_LOCKFORPROCESS_BUFFER_PARAMETERS*) override
     {
@@ -262,6 +291,7 @@ public:
             m_Channels = inputs[0].pFormat->nChannels;
             m_Rate = inputs[0].pFormat->nSamplesPerSec;
         }
+        SetFilter();
         return S_OK;
     }
     STDMETHOD_(void, UnlockForProcess)() override {}
@@ -269,10 +299,19 @@ public:
         XAPO_PROCESS_BUFFER_PARAMETERS*, BOOL) override
     {
         const MixTap tap = g_MixTap;
-        if (!tap || !inputCount)
+        if (!inputCount)
             return;
         const bool valid = inputs[0].BufferFlags == XAPO_BUFFER_VALID;
-        tap(valid ? static_cast<const float*>(inputs[0].pBuffer) : nullptr, inputs[0].ValidFrameCount, m_Channels, m_Rate);
+        if (m_Lfe >= 0 && unsigned(m_Lfe) < m_Channels) {
+            if (valid)
+                FilterLfe(static_cast<float*>(inputs[0].pBuffer), inputs[0].ValidFrameCount);
+            else
+                ClearFilter();
+        }
+        if (g_Meter)
+            Meter(valid ? static_cast<const float*>(inputs[0].pBuffer) : nullptr, inputs[0].ValidFrameCount);
+        if (tap)
+            tap(valid ? static_cast<const float*>(inputs[0].pBuffer) : nullptr, inputs[0].ValidFrameCount, m_Channels, m_Rate);
         if (valid && g_MixTapMutes)
             std::memset(inputs[0].pBuffer, 0, size_t(inputs[0].ValidFrameCount) * m_Channels * sizeof(float));
     }
@@ -280,17 +319,91 @@ public:
     STDMETHOD_(UINT32, CalcOutputFrames)(UINT32 frames) override { return frames; }
 
 private:
+    // The subwoofer's low-pass: a 4th-order Butterworth at 120 Hz, as two second-order sections.
+    struct Section {
+        double b0 = 0, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
+        double z1 = 0, z2 = 0;
+    };
+
+    void SetFilter()
+    {
+        constexpr double kCutoff = 120.0, kQ[2] = { 0.54119610, 1.30656296 };
+        const double w = 2.0 * 3.14159265358979 * kCutoff / double(m_Rate);
+        for (int i = 0; i < 2; ++i) {
+            const double alpha = sin(w) / (2.0 * kQ[i]), a0 = 1.0 + alpha;
+            Section& s = m_Filter[i];
+            s.b1 = (1.0 - cos(w)) / a0;
+            s.b0 = s.b2 = s.b1 * 0.5;
+            s.a1 = -2.0 * cos(w) / a0;
+            s.a2 = (1.0 - alpha) / a0;
+        }
+    }
+
+    void ClearFilter()
+    {
+        for (Section& s : m_Filter)
+            s.z1 = s.z2 = 0.0;
+    }
+
+    void FilterLfe(float* samples, unsigned frames)
+    {
+        for (unsigned f = 0; f < frames; ++f) {
+            float& sample = samples[size_t(f) * m_Channels + unsigned(m_Lfe)];
+            double x = sample;
+            for (Section& s : m_Filter) {
+                const double y = s.b0 * x + s.z1;
+                s.z1 = s.b1 * x - s.a1 * y + s.z2;
+                s.z2 = s.b2 * x - s.a2 * y;
+                x = y;
+            }
+            sample = float(x);
+        }
+        for (Section& s : m_Filter) // a tail too faint to hear: no slow denormal numbers
+            if (fabs(s.z1) < 1e-15 && fabs(s.z2) < 1e-15)
+                s.z1 = s.z2 = 0.0;
+    }
+
+    // Each channel's peak over the last second, in dB, to the log.
+    void Meter(const float* samples, unsigned frames)
+    {
+        const unsigned channels = std::min(m_Channels, 8u);
+        if (samples)
+            for (unsigned f = 0; f < frames; ++f)
+                for (unsigned c = 0; c < channels; ++c)
+                    m_Peak[c] = std::max(m_Peak[c], fabsf(samples[size_t(f) * m_Channels + c]));
+        m_MeterFrames += frames;
+        if (m_MeterFrames < m_Rate)
+            return;
+        char line[160];
+        int at = 0;
+        for (unsigned c = 0; c < channels; ++c) {
+            if (m_Peak[c] > 0.00001f)
+                at += snprintf(line + at, sizeof(line) - at, " %s %.0f", g_ChannelNames[c], 20.0f * log10f(m_Peak[c]));
+            else
+                at += snprintf(line + at, sizeof(line) - at, " %s --", g_ChannelNames[c]);
+            m_Peak[c] = 0.0f;
+        }
+        m_MeterFrames = 0;
+        LOG_INFO("Audio meter (peak dB):%s", line);
+    }
+
     std::atomic<long> m_Refs = 1;
+    const int m_Lfe;
     unsigned m_Channels = 2, m_Rate = 48000;
+    Section m_Filter[2];
+    float m_Peak[8] = {};
+    unsigned m_MeterFrames = 0;
 };
 
+// Only when something needs the effect: plain stereo output goes without it.
 static void InstallMixTap()
 {
-    if (g_MixTapInstalled || !g_Master || !g_MixTap)
+    const int lfe = g_Speakers.surround ? g_Speakers.lfe : -1;
+    if (g_MixTapInstalled || !g_Master || (!g_MixTap && !g_Meter && lfe < 0))
         return;
     XAUDIO2_VOICE_DETAILS details = {};
     g_Master->GetVoiceDetails(&details);
-    MixTapEffect* effect = new MixTapEffect();
+    MixTapEffect* effect = new MixTapEffect(lfe);
     XAUDIO2_EFFECT_DESCRIPTOR descriptor = { static_cast<IXAPO*>(effect), TRUE, details.InputChannels };
     XAUDIO2_EFFECT_CHAIN chain = { 1, &descriptor };
     const HRESULT hr = g_Master->SetEffectChain(&chain);
@@ -300,13 +413,105 @@ static void InstallMixTap()
         g_MixTapMutes = true;
         g_Master->SetVolume(1.0f);
     }
-    LOG_INFO("Audio: mix tap %s (%08lX)", g_MixTapInstalled ? "on" : "failed", hr);
+    LOG_INFO("Audio: output effect %s (%08lX)%s", g_MixTapInstalled ? "on" : "failed", hr,
+        lfe >= 0 ? ", subwoofer low-pass at 120 Hz" : "");
 }
 
 void SetMixTap(MixTap tap)
 {
     g_MixTap = tap;
     InstallMixTap();
+}
+
+// Speaker positions of a channel mask, in the order of its channels.
+constexpr DWORD kSpkFL = 0x1, kSpkFR = 0x2, kSpkFC = 0x4, kSpkLFE = 0x8, kSpkBL = 0x10, kSpkBR = 0x20,
+                kSpkSL = 0x200, kSpkSR = 0x400;
+
+static void ReadSpeakers(DWORD mask, DWORD channels)
+{
+    Speakers s;
+    static const struct {
+        DWORD bit;
+        int Speakers::* slot;
+        const char* name;
+    } kKnown[] = { { kSpkFL, &Speakers::fl, "FL" }, { kSpkFR, &Speakers::fr, "FR" }, { kSpkFC, &Speakers::fc, "C" },
+        { kSpkLFE, &Speakers::lfe, "LFE" }, { kSpkBL, &Speakers::bl, "BL" }, { kSpkBR, &Speakers::br, "BR" },
+        { kSpkSL, &Speakers::sl, "SL" }, { kSpkSR, &Speakers::sr, "SR" } };
+    s.fl = s.fr = -1;
+    int index = 0;
+    for (DWORD bit = 1; bit && index < int(channels); bit <<= 1) {
+        if (!(mask & bit))
+            continue;
+        const char* name = "?";
+        for (const auto& k : kKnown)
+            if (k.bit == bit) {
+                s.*k.slot = index;
+                name = k.name;
+            }
+        if (index < 8)
+            strcpy_s(g_ChannelNames[index], name);
+        ++index;
+    }
+    if (s.bl < 0 || s.br < 0) { // a 5.1 layout with side speakers: they are its rear pair
+        s.bl = s.sl;
+        s.br = s.sr;
+        s.sl = s.sr = -1;
+    }
+    if (s.sl < 0 || s.sr < 0)
+        s.sl = s.sr = -1;
+    s.surround = s.fl >= 0 && s.fr >= 0 && s.bl >= 0 && s.br >= 0;
+    if (!s.surround) {
+        s = Speakers();
+        strcpy_s(g_ChannelNames[0], "L");
+        strcpy_s(g_ChannelNames[1], "R");
+    }
+    g_Speakers = s;
+}
+
+// The output voice: the device's own channels when it has rear speakers and [Audio] Surround is on, else
+// stereo (which XAudio2, or Wine's on Linux, converts to whatever the device is).
+static HRESULT CreateOutput()
+{
+    g_Speakers = Speakers();
+    g_MasterChannels = 2;
+    // Development aid: SWROTS_AUDIO_CHANNELS=4, 6 or 8 mixes for that many speakers whatever the device is
+    // (XAudio2 folds them down to it): with SWROTS_AUDIO_METER=1, shows the surround mix on a stereo PC.
+    char forced[8] = {};
+    GetEnvironmentVariableA("SWROTS_AUDIO_CHANNELS", forced, sizeof forced);
+    const int force = atoi(forced);
+    HRESULT hr;
+    if (force == 4 || force == 6 || force == 8) {
+        hr = g_XAudio->CreateMasteringVoice(&g_Master, UINT32(force), 48000);
+        if (SUCCEEDED(hr)) {
+            g_MasterChannels = DWORD(force);
+            ReadSpeakers(force == 4 ? 0x33 : force == 6 ? 0x3F : 0x63F, g_MasterChannels);
+            LOG_INFO("Audio: output forced to %d channels (SWROTS_AUDIO_CHANNELS)", force);
+        }
+        return hr;
+    }
+    hr = g_XAudio->CreateMasteringVoice(&g_Master, XAUDIO2_DEFAULT_CHANNELS, 48000);
+    if (SUCCEEDED(hr)) {
+        // What the output device is: for reports of sound on one side only, or missing from some speakers.
+        XAUDIO2_VOICE_DETAILS master = {};
+        g_Master->GetVoiceDetails(&master);
+        DWORD layout = 0;
+        if (FAILED(g_Master->GetChannelMask(&layout)))
+            layout = 0;
+        LOG_INFO("Audio: output %u channel(s) at %u Hz, speaker layout %08lX", master.InputChannels,
+            master.InputSampleRate, layout);
+        if (!layout) // unknown: the usual layout for that many channels
+            layout = master.InputChannels == 4 ? 0x33 : master.InputChannels == 6 ? 0x3F :
+                     master.InputChannels == 8 ? 0x63F : 0x3;
+        if (GetSettings().surround && master.InputChannels >= 4 && master.InputChannels <= kMaxOutputs)
+            ReadSpeakers(layout, master.InputChannels);
+        if (g_Speakers.surround) {
+            g_MasterChannels = master.InputChannels;
+            return hr;
+        }
+        g_Master->DestroyVoice();
+        g_Master = nullptr;
+    }
+    return g_XAudio->CreateMasteringVoice(&g_Master, 2, 48000);
 }
 
 static bool EnsureEngine()
@@ -333,7 +538,7 @@ static bool EnsureEngine()
     HRESULT hr = GetEnvironmentVariableA("SWROTS_NO_AUDIO", nullptr, 0) ? E_FAIL
                                                                         : XAudio2Create(&g_XAudio, 0, XAUDIO2_DEFAULT_PROCESSOR);
     if (SUCCEEDED(hr))
-        hr = g_XAudio->CreateMasteringVoice(&g_Master, 2, 48000);
+        hr = CreateOutput();
     if (FAILED(hr)) {
         LOG_ERROR("XAudio2 initialisation failed (%08lX); the game runs without sound", hr);
         if (g_XAudio) {
@@ -344,18 +549,16 @@ static bool EnsureEngine()
         g_AudioFailed = true;
         return false;
     }
-    // What the output device is (the game mixes to stereo; the device's own layout is converted to by
-    // XAudio2, or by Wine's on Linux): for reports of sound on one side only.
-    XAUDIO2_VOICE_DETAILS master = {};
-    g_Master->GetVoiceDetails(&master);
-    DWORD layout = 0;
-    g_Master->GetChannelMask(&layout);
-    LOG_INFO("Audio: output %u channel(s) at %u Hz, speaker layout %08lX", master.InputChannels,
-        master.InputSampleRate, layout);
     if (RunningInBackground()) // a background test run (core/window.h) is silent
         g_Master->SetVolume(0.0f);
+    g_Meter = EnvSet("SWROTS_AUDIO_METER");
     InstallMixTap();
-    LOG_INFO("Audio: XAudio2 ready (48 kHz stereo)");
+    if (g_Speakers.surround)
+        LOG_INFO("Audio: XAudio2 ready (48 kHz surround, %lu channels%s%s%s)", g_MasterChannels,
+            g_Speakers.fc >= 0 ? ", centre" : "", g_Speakers.lfe >= 0 ? ", subwoofer" : "",
+            g_Speakers.sl >= 0 ? ", side and back speakers" : "");
+    else
+        LOG_INFO("Audio: XAudio2 ready (48 kHz stereo)");
     return true;
 }
 
@@ -378,6 +581,112 @@ static Vec3 Sub(const Vec3& a, const Vec3& b) { return { a.x - b.x, a.y - b.y, a
 static Vec3 Cross(const Vec3& a, const Vec3& b)
 {
     return { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x };
+}
+
+// --- Surround mix ---------------------------------------------------------------------
+// A source channel's level at each output channel (`out`, kMaxOutputs wide).
+
+static void ToSpeaker(float* out, int speaker, float level)
+{
+    if (speaker >= 0)
+        out[speaker] = std::max(out[speaker], level);
+}
+
+static void ToRear(float* out, bool right, float level)
+{
+    const Speakers& s = g_Speakers;
+    if (s.sl >= 0) { // 7.1: the Xbox's one rear pair is shared by the side and back speakers
+        ToSpeaker(out, right ? s.sr : s.sl, level * 0.7071f);
+        ToSpeaker(out, right ? s.br : s.bl, level * 0.7071f);
+    } else {
+        ToSpeaker(out, right ? s.br : s.bl, level);
+    }
+}
+
+// An Xbox mix bin's speaker. A layout without a centre speaker or a subwoofer gets them as stereo does;
+// `fallback` is where a bin that is no speaker (an effect send) goes: 0 front left, 1 front right, 2 both.
+static void RouteBin(float* out, DWORD bin, float level, int fallback)
+{
+    const Speakers& s = g_Speakers;
+    switch (bin) {
+    case 0: case 6: ToSpeaker(out, s.fl, level); break; // front left (6-9: the same four for 3D sounds)
+    case 1: case 7: ToSpeaker(out, s.fr, level); break; // front right
+    case 2: // centre
+        if (s.fc >= 0) {
+            ToSpeaker(out, s.fc, level);
+        } else {
+            ToSpeaker(out, s.fl, level * 0.7071f);
+            ToSpeaker(out, s.fr, level * 0.7071f);
+        }
+        break;
+    case 3: // LFE
+        if (s.lfe >= 0) {
+            ToSpeaker(out, s.lfe, level);
+        } else {
+            ToSpeaker(out, s.fl, level * 0.5f);
+            ToSpeaker(out, s.fr, level * 0.5f);
+        }
+        break;
+    case 4: case 8: ToRear(out, false, level); break; // back left
+    case 5: case 9: ToRear(out, true, level); break;  // back right
+    default:
+        if (fallback != 1)
+            ToSpeaker(out, s.fl, level);
+        if (fallback != 0)
+            ToSpeaker(out, s.fr, level);
+        break;
+    }
+}
+
+// A 3D sound at `rel` from the listener, panned between the two speakers it lies between, as the Xbox did
+// with its four 3D mix bins. A sound in front is as in stereo; the whole keeps stereo's power, and a sound above
+// or below the listener spreads to all of these speakers. The centre and the subwoofer are not panned: they get
+// the sound at the level the game's mix bins give (ApplyMix), as on the Xbox.
+static void Pan3d(float* out, const Vec3& rel)
+{
+    const Speakers& s = g_Speakers;
+    struct Spot {
+        float angle; // degrees clockwise from straight ahead
+        int speaker;
+    };
+    const Spot four[] = { { -110, s.bl }, { -30, s.fl }, { 30, s.fr }, { 110, s.br } };
+    const Spot six[] = { { -150, s.bl }, { -90, s.sl }, { -30, s.fl }, { 30, s.fr }, { 90, s.sr }, { 150, s.br } };
+    const Spot* ring = s.sl >= 0 ? six : four;
+    const int count = s.sl >= 0 ? 6 : 4;
+
+    Vec3 right = Cross(g_Listener.top, g_Listener.front);
+    const float rightLen = sqrtf(Dot(right, right)), frontLen = sqrtf(Dot(g_Listener.front, g_Listener.front));
+    const float dist = sqrtf(Dot(rel, rel));
+    float level[6] = {};
+    float flat = 0.0f; // how much of the direction lies in the listener's plane
+    if (rightLen > 0 && frontLen > 0 && dist > 0) {
+        const float x = Dot(rel, right) / rightLen, z = Dot(rel, g_Listener.front) / frontLen;
+        flat = std::min(1.0f, sqrtf(x * x + z * z) / dist);
+        if (flat > 0.0001f) {
+            const float angle = atan2f(x, z) * 57.29578f;
+            for (int i = 0; i < count; ++i) {
+                const int j = (i + 1) % count;
+                float span = ring[j].angle - ring[i].angle, offset = angle - ring[i].angle;
+                if (span <= 0) span += 360.0f;
+                if (offset < 0) offset += 360.0f;
+                if (offset <= span) {
+                    const float t = offset / span * 1.5707963f;
+                    level[i] = cosf(t) * flat;
+                    level[j] = sinf(t) * flat;
+                    break;
+                }
+            }
+        }
+    }
+    const float spread = (1.0f - flat) / sqrtf(float(count));
+    float power = 0.0f;
+    for (int i = 0; i < count; ++i) {
+        level[i] += spread;
+        power += level[i] * level[i];
+    }
+    const float scale = power > 0 ? 1.41421f / sqrtf(power) : 0.0f;
+    for (int i = 0; i < count; ++i)
+        ToSpeaker(out, ring[i].speaker, level[i] * scale);
 }
 
 // Common voice state for buffers and streams.
@@ -440,6 +749,8 @@ struct Voice : IXAudio2VoiceCallback {
             return;
         float gain = DbToGain(volume - headroom);
         float left = 1.0f, right = 1.0f;
+        Vec3 from = {};      // surround: where a panned 3D sound is from the listener
+        bool panned = false;
 
         if ((flags & DSBCAPS_CTRL3D) && params3d.dwMode != DS3DMODE_DISABLE) {
             Vec3 rel = params3d.dwMode == DS3DMODE_HEADRELATIVE ? params3d.vPosition
@@ -462,6 +773,8 @@ struct Voice : IXAudio2VoiceCallback {
                 att = 0.0f;
             gain *= att;
             if (params3d.dwMode == DS3DMODE_NORMAL && dist > 0.001f) {
+                from = rel;
+                panned = true;
                 Vec3 right3 = Cross(g_Listener.top, g_Listener.front);
                 float len = sqrtf(Dot(right3, right3));
                 float pan = len > 0 ? Dot(rel, right3) / (len * sqrtf(Dot(rel, rel))) : 0.0f;
@@ -485,10 +798,60 @@ struct Voice : IXAudio2VoiceCallback {
             right = r;
         }
 
-        DWORD ch = Channels();
-        float matrix[16] = {};
+        // matrix[ch * output + c]: source channel c's level at that output channel.
+        const DWORD ch = std::min<DWORD>(Channels(), 8);
+        float matrix[8 * kMaxOutputs] = {};
         const bool positioned = (flags & DSBCAPS_CTRL3D) && params3d.dwMode != DS3DMODE_DISABLE;
-        if (ch == 1) {
+        if (g_Speakers.surround) {
+            float out[8][kMaxOutputs] = {};
+            if (positioned) {
+                // Every channel of a 3D sound comes from its place (or, not panned, from the front pair).
+                if (panned)
+                    Pan3d(out[0], from);
+                else
+                    out[0][g_Speakers.fl] = out[0][g_Speakers.fr] = 1.0f;
+                // The game's own centre and subwoofer sends; without those speakers they are dropped, as in stereo.
+                for (const MixBinVolumePair& p : mixBins) {
+                    if (p.dwMixBin == 2)
+                        ToSpeaker(out[0], g_Speakers.fc, DbToGain(p.lVolume));
+                    else if (p.dwMixBin == 3)
+                        ToSpeaker(out[0], g_Speakers.lfe, DbToGain(p.lVolume));
+                }
+                const float share = 1.0f / sqrtf(float(ch));
+                for (DWORD c = 1; c < ch; ++c)
+                    for (DWORD o = 0; o < kMaxOutputs; ++o)
+                        out[c][o] = out[0][o] * share;
+                if (ch > 1)
+                    for (DWORD o = 0; o < kMaxOutputs; ++o)
+                        out[0][o] *= share;
+            } else if (ch == 1) {
+                if (mixBins.empty())
+                    out[0][g_Speakers.fl] = out[0][g_Speakers.fr] = 1.0f;
+                for (const MixBinVolumePair& p : mixBins)
+                    RouteBin(out[0], p.dwMixBin, DbToGain(p.lVolume), 2);
+            } else if (mixBins.size() >= ch) {
+                // Channel n goes to the n-th mix bin (see the stereo mix below): each to its own speaker.
+                for (DWORD c = 0; c < ch; ++c)
+                    RouteBin(out[c], mixBins[c].dwMixBin, DbToGain(mixBins[c].lVolume), int(c % 2));
+            } else {
+                // Even source channels are left ones, odd ones right ones.
+                float all[kMaxOutputs] = {};
+                if (mixBins.empty())
+                    all[g_Speakers.fl] = all[g_Speakers.fr] = 1.0f;
+                for (const MixBinVolumePair& p : mixBins)
+                    RouteBin(all, p.dwMixBin, DbToGain(p.lVolume), 2);
+                const Speakers& s = g_Speakers;
+                for (DWORD c = 0; c < ch; ++c) {
+                    const bool odd = c % 2 == 1;
+                    for (int speaker : { odd ? s.fr : s.fl, odd ? s.br : s.bl, odd ? s.sr : s.sl, s.fc, s.lfe })
+                        if (speaker >= 0)
+                            out[c][speaker] = all[speaker] * (speaker == s.fc || speaker == s.lfe ? 0.7071f : 1.0f);
+                }
+            }
+            for (DWORD c = 0; c < ch; ++c)
+                for (DWORD o = 0; o < g_MasterChannels && o < kMaxOutputs; ++o)
+                    matrix[ch * o + c] = out[c][o];
+        } else if (ch == 1) {
             matrix[0] = left;
             matrix[1] = right;
         } else if (!positioned && mixBins.size() >= ch) {
@@ -496,7 +859,7 @@ struct Voice : IXAudio2VoiceCallback {
             // 5.1 audio as three stereo streams (front left and right, back left and right, centre and LFE),
             // and the centre (the dialogue) is not a left channel. Down to stereo: centre at -3 dB to both
             // sides, LFE at half to both, back channels to their side.
-            for (DWORD c = 0; c < ch && c < 8; ++c) {
+            for (DWORD c = 0; c < ch; ++c) {
                 const float g = DbToGain(mixBins[c].lVolume);
                 float l = 0, r = 0;
                 switch (mixBins[c].dwMixBin) {
@@ -508,17 +871,17 @@ struct Voice : IXAudio2VoiceCallback {
                 case 5: r = g; break;                       // back right
                 default: l = (c % 2 == 0) ? g : 0.0f; r = (c % 2 == 1) ? g : 0.0f; break;
                 }
-                matrix[c * 2 + 0] = l;
-                matrix[c * 2 + 1] = r;
+                matrix[c] = l;
+                matrix[ch + c] = r;
             }
         } else {
-            for (DWORD c = 0; c < ch && c < 8; ++c) {
+            for (DWORD c = 0; c < ch; ++c) {
                 // Even source channels feed the left speaker, odd ones the right.
-                matrix[c * 2 + 0] = (c % 2 == 0) ? left : 0.0f;
-                matrix[c * 2 + 1] = (c % 2 == 1) ? right : 0.0f;
+                matrix[c] = (c % 2 == 0) ? left : 0.0f;
+                matrix[ch + c] = (c % 2 == 1) ? right : 0.0f;
             }
         }
-        source->SetOutputMatrix(g_Master, ch, g_MasterChannels, matrix);
+        source->SetOutputMatrix(g_Master, Channels(), g_MasterChannels, matrix);
         source->SetVolume(gain);
         float ratio = frequency && format.nSamplesPerSec ? float(frequency) / float(format.nSamplesPerSec) : 1.0f;
         source->SetFrequencyRatio(std::clamp(ratio, XAUDIO2_MIN_FREQ_RATIO, 4.0f));
@@ -529,7 +892,24 @@ struct Voice : IXAudio2VoiceCallback {
         mixBins.clear();
         if (bins && bins->lpMixBinVolumePairs)
             mixBins.assign(bins->lpMixBinVolumePairs, bins->lpMixBinVolumePairs + bins->dwCount);
+        if (AudioTrace())
+            TraceMixBins();
         ApplyMix();
+    }
+
+    // SWROTS_AUDIO_TRACE: each distinct set of mix bins the game gives its sounds, once.
+    void TraceMixBins() const
+    {
+        static std::set<std::string> seen;
+        std::string text = (flags & DSBCAPS_CTRL3D) ? "3D, " : "2D, ";
+        text += std::to_string(Channels()) + " channel(s), bins";
+        char pair[32];
+        for (const MixBinVolumePair& p : mixBins) {
+            snprintf(pair, sizeof pair, " %lu:%ld", p.dwMixBin, p.lVolume);
+            text += pair;
+        }
+        if (seen.size() < 200 && seen.insert(text).second)
+            LOG_INFO("Audio: mix bins (%s)", text.c_str());
     }
 
     void SetMixBinVolumes(const MixBins* bins)
@@ -1116,8 +1496,7 @@ static HRESULT __stdcall XbBufPlay(SoundBuffer* b, DWORD, DWORD, DWORD flags)
     }
     if (playing && loop == b->looping && !(flags & DSBPLAY_FROMSTART))
         return S_OK;
-    static const bool trace = GetEnvironmentVariableA("SWROTS_AUDIO_TRACE", nullptr, 0) != 0;
-    if (trace && (b->flags & DSBCAPS_CTRL3D)) {
+    if (AudioTrace() && (b->flags & DSBCAPS_CTRL3D)) {
         const Ds3dBuffer& p = b->params3d;
         Vec3 rel = Sub(p.vPosition, g_Listener.position);
         LOG_INFO("3D play %p: pos %.1f %.1f %.1f listener %.1f %.1f %.1f dist %.1f mode %lu min %.1f max %.1f "
@@ -1450,6 +1829,12 @@ SDK_PASSTHROUGH("XFileCreateMediaObjectAsync");
 SDK_PASSTHROUGH("DSOUND_sub_5274C4"); // file media object destructor
 SDK_PASSTHROUGH("WMADEC_sub_53CC0D"); // WMA decoder media object factory
 SDK_PASSTHROUGH("WMADEC_sub_540E34");
+
+bool SurroundOutput()
+{
+    std::lock_guard<std::recursive_mutex> lock(g_Lock);
+    return EnsureEngine() && g_Speakers.surround;
+}
 
 void Silence()
 {
