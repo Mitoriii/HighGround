@@ -49,6 +49,8 @@ What changed in each release of HighGround, newest first. Downloads are on the
 - **Weapon sounds for custom characters.** A `[WeaponSounds]` section in a character's file gives its weapon its
   own swings, blows, blocks and more, from `.wav` files; other duelists keep the game's. See
   [Custom characters](https://github.com/Mitoriii/HighGround/blob/main/docs/modding/custom-characters.md).
+- **Choosing an arena after a duel on a custom map no longer crashes the game now and then.** The arena screen
+  looked up the last arena played before the custom maps were on its list.
 
 ## [0.3.0] - 2026-12-25
 
