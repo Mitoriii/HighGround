@@ -405,6 +405,7 @@ struct HudGroup {
 };
 static std::vector<HudBox> g_HudPieces;   // this frame's HUD pieces, in the order drawn
 static std::vector<HudGroup> g_HudGroups; // the last frame's, merged
+static std::vector<HudGroup> g_HudElements; // the last frame's rows of tiles and single pieces, each with its group's placement
 struct HudPiece {
     HudBox box;
     Placement placement; // its group's
@@ -420,89 +421,162 @@ static Placement SideOf(const HudBox& b, float width)
     return Placement::Centre;
 }
 
-// End of a frame: merges its HUD pieces into groups for the next frame's placement. Pieces are taken in the
-// order drawn; one joins every group it touches, except that groups holding different sides are never joined
-// (held: a piece within kHudSide of the side; both sides for one reaching across the frame). The HUD of two
-// characters facing each other at the bottom (the player's at the left, a boss's at the right) can overlap in the
-// middle (the end of the player's long bar under the boss's bars), and a new objective's panel across the top
-// touches R2-D2's portrait at the right: as one group they were kept in the middle. A piece touching groups that
-// cannot be joined goes with the one drawn last (the element being drawn); one inside a group (a label in its
-// panel) is part of it. A group held at one side only stays at that side however far it reaches (the player's
-// experience bar grows towards the middle as the game goes on); one held at both sides (reaching across the frame)
-// stays in the middle; one held at neither is placed by its extent (SideOf).
+// End of a frame: merges its HUD pieces into groups for the next frame's placement, the surest ties first:
+//  1. pieces side by side in a row, of one height and touching end to end, are the tiles of one element (a bar's
+//     frame, a panel);
+//  2. an element inside another (a label in its panel, a bar in its frame) is part of it: of the smallest, when it
+//     is inside several;
+//  3. elements that overlap or touch go together, those that share most of their surface first, then those drawn
+//     nearest one another;
+//  4. what is still apart joins the group whose box it meets, the one drawn nearest first.
+// Groups holding different sides are never joined (held: an element within kHudSide of the side; both sides for one
+// reaching across the frame), so a tie that would join them is passed over. The HUD of two characters facing each
+// other at the bottom (the player's at the left, a boss's at the right) can overlap in the middle (the end of the
+// player's long bar under the boss's bars), and a new objective's panel across the top touches R2-D2's portrait at
+// the right: as one group they were kept in the middle. A group's box counts last because it also holds the empty
+// space between its elements: the player's portrait and long bar make one that reaches over the end of the boss's
+// bars, which was torn off and taken to the left with it. A group held at one side only stays at that side however
+// far it reaches (the player's experience bar grows towards the middle as the game goes on); one held at both sides
+// (reaching across the frame) stays in the middle; one held at neither is placed by its extent (SideOf).
 static void GroupHudPieces()
 {
     constexpr float kWidth = 640.0f;
     std::vector<HudBox> pieces = std::move(g_HudPieces);
     g_HudPieces.clear();
+    struct Element {
+        HudBox box;
+        std::vector<size_t> pieces; // in the order drawn
+        size_t group;
+    };
     struct Building {
         HudBox box;
-        bool left, right; // has a piece starting near the left side, ending near the right side
-        size_t last;      // the last piece added
-        bool alive;
+        bool left, right; // has an element starting near the left side, ending near the right side
+        std::vector<size_t> pieces; // in the order drawn
     };
-    std::vector<Building> groups;
-    std::vector<size_t> owner(pieces.size());
     auto touch = [](const HudBox& a, const HudBox& b) {
         return !(a.x0 - kHudGap > b.x1 || b.x0 - kHudGap > a.x1 || a.y0 - kHudGap > b.y1 || b.y0 - kHudGap > a.y1);
     };
     auto inside = [](const HudBox& a, const HudBox& g) {
         return a.x0 >= g.x0 - 1.0f && a.x1 <= g.x1 + 1.0f && a.y0 >= g.y0 - 1.0f && a.y1 <= g.y1 + 1.0f;
     };
-    // The sides held: 0 none, 1 left, 2 right, 3 both (reaching across). Held sides that differ are never joined
-    // (left and right, or one side and both); none goes with anything.
-    auto compatible = [](int a, int b) { return !a || !b || a == b; };
-    auto held = [](const Building& g) { return (g.left ? 1 : 0) | (g.right ? 2 : 0); };
+    auto near1 = [](float a, float b) { return std::fabs(a - b) <= 1.0f; };
+    auto area = [](const HudBox& b) { return std::max(b.x1 - b.x0, 0.0f) * std::max(b.y1 - b.y0, 0.0f); };
+    auto cover = [](HudBox& a, const HudBox& b) {
+        a = { std::min(a.x0, b.x0), std::max(a.x1, b.x1), std::min(a.y0, b.y0), std::max(a.y1, b.y1) };
+    };
+    auto add = [](std::vector<size_t>& to, const std::vector<size_t>& from) {
+        const size_t middle = to.size();
+        to.insert(to.end(), from.begin(), from.end());
+        std::inplace_merge(to.begin(), to.begin() + ptrdiff_t(middle), to.end());
+    };
+    // How far apart two sets of pieces were drawn.
+    auto drawnApart = [](const std::vector<size_t>& a, const std::vector<size_t>& b) {
+        size_t best = SIZE_MAX;
+        for (size_t i = 0, j = 0; i < a.size() && j < b.size(); a[i] < b[j] ? ++i : ++j)
+            best = std::min(best, a[i] < b[j] ? b[j] - a[i] : a[i] - b[j]);
+        return best;
+    };
+
+    // 1. The rows of tiles.
+    std::vector<Element> elements;
     for (size_t i = 0; i < pieces.size(); ++i) {
-        const HudBox& p = pieces[i];
-        bool pl = p.x0 <= kWidth * kHudSide, pr = p.x1 >= kWidth * (1.0f - kHudSide);
-        std::vector<size_t> touching;
-        for (size_t g = 0; g < groups.size(); ++g)
-            if (groups[g].alive && touch(groups[g].box, p))
-                touching.push_back(g);
-        // The groups drawn last first: a piece touching groups that cannot be joined goes with the element being
-        // drawn.
-        std::sort(touching.begin(), touching.end(), [&](size_t a, size_t b) { return groups[a].last > groups[b].last; });
-        std::vector<size_t> join;
-        // A piece inside a group (a label in its panel, a bar in its frame) is part of it, whatever its extent.
-        for (size_t g : touching)
-            if (inside(p, groups[g].box)) {
-                join.push_back(g);
-                pl = pr = false;
+        Element row = { pieces[i], { i }, 0 };
+        for (bool grown = true; grown;) {
+            grown = false;
+            for (size_t e = 0; e < elements.size(); ++e) {
+                const HudBox& b = elements[e].box;
+                if (!near1(b.y0, row.box.y0) || !near1(b.y1, row.box.y1) ||
+                    !(near1(b.x0, row.box.x1) || near1(b.x1, row.box.x0)))
+                    continue;
+                cover(row.box, b);
+                add(row.pieces, elements[e].pieces);
+                elements.erase(elements.begin() + ptrdiff_t(e));
+                grown = true;
                 break;
             }
-        if (join.empty()) {
-            int sides = (pl ? 1 : 0) | (pr ? 2 : 0);
-            for (size_t g : touching)
-                if (compatible(sides, held(groups[g]))) {
-                    join.push_back(g);
-                    sides |= held(groups[g]);
-                }
         }
-        if (join.empty()) {
-            groups.push_back({ p, pl, pr, i, true });
-            owner[i] = groups.size() - 1;
-            continue;
-        }
-        Building& target = groups[join[0]];
-        for (size_t k = 1; k < join.size(); ++k) {
-            Building& other = groups[join[k]];
-            target.box = { std::min(target.box.x0, other.box.x0), std::max(target.box.x1, other.box.x1),
-                std::min(target.box.y0, other.box.y0), std::max(target.box.y1, other.box.y1) };
-            target.left |= other.left;
-            target.right |= other.right;
-            other.alive = false;
-            for (size_t& o : owner)
-                if (o == join[k])
-                    o = join[0];
-        }
-        target.box = { std::min(target.box.x0, p.x0), std::max(target.box.x1, p.x1), std::min(target.box.y0, p.y0),
-            std::max(target.box.y1, p.y1) };
-        target.left |= pl;
-        target.right |= pr;
-        target.last = i;
-        owner[i] = join[0];
+        elements.push_back(std::move(row));
     }
+
+    // 2 and 3. The ties between elements.
+    struct Tie {
+        size_t a, b;
+        bool within;  // one inside the other
+        float weight; // the outer one's surface (smallest first), or minus the share of the smaller one's they share
+        size_t apart;
+    };
+    std::vector<Tie> ties;
+    std::vector<bool> part(elements.size()); // inside another: holds no side of its own
+    for (size_t a = 0; a < elements.size(); ++a) {
+        for (size_t b = a + 1; b < elements.size(); ++b) {
+            const HudBox &x = elements[a].box, &y = elements[b].box;
+            if (!touch(x, y))
+                continue;
+            const size_t apart = drawnApart(elements[a].pieces, elements[b].pieces);
+            const float ax = area(x), ay = area(y);
+            if (inside(x, y) || inside(y, x)) {
+                part[inside(x, y) && (ax < ay || !inside(y, x)) ? a : b] = true;
+                ties.push_back({ a, b, true, std::max(ax, ay), apart });
+                continue;
+            }
+            const HudBox both = { std::max(x.x0, y.x0), std::min(x.x1, y.x1), std::max(x.y0, y.y0), std::min(x.y1, y.y1) };
+            ties.push_back({ a, b, false, -area(both) / std::max(std::min(ax, ay), 1.0f), apart });
+        }
+    }
+    std::stable_sort(ties.begin(), ties.end(), [](const Tie& a, const Tie& b) {
+        if (a.within != b.within)
+            return a.within;
+        return a.weight != b.weight ? a.weight < b.weight : a.apart < b.apart;
+    });
+    std::vector<Building> groups;
+    for (size_t e = 0; e < elements.size(); ++e) {
+        const HudBox& b = elements[e].box;
+        elements[e].group = e;
+        groups.push_back({ b, !part[e] && b.x0 <= kWidth * kHudSide, !part[e] && b.x1 >= kWidth * (1.0f - kHudSide),
+            elements[e].pieces });
+    }
+    // The sides held: 0 none, 1 left, 2 right, 3 both (reaching across). Held sides that differ are never joined
+    // (left and right, or one side and both); none goes with anything. A group joined to another is left empty.
+    auto held = [](const Building& g) { return (g.left ? 1 : 0) | (g.right ? 2 : 0); };
+    auto compatible = [&](size_t a, size_t b) {
+        const int x = held(groups[a]), y = held(groups[b]);
+        return !x || !y || x == y;
+    };
+    auto join = [&](size_t to, size_t from) {
+        cover(groups[to].box, groups[from].box);
+        groups[to].left |= groups[from].left;
+        groups[to].right |= groups[from].right;
+        add(groups[to].pieces, groups[from].pieces);
+        groups[from].pieces.clear();
+        for (Element& e : elements)
+            if (e.group == from)
+                e.group = to;
+    };
+    for (const Tie& t : ties) {
+        const size_t a = elements[t.a].group, b = elements[t.b].group;
+        if (a != b && compatible(a, b))
+            join(a, b);
+    }
+
+    // 4. The groups' boxes.
+    for (;;) {
+        size_t to = 0, from = 0, best = SIZE_MAX;
+        for (size_t a = 0; a < groups.size(); ++a)
+            for (size_t b = a + 1; b < groups.size() && !groups[a].pieces.empty(); ++b) {
+                if (groups[b].pieces.empty() || !compatible(a, b) || !touch(groups[a].box, groups[b].box))
+                    continue;
+                const size_t apart = drawnApart(groups[a].pieces, groups[b].pieces);
+                if (apart < best) {
+                    best = apart;
+                    to = a;
+                    from = b;
+                }
+            }
+        if (best == SIZE_MAX)
+            break;
+        join(to, from);
+    }
+
     auto placement = [&](const Building& g) {
         if (g.left != g.right)
             return g.left ? Placement::Left : Placement::Right;
@@ -510,11 +584,42 @@ static void GroupHudPieces()
     };
     g_HudGroups.clear();
     for (const Building& g : groups)
-        if (g.alive)
+        if (!g.pieces.empty())
             g_HudGroups.push_back({ g.box, placement(g) });
-    g_HudPlaced.clear();
-    for (size_t i = 0; i < pieces.size(); ++i)
-        g_HudPlaced.push_back({ pieces[i], placement(groups[owner[i]]) });
+    g_HudElements.clear();
+    g_HudPlaced.assign(pieces.size(), {});
+    for (const Element& e : elements) {
+        const Placement p = placement(groups[e.group]);
+        g_HudElements.push_back({ e.box, p });
+        for (size_t i : e.pieces)
+            g_HudPlaced[i] = { pieces[i], p };
+    }
+}
+
+// Where a HUD piece goes, from the last frame's.
+static Placement PlaceHudPiece(const HudBox& box, float width)
+{
+    // The same piece in the last frame (the HUD is drawn alike frame after frame): its group's placement.
+    for (const HudPiece& placed : g_HudPlaced)
+        if (std::fabs(box.x0 - placed.box.x0) <= 0.5f && std::fabs(box.x1 - placed.box.x1) <= 0.5f &&
+            std::fabs(box.y0 - placed.box.y0) <= 0.5f && std::fabs(box.y1 - placed.box.y1) <= 0.5f)
+            return placed.placement;
+    // One that changed (a bar going down): the smallest element it is inside, else the smallest group.
+    for (const std::vector<HudGroup>* last : { &g_HudElements, &g_HudGroups }) {
+        const HudGroup* found = nullptr;
+        float smallest = 0.0f;
+        for (const HudGroup& g : *last) {
+            const float area = (g.box.x1 - g.box.x0) * (g.box.y1 - g.box.y0);
+            if (box.x0 >= g.box.x0 - 1.0f && box.x1 <= g.box.x1 + 1.0f && box.y0 >= g.box.y0 - 1.0f &&
+                box.y1 <= g.box.y1 + 1.0f && (!found || area < smallest)) {
+                found = &g;
+                smallest = area;
+            }
+        }
+        if (found)
+            return found->placement;
+    }
+    return SideOf(box, width);
 }
 
 static Placement Decide(const SurfaceMap& map, const ScreenBounds& b);
@@ -713,16 +818,7 @@ static Placement Decide(const SurfaceMap& map, const ScreenBounds& b)
     const HudBox box = { b.minX, b.maxX, b.minY, b.maxY };
     if (map.xboxWidth == 640)
         g_HudPieces.push_back(box);
-    // The same piece in the last frame (the HUD is drawn alike frame after frame): its group's placement.
-    for (const HudPiece& placed : g_HudPlaced)
-        if (std::fabs(box.x0 - placed.box.x0) <= 0.5f && std::fabs(box.x1 - placed.box.x1) <= 0.5f &&
-            std::fabs(box.y0 - placed.box.y0) <= 0.5f && std::fabs(box.y1 - placed.box.y1) <= 0.5f)
-            return placed.placement;
-    for (const HudGroup& g : g_HudGroups)
-        if (box.x0 >= g.box.x0 - 1.0f && box.x1 <= g.box.x1 + 1.0f && box.y0 >= g.box.y0 - 1.0f &&
-            box.y1 <= g.box.y1 + 1.0f)
-            return g.placement;
-    return SideOf(box, width);
+    return PlaceHudPiece(box, width);
 }
 
 // A pre-transformed draw reading a wide render target at screen positions (texel coordinates of the
