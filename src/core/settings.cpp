@@ -97,6 +97,7 @@ void LoadSettings(const std::wstring& path)
     s.hudAspect = ParseRatio(ReadText(L"Graphics", L"HudAspect", RatioText(d.hudAspect)));
     s.anisotropy = ReadInt(L"Graphics", L"Anisotropy", d.anisotropy, 1, 16);
     s.bloom = ReadInt(L"Graphics", L"Bloom", d.bloom, 0, 1) != 0;
+    s.surround = ReadInt(L"Audio", L"Surround", d.surround, 0, 1) != 0;
     s.fpsLimit = ReadInt(L"Game", L"FpsLimit", d.fpsLimit, 30, 60) >= 45 ? 60 : 30;
     {
         s.language = d.language;
@@ -169,6 +170,7 @@ void SaveSettings()
     WriteText(L"Graphics", L"HudAspect", RatioText(s.hudAspect));
     WriteInt(L"Graphics", L"Anisotropy", s.anisotropy);
     WriteInt(L"Graphics", L"Bloom", s.bloom);
+    WriteInt(L"Audio", L"Surround", s.surround);
     WriteInt(L"Game", L"FpsLimit", s.fpsLimit);
     WriteText(L"Game", L"Language", s.language);
     WritePrivateProfileStringW(L"Controls", L"ButtonPrompts",

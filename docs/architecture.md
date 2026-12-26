@@ -72,7 +72,8 @@ to trap loudly, except pure computation that is safe to run as-is (`SDK_PASSTHRO
   Xbox's vertex programs and register combiners (pixel shaders) into HLSL, and draws. The Xbox back
   buffer is an off-screen texture, scaled into the window at the chosen aspect ratio and resolution.
 - **Audio** (`src/audio/`): DirectSound buffers and streams on XAudio2, including Xbox ADPCM,
-  3D positioning and the game's WMA music, whose decoder runs from the executable.
+  3D positioning and the game's WMA music, whose decoder runs from the executable. The output is stereo,
+  or the device's own speakers when it has rear ones: a sound's Xbox mix bins name its speakers.
 - **Input** (`src/input/`): the controller library on XInput and HID. Port 0 is the keyboard and
   mouse plus the first controller.
 - **Timing**: the executable's clock assumed a 733 MHz CPU; it reads the host clock instead. Vertical

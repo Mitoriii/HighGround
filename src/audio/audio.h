@@ -15,6 +15,10 @@ void InitXboxGlobals();
 using MixTap = void (*)(const float* samples, unsigned frames, unsigned channels, unsigned sampleRate);
 void SetMixTap(MixTap tap);
 
+// Whether the game's sound goes out in surround (the device has rear speakers and [Audio] Surround is on)
+// rather than stereo. Opens the audio device if it is not open yet.
+bool SurroundOutput();
+
 // A mod's sound: 16-bit PCM.
 struct Sample {
     unsigned channels = 0, sampleRate = 0;

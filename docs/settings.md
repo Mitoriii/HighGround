@@ -25,6 +25,9 @@ HudAspect=Auto      ; Widescreen=2: the HUD keeps within this shape in the middl
 Anisotropy=16       ; texture filtering quality, 1 (off) to 16
 Bloom=1             ; the game's full-screen bloom; 0 turns it off
 
+[Audio]
+Surround=1          ; 1: surround sound when Windows is set to 5.1 or 7.1 (see below); 0: always stereo
+
 [Game]
 FpsLimit=30         ; 30 like the original; 60 is experimental
 Language=Auto       ; the language the game is told the console uses: Auto (French with the French disc, English
@@ -66,6 +69,16 @@ Notes:
 - `Bloom`: many levels add a blurred copy of the scene (about 35%) for a soft glow around bright
   areas, as on the Xbox. Set it to 0 for a sharper, flatter image. Lightsaber glows are part of the
   blades and are unaffected.
+- `Surround`: the game was mixed for 5.1 (Dolby Digital on the Xbox). When the Windows sound device has rear
+  speakers (quadraphonic, 5.1 or 7.1 in the Windows speaker setup), each sound goes to the speaker the game
+  sends it to: the movies' dialogue to the centre, their low effects to the subwoofer, their rear channels
+  to the rear speakers, and the sounds of the 3D world (lightsabers, blasters, voices) are placed around the
+  camera, and sent to the centre and the subwoofer too. The subwoofer gets only the low part of what it is
+  sent, below 120 Hz. On a 7.1 system the rear channels are shared by the side and back speakers. With a
+  stereo device (two speakers, most headphones) nothing changes, whatever the setting. A headset or a
+  spatial sound mode (Windows Sonic, Dolby Atmos for Headphones) that Windows sees as 7.1 gets the surround
+  mix; `Surround=0` goes back to stereo. `swrots.log` says which is used (`Audio: XAudio2 ready`).
+
 ## Folders next to the game
 
 | Folder | Contents |

@@ -1,5 +1,5 @@
 #pragma once
-// Player settings (graphics, display, frame rate), kept in settings.ini next to
+// Player settings (graphics, display, sound, frame rate), kept in settings.ini next to
 // the executable. Read at startup; Save() writes the current values
 // back, for in-game option menus.
 
@@ -24,6 +24,9 @@ struct Settings {
     float hudAspect = 0.0f;   // Widescreen=2: the HUD keeps within this shape, centred (e.g. 16:9); 0 = the whole width
     int anisotropy = 16;      // texture filtering, 1 (off) - 16
     bool bloom = true;        // the game's full-screen bloom (soft glow around bright areas)
+    // Audio
+    bool surround = true;     // with rear speakers (Windows set to 5.1, 7.1...): each sound to its own speaker
+                              // and 3D sounds around the listener; off, or without them: stereo
     // Game
     int fpsLimit = 30;        // 30 (original) or 60 (experimental)
     std::string language = "Auto"; // the console language the game sees: Auto (the disc's: French for the French

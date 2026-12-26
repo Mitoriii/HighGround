@@ -148,6 +148,15 @@
       "defaults": { "Graphics/Bloom": "1" }
     },
     {
+      "id": "surround", "label": "Surround sound", "group": "Audio",
+      "help": "With Windows set to 5.1 or 7.1: uses the rear speakers, the centre and the subwoofer. Stereo speakers and headphones are not changed.",
+      "choices": [
+        { "label": "On", "set": { "Audio/Surround": "1" } },
+        { "label": "Off (stereo)", "set": { "Audio/Surround": "0" } }
+      ],
+      "defaults": { "Audio/Surround": "1" }
+    },
+    {
       "id": "fps", "label": "Frame rate", "group": "Game",
       "help": "30 as on the Xbox. 60 is experimental: some of the game's logic is timed for 30.",
       "choices": [
