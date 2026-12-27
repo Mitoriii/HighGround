@@ -58,7 +58,7 @@ The port hooks the engine's resource reader (`SceneResPacker::Read`, see `src/ga
   tables (`r_<name>.csv`, `a_<name>.csv`). Tables the engine opens by name later, such as a
   parent class's (a padawan uses `b_JediKnight.csv`), are declared when it opens them. This is how
   Yoda fights in a versus arena, and how you can play a level as another character (see the
-  [debug menu](../debug-menu.md)'s `duelist` and `player` commands).
+  [console](../debug-menu.md)'s `duelist` and `player` commands).
 - **Missing animations are found by name.** Before a character is set up, the engine checks that
   every animation it requires exists, and fails the character otherwise. That includes its own
   animations, ones it shares with other characters, and the grapple animations of the characters
@@ -110,7 +110,7 @@ initialize, the log names what is missing, e.g.
   (`Declare: ... never made, stands in as ...` in the log); without it the character is not created.
   A few optional animations were never made either (parts of Anakin's force jump, two grapple droid
   climbs, a clone's cover and slide moves) and take a close relative's place when a level loads its
-  characters' optional moves (`[Debug] OptionalMoves`, on with the debug menu).
+  characters' optional moves (`[Debug] OptionalMoves`, on with the console's cheats).
 - **What is pulled in stays for the level.** A level keeps its own resources loaded; one the port
   brings in from another level is held the same way (the port keeps a reference of its own), so a
   spawned character's model is not freed when the last one wearing it dies (the next one would crash).

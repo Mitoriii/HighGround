@@ -25,6 +25,9 @@ HudAspect=Auto      ; Widescreen=2: the HUD keeps within this shape in the middl
 Anisotropy=16       ; texture filtering quality, 1 (off) to 16
 Bloom=1             ; the game's full-screen bloom; 0 turns it off
 
+[Audio]
+Surround=1          ; 1: surround sound when Windows is set to 5.1 or 7.1 (see below); 0: always stereo
+
 [Game]
 FpsLimit=30         ; 30 like the original; 60 is experimental
 Language=Auto       ; the language the game is told the console uses: Auto (French with the French disc, English
@@ -68,6 +71,16 @@ Notes:
 - `Bloom`: many levels add a blurred copy of the scene (about 35%) for a soft glow around bright
   areas, as on the Xbox. Set it to 0 for a sharper, flatter image. Lightsaber glows are part of the
   blades and are unaffected.
+- `Surround`: the game was mixed for 5.1 (Dolby Digital on the Xbox). When the Windows sound device has rear
+  speakers (quadraphonic, 5.1 or 7.1 in the Windows speaker setup), each sound goes to the speaker the game
+  sends it to: the movies' dialogue to the centre, their low effects to the subwoofer, their rear channels
+  to the rear speakers, and the sounds of the 3D world (lightsabers, blasters, voices) are placed around the
+  camera, and sent to the centre and the subwoofer too. The subwoofer gets only the low part of what it is
+  sent, below 120 Hz. On a 7.1 system the rear channels are shared by the side and back speakers. With a
+  stereo device (two speakers, most headphones) nothing changes, whatever the setting. A headset or a
+  spatial sound mode (Windows Sonic, Dolby Atmos for Headphones) that Windows sees as 7.1 gets the surround
+  mix; `Surround=0` goes back to stereo. `swrots.log` says which is used (`Audio: XAudio2 ready`).
+
 ## Online play
 
 `[Online]`:
@@ -96,11 +109,9 @@ An optional `[Debug]` section in `settings.ini`:
 
 | Key | Effect |
 |---|---|
-| `DebugMenu=1` | The developer menu (~): lists and switches for modding and testing, see [console and developer menu](debug-menu.md). The console itself (Shift + ²) needs no setting |
-| `MenuKey=~` | The key that opens the debug menu (`~`, `F1`-`F24`, `Insert`, a letter...) |
-| `DebugDisplays=1` | Lets the engine draw its debug displays: the fps counter (`fps=true` in `mods\vars_xbox.cfg`), the frame profiler and the memory display |
-| `AutoRestart=0` | Character changes in the debug menu (`player`) wait for the next level start instead of restarting the running mission |
-| `OptionalMoves=0` | Levels load only the moves their own characters use, as on the console (the default without the debug menu). With the debug menu it is on: every level loads its characters' optional moves (the duel moves among them: blocks against a lightsaber, the clashes that lead to a saber lock, some specials), so a character played or spawned where the level does not expect it has its whole move set. About 2 MiB more memory |
+| `DebugDisplays=1` | Lets the engine draw its debug displays: the fps counter (`fps=true` in `mods\vars_xbox.cfg`), the frame profiler and the memory display. The console's `/debugdisplays` and `/cg_drawFPS` do it while playing |
+| `AutoRestart=0` | Character changes (the Characters menu, `/playermodel`) wait for the next level start instead of restarting the running mission |
+| `OptionalMoves=0` | Levels load only the moves their own characters use, as on the Xbox (the default). `OptionalMoves=1`, or turning the console's cheats on, makes every level load its characters' optional moves (the duel moves among them: blocks against a lightsaber, the clashes that lead to a saber lock, some specials), so a character played or spawned where the level does not expect it has its whole move set. About 2 MiB more memory |
 | `FlightRecorder=1` | Keeps the last 3 seconds of frames; Ctrl+Shift+F10 saves them to `flight\` |
 | `TraceSdk=1` | Logs the game's calls into Xbox libraries (verbose) |
 | `LogResources=1` | Logs every resource the game loads, with the path a mod file must use |

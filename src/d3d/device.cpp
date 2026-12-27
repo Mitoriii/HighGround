@@ -141,6 +141,7 @@ float MapScreenX(const SurfaceMap& m, float x, Placement placement)
         return x * k + (k - 1.0f) * 0.5f + m.left;
     case Placement::Right:
         return x * k + (k - 1.0f) * 0.5f + m.right;
+    case Placement::BelowMovie:
     case Placement::Centre:
         break;
     }
@@ -154,6 +155,14 @@ float MapScreenY(const SurfaceMap& m, float y, Placement placement)
         int width = 0, height = 0;
         const float scale = game::MoviePicture(width, height) ? MovieScale(m, float(height)) : k;
         return (y + 0.5f - float(m.xboxHeight) * 0.5f) * scale + float(m.hostHeight) * 0.5f - 0.5f;
+    }
+    if (m.wide && placement == Placement::BelowMovie) {
+        int width = 0, height = 0;
+        const float y0 = y * k + (k - 1.0f) * 0.5f;
+        if (!game::MoviePicture(width, height))
+            return y0;
+        const float bottom = (float(m.hostHeight) + float(height) * MovieScale(m, float(height))) * 0.5f - 0.5f;
+        return std::max(y0, bottom);
     }
     if (!m.wide || placement != Placement::Cover)
         return y * k + (k - 1.0f) * 0.5f;
@@ -677,6 +686,8 @@ static void __stdcall XbSetScreenSpaceOffset(float x, float y)
 // partial clears are drawn as a masked full-viewport quad.
 // ---------------------------------------------------------------------------
 void DrawClearQuad(DWORD channels, D3DCOLOR color);
+void ClearStencilBits(DWORD bits, DWORD value = 0);
+bool HasAboveMarks();
 
 static void __stdcall XbClear(DWORD count, const D3DRECT* rects, DWORD flags, D3DCOLOR color, float z, DWORD stencil)
 {
@@ -704,8 +715,12 @@ static void __stdcall XbClear(DWORD count, const D3DRECT* rects, DWORD flags, D3
         host |= D3DCLEAR_TARGET;
     if ((flags & CLEAR_ZBUFFER) && g_State.depthStencil)
         host |= D3DCLEAR_ZBUFFER;
-    if ((flags & CLEAR_STENCIL) && g_State.depthStencil)
-        host |= D3DCLEAR_STENCIL;
+    if ((flags & CLEAR_STENCIL) && g_State.depthStencil) {
+        if (HasAboveMarks()) // (draw.cpp, AboveMarks)
+            ClearStencilBits(0x7F, stencil);
+        else
+            host |= D3DCLEAR_STENCIL;
+    }
     if (host)
         g_Device->Clear(count, rects, host, color, z, stencil);
     if ((flags & CLEAR_TARGET) && (flags & CLEAR_TARGET) != CLEAR_TARGET)
@@ -884,7 +899,7 @@ static bool EnsureWindowChain()
     return true;
 }
 
-// Draws the debug menu over the window's back buffer (it saves and restores the
+// Draws the console over the window's back buffer (it saves and restores the
 // device state it changes; the render target and depth buffer are ours to restore).
 static void DrawMenu()
 {
@@ -1007,6 +1022,7 @@ static void PresentFrame()
     TapFrame(g_SwapChainBuffer);
     if (debug::MenuOpen())
         DrawMenu();
+    SavePendingScreenshot(g_SwapChainBuffer, true);
     HRESULT presented = g_WindowChain->Present(nullptr, nullptr, nullptr, nullptr, 0);
     if (SUCCEEDED(presented))
         NoteGameFramePresented();

@@ -5,13 +5,18 @@
   "inputs": [
     {
       "id": "game",
-      "label": "Your Star Wars: Episode III - Revenge of the Sith Xbox disc image (.iso), North American (USA) or PAL (France, Europe) release.",
-      "help": "An XISO or a full disc image. The North American release and the PAL release (France, or Europe in English, Spanish and Italian) are supported.",
-      "formats": [{ "type": "file", "extensions": ["iso", "xiso"] }],
-      "check": { "xdvdfs": "default.xbe" }
+      "label": "Your Star Wars: Episode III - Revenge of the Sith Xbox disc image (.iso) or extracted folder, North American (USA) or PAL (France, Europe) release.",
+      "help": "An XISO, a full disc image, or the folder it was extracted to (with default.xbe). The North American release and the PAL release (France, or Europe in English, Spanish and Italian) are supported.",
+      "formats": [{ "type": "file", "extensions": ["iso", "xiso"] }, { "type": "folder" }],
+      "check": { "xdvdfs": "default.xbe", "file": "default.xbe" },
+      "dumps": [
+        { "name": "USA", "size": 7825162240, "crc32": "7af527e6" },
+        { "name": "France", "size": 7825162240, "crc32": "38c15e50" },
+        { "name": "Europe (En, Es, It)", "size": 7825162240, "crc32": "665e76fe" }
+      ]
     }
   ],
-  "start": { "program": ["swrots.exe"], "args": ["--play"] },
+  "start": { "program": ["swrots.exe"], "args": ["--play"], "opens": "game" },
   "prepare": {
     "program": ["swrots.exe"],
     "args": ["--prepare", "--install={input:game}"],
@@ -24,6 +29,11 @@
       "id": "main",
       "format": "ini",
       "file": [{ "path": "{install}/settings.ini" }]
+    },
+    {
+      "id": "controls",
+      "format": "ini",
+      "file": [{ "path": "{install}/controls.ini" }]
     }
   ],
   "saves": ["{install}/saves"],
@@ -96,6 +106,28 @@
       "defaults": { "Graphics/Widescreen": "1" }
     },
     {
+      "id": "aspect_ratio", "label": "True widescreen shape", "group": "Graphics", "advanced": true,
+      "help": "The picture's shape in true widescreen. Automatic follows your screen, or the window.",
+      "choices": [
+        { "label": "Automatic", "set": { "Graphics/AspectRatio": "Auto" } },
+        { "label": "16:9", "set": { "Graphics/AspectRatio": "16:9" } },
+        { "label": "21:9", "set": { "Graphics/AspectRatio": "21:9" } },
+        { "label": "32:9", "set": { "Graphics/AspectRatio": "32:9" } }
+      ],
+      "defaults": { "Graphics/AspectRatio": "Auto" },
+      "when": { "Graphics/Widescreen": "2" }
+    },
+    {
+      "id": "hud", "label": "HUD in true widescreen", "group": "Graphics", "advanced": true,
+      "help": "Where the health and Force bars go: the screen's edges, or the middle as on a 4:3 screen.",
+      "choices": [
+        { "label": "At the edges", "set": { "Graphics/HudAnchor": "1" } },
+        { "label": "In the middle", "set": { "Graphics/HudAnchor": "0" } }
+      ],
+      "defaults": { "Graphics/HudAnchor": "1" },
+      "when": { "Graphics/Widescreen": "2" }
+    },
+    {
       "id": "anisotropy", "label": "Texture filtering", "group": "Graphics",
       "help": "Keeps textures sharp at shallow angles. Costs next to nothing.",
       "choices": [
@@ -116,6 +148,15 @@
       "defaults": { "Graphics/Bloom": "1" }
     },
     {
+      "id": "surround", "label": "Surround sound", "group": "Audio",
+      "help": "With Windows set to 5.1 or 7.1: uses the rear speakers, the centre and the subwoofer. Stereo speakers and headphones are not changed.",
+      "choices": [
+        { "label": "On", "set": { "Audio/Surround": "1" } },
+        { "label": "Off (stereo)", "set": { "Audio/Surround": "0" } }
+      ],
+      "defaults": { "Audio/Surround": "1" }
+    },
+    {
       "id": "fps", "label": "Frame rate", "group": "Game",
       "help": "30 as on the Xbox. 60 is experimental: some of the game's logic is timed for 30.",
       "choices": [
@@ -134,12 +175,27 @@
       "defaults": { "Display/DrawFps": "0" }
     },
     {
+      "id": "language", "label": "Game language", "group": "Game",
+      "help": "Choose one your disc has. The European disc has English, Spanish and Italian.",
+      "choices": [
+        { "label": "Automatic (the disc's)", "set": { "Game/Language": "Auto" } },
+        { "label": "English", "set": { "Game/Language": "English" } },
+        { "label": "French", "set": { "Game/Language": "French" } },
+        { "label": "German", "set": { "Game/Language": "German" } },
+        { "label": "Italian", "set": { "Game/Language": "Italian" } },
+        { "label": "Spanish", "set": { "Game/Language": "Spanish" } }
+      ],
+      "defaults": { "Game/Language": "Auto" }
+    },
+    {
       "id": "prompts", "label": "Button prompts", "group": "Game",
       "help": "The buttons shown on screen. Automatic follows the keyboard or the controller, whichever was used last.",
       "choices": [
         { "label": "Automatic", "set": { "Controls/ButtonPrompts": "Auto" } },
         { "label": "Keyboard", "set": { "Controls/ButtonPrompts": "Keyboard" } },
-        { "label": "Controller", "set": { "Controls/ButtonPrompts": "Controller" } }
+        { "label": "Controller", "set": { "Controls/ButtonPrompts": "Controller" } },
+        { "label": "Xbox", "set": { "Controls/ButtonPrompts": "Xbox" } },
+        { "label": "PlayStation", "set": { "Controls/ButtonPrompts": "PlayStation" } }
       ],
       "defaults": { "Controls/ButtonPrompts": "Auto" }
     },
@@ -160,14 +216,75 @@
         { "label": "On", "set": { "Online/Lagometer": "1" } }
       ],
       "defaults": { "Online/Lagometer": "0" }
+    },
+    {
+      "id": "mouse_sensitivity", "label": "Mouse sensitivity", "group": "Controls", "in": "controls",
+      "help": "How far the mouse pushes the right stick: deflecting blaster bolts and choosing Force targets.",
+      "slider": { "key": "Mouse/Sensitivity", "min": 0.1, "max": 5, "step": 0.05, "format": "%.2f" },
+      "defaults": { "Mouse/Sensitivity": "1.0" }
+    },
+    {
+      "id": "keys", "label": "Keyboard and mouse", "group": "Controls", "in": "controls",
+      "help": "Any key or mouse button. The mouse wheel can't be used.",
+      "bindings": {
+        "separator": ",", "max": 2,
+        "actions": [
+          { "label": "Move forward", "key": "Keyboard/MoveForward" },
+          { "label": "Move back", "key": "Keyboard/MoveBack" },
+          { "label": "Move left", "key": "Keyboard/MoveLeft" },
+          { "label": "Move right", "key": "Keyboard/MoveRight" },
+          { "label": "Walk (hold)", "key": "Keyboard/Walk" },
+          { "label": "Jump", "key": "Keyboard/Jump" },
+          { "label": "Fast attack", "key": "Keyboard/FastAttack" },
+          { "label": "Strong attack", "key": "Keyboard/StrongAttack" },
+          { "label": "Critical attack, use", "key": "Keyboard/CriticalAttack" },
+          { "label": "Block", "key": "Keyboard/Block" },
+          { "label": "Force push / grasp", "key": "Keyboard/PushGrasp" },
+          { "label": "Saber throw", "key": "Keyboard/SaberThrow" },
+          { "label": "Force stun / lightning", "key": "Keyboard/StunLightning" },
+          { "label": "Force heal", "key": "Keyboard/ForceHeal" },
+          { "label": "Force target up", "key": "Keyboard/ForceTargetUp" },
+          { "label": "Force target down", "key": "Keyboard/ForceTargetDown" },
+          { "label": "Force target left", "key": "Keyboard/ForceTargetLeft" },
+          { "label": "Force target right", "key": "Keyboard/ForceTargetRight" },
+          { "label": "Pause", "key": "Keyboard/Pause" },
+          { "label": "Back", "key": "Keyboard/Back" },
+          { "label": "Menu up", "key": "Keyboard/MenuUp" },
+          { "label": "Menu down", "key": "Keyboard/MenuDown" },
+          { "label": "Menu left", "key": "Keyboard/MenuLeft" },
+          { "label": "Menu right", "key": "Keyboard/MenuRight" },
+          { "label": "Menu accept", "key": "Keyboard/MenuAccept" },
+          { "label": "Menu back", "key": "Keyboard/MenuBack" },
+          { "label": "Chat (online play)", "key": "Keyboard/Chat" }
+        ],
+        "names": {
+          "Return": "Enter", "Mouse Left": "Mouse1", "Mouse Right": "Mouse2", "Mouse Middle": "Mouse3",
+          "Mouse 4": "Mouse4", "Mouse 5": "Mouse5", "BracketLeft": "LBracket", "BracketRight": "RBracket",
+          "Equal": "Plus", "Backquote": "Tilde"
+        }
+      },
+      "defaults": {
+        "Keyboard/MoveForward": "W", "Keyboard/MoveBack": "S", "Keyboard/MoveLeft": "A", "Keyboard/MoveRight": "D",
+        "Keyboard/Walk": "LCtrl", "Keyboard/Jump": "Space", "Keyboard/FastAttack": "Mouse1", "Keyboard/StrongAttack": "Mouse2",
+        "Keyboard/CriticalAttack": "E, Mouse3", "Keyboard/Block": "Shift", "Keyboard/PushGrasp": "F", "Keyboard/SaberThrow": "Q",
+        "Keyboard/StunLightning": "R", "Keyboard/ForceHeal": "H", "Keyboard/ForceTargetUp": "I", "Keyboard/ForceTargetDown": "K",
+        "Keyboard/ForceTargetLeft": "J", "Keyboard/ForceTargetRight": "L", "Keyboard/Pause": "Escape", "Keyboard/Back": "Tab",
+        "Keyboard/MenuUp": "Up", "Keyboard/MenuDown": "Down", "Keyboard/MenuLeft": "Left", "Keyboard/MenuRight": "Right",
+        "Keyboard/MenuAccept": "Enter", "Keyboard/MenuBack": "Backspace", "Keyboard/Chat": "Y"
+      }
     }
   ],
   "actions": [
     { "id": "saves", "label": "Saves", "help": "Your save games.", "open": "saves" },
-    { "id": "mods", "label": "Mods", "help": "Loose-file mods, custom characters and maps.", "open": "mods" },
+    { "id": "mods", "label": "Open Mods Folder", "help": "Loose-file mods, custom characters and maps.", "open": "mods" },
     { "id": "logs", "label": "Logs", "help": "swrots.log, to attach when reporting a problem.", "open": "logs" }
   ],
   "system": {
-    "windows": { "version": "10.0.17134", "graphics": { "d3d9": "9" } }
+    "windows": { "version": "10.0.17134", "graphics": { "d3d9": "9" } },
+    "minimum": {
+      "os": "64-bit Windows 10 (1803) or newer",
+      "gpu": "A Direct3D 9 capable graphics card (anything from the last 15 years)",
+      "storage": "About 2.5 GB for the game files"
+    }
   }
 }

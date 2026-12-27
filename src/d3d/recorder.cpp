@@ -254,7 +254,7 @@ static bool SavePng(IWICImagingFactory* wic, const std::wstring& path, const D3D
 
 static std::mutex g_ShotLock;
 static std::wstring g_ShotDir;
-static std::vector<std::string> g_ShotRequests;
+static std::vector<std::string> g_ShotRequests, g_OverlayShotRequests;
 
 void SetScreenshotDirectory(const std::wstring& directory)
 {
@@ -262,10 +262,10 @@ void SetScreenshotDirectory(const std::wstring& directory)
     g_ShotDir = directory;
 }
 
-void RequestScreenshot(const std::string& name)
+void RequestScreenshot(const std::string& name, bool overlay)
 {
     std::lock_guard<std::mutex> lock(g_ShotLock);
-    g_ShotRequests.push_back(name);
+    (overlay ? g_OverlayShotRequests : g_ShotRequests).push_back(name);
 }
 
 static FrameTap g_FrameTap = nullptr;
@@ -281,15 +281,16 @@ void TapFrame(IDirect3DSurface9* windowBuffer)
         g_FrameTap(windowBuffer);
 }
 
-void SavePendingScreenshot(IDirect3DSurface9* windowBuffer)
+void SavePendingScreenshot(IDirect3DSurface9* windowBuffer, bool overlay)
 {
     std::vector<std::string> requests;
     std::wstring dir;
     {
         std::lock_guard<std::mutex> lock(g_ShotLock);
-        if (g_ShotRequests.empty())
+        std::vector<std::string>& pending = overlay ? g_OverlayShotRequests : g_ShotRequests;
+        if (pending.empty())
             return;
-        requests.swap(g_ShotRequests);
+        requests.swap(pending);
         dir = g_ShotDir;
     }
     D3DSURFACE_DESC desc;

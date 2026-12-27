@@ -38,6 +38,9 @@ void SetMenuTextRedirect(uint32_t (*redirect)(uint32_t key));
 using MenuHandlerMaker = uint8_t* (*)();
 void AddShellHandler(const char* name, MenuHandlerMaker make);
 
+// The same in a level (the in-game HUD: the pause menu's screens), registered as the HUD sets up.
+void AddHudHandler(const char* name, MenuHandlerMaker make);
+
 // Compiled menus (.xbl_xml): strings are a u32 length and the text; an item is the string "screenItem", its
 // name, a u32, its position (x, y floats), ... and its children.
 std::vector<uint8_t> MenuString(const std::string& text);
@@ -48,6 +51,10 @@ bool MenuReplaceString(std::vector<uint8_t>& data, size_t begin, size_t& end, co
 // A top-level item with one child (a menu row and its highlight bar): where it starts and where the next item
 // starts. False when there is no such item.
 bool MenuRowBlock(const std::vector<uint8_t>& data, const std::string& name, size_t& begin, size_t& end);
+// One item without its children: where it starts and where the next item (its first child, if it has one) starts.
+bool MenuItemBlock(const std::vector<uint8_t>& data, const std::string& name, size_t& begin, size_t& end);
+// Adds to the screen's number of top-level items (in its header).
+bool MenuAddItems(std::vector<uint8_t>& data, uint32_t more);
 // An item's position (x, y) in a block that starts with the item.
 bool MenuItemPosition(std::vector<uint8_t>& block, float* x, float* y, bool write);
 

@@ -6,7 +6,7 @@ debug console fight anywhere. Worked out on the bonus mission *Grievous Survival
 small cave on Utapau) and checked against `M08` (Palpatine's office) and `M09A` (the Jedi Temple), with the game's
 own level reader traced read by read and in-game A/B tests. Addresses are for the supported retail XBE.
 
-The developer map is part of the port (`devmap` in the debug console, or the debug menu's Game tab): the port
+The developer map is part of the port (`devmap` in the console): the port
 builds it from the level's own file as the level loads (`src/game/devmapbuild.cpp`). The tools in
 [`tools/levels/`](../../tools/levels/README.md) read, show and edit level files for research, and make the same map.
 
@@ -91,7 +91,7 @@ each other, and chase the player across the floor, as far as its corners.
 ## Building it
 
 **In the port** (`src/game/devmap.cpp`, `devmapbuild.cpp`): the launch argument `devmap:1` asks for the developer
-map. The `devmap` command (and the debug menu's button) restarts the game with the launch data
+map. The `devmap` command restarts the game with the launch data
 `map:u107_uta_grievoussurvival devmap:1`, as the game's own level changes do (see [Starting a
 level](#starting-a-level)); `restart` keeps it, since a restart reuses the launch data. The same two lines in
 `mods\Default_Xbox.cfg` start the game in it. With the argument, two resource patches change what the level reads from

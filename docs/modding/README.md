@@ -7,7 +7,7 @@ No PAK rebuilding or disc image editing is needed.
 - [Dumping assets](dumping-assets.md): extracting the files a level loads, to use as mod sources
 - [Replacing textures](replacing-textures.md): STX textures and the embedded-name rule
 - [Swapping characters](swapping-characters.md): a character model swap, worked through with Palpatine
-  (to just play as another character or body, see the [debug menu](../debug-menu.md#playing-as-another-character))
+  (to just play as another character or body, see the [console and Characters menu](../debug-menu.md#playing-as-another-character))
 - [Replacing weapons](replacing-weapons.md): a lightsaber hilt replaced, the story and versus sabers, and the
   weapon tools in `tools/weapons/`
 - [Replacing music](replacing-music.md): the music tracks, fitting a replacement to a track's length and rate,

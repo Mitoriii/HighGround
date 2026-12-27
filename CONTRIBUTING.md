@@ -45,7 +45,6 @@ In `settings.ini` (details in [settings](docs/settings.md)):
 
 ```ini
 [Debug]
-DebugMenu=1        ; the ~ menu: the game's console, variables, switches
 DebugDisplays=1    ; the engine's fps counter, profiler and memory display
 LogResources=1     ; every resource a level loads, with its path
 TraceSdk=1         ; the game's calls into Xbox libraries (verbose)
@@ -62,7 +61,12 @@ Environment variables: `SWROTS_NO_DIALOGS=1` (no message boxes, for unattended r
 `SWROTS_DRAWLOG_FRAME=<n>` or F11 (logs every draw of one frame), `SWROTS_SHADER_DUMP=<dir>`
 (writes the generated HLSL shaders), `SWROTS_ALL_CORES=1` (lets game threads use every CPU core;
 for tests only, the game expects one), `SWROTS_NO_AUDIO=1` (runs as without an audio device: the
-game plays silently, movies and sounds keeping time on the clock), `SWROTS_REBOOT_EVERY=<seconds>`
+game plays silently, movies and sounds keeping time on the clock), `SWROTS_AUDIO_TRACE=1` (logs the
+mix bins the game gives its sounds, and each 3D sound it plays), `SWROTS_AUDIO_METER=1` (logs every output
+channel's peak level once a second: what reaches each speaker, without the speakers),
+`SWROTS_AUDIO_CHANNELS=4`, `6` or `8` (mixes for that many speakers whatever the sound device is, to
+check the surround mix on a stereo PC with the meter), `SWROTS_XC_AUDIO=<hex>` (the console's audio
+settings as the game reads them: `0` stereo, `10002` surround with Dolby Digital), `SWROTS_REBOOT_EVERY=<seconds>`
 (restarts the game in-process that often, as a level change does, to test what a restart leaves
 behind; best with a level booted from `Default_Xbox.cfg`, since a restart mid-movie falls back to a new
 process), `SWROTS_DUELISTS=<slot>=<class>[,...]` (the console's `duelist` changes from the start, e.g.
@@ -79,7 +83,10 @@ after the start, for Versus and two-player bonus mission tests; `<seconds>:run` 
 then, e.g. `9:until30`; `:shoot` makes its attacks heavy attacks, `:still` makes it stand and press every 2 s (with `:shoot`, hold Y); `:start<s>` presses player 1's Start then, `:pick<s>` Up then A (the pause entry above the first), `:a<s>`, `:b<s>` and `:down<s>` press A, B or Down
 then, to walk the menus), `SWROTS_COMMANDS="<seconds>:<command>;..."` (runs debug console
 commands that many seconds after the start, e.g. `"9:player IVader;12:spawn ICloneTrooper enemy;15:despawn"`;
-`screenshot <name>` among them saves what the game shows then to `screenshots\<name>.png`),
+`screenshot <name>` among them saves what the game shows then to `screenshots\<name>.png`, and
+`screenshot <name> overlay` keeps the console in the picture; an item starting with `/`
+runs as a line typed in the console, e.g. `"8:/helpusobi 1"`; `charmenu` opens the Characters menu and
+`charmenu off` closes it),
 `SWROTS_BACKGROUND=1` (starts the game minimised and silent without taking the focus, so a test run
 leaves the desktop alone; it keeps drawing, and the screenshots work; controllers on the PC are not read),
 `SWROTS_TEST_BUTTONS="<seconds>:<button>;..."` (presses player 1's buttons at those times, each for 0.15 s:
@@ -105,7 +112,7 @@ Read [how it works](docs/architecture.md) first. In short:
 | `src/audio/` | DirectSound on XAudio2 |
 | `src/input/` | Controllers, keyboard and mouse |
 | `src/game/` | Facts about this one executable (`game.h`), mod loading, developer options, game-bug guards |
-| `src/debug/` | The debug menu and the bridge to the game's console |
+| `src/debug/` | The console, the Characters menu and the bridge to the game's console |
 | `tools/` | Symbol reconstruction, engine variable extraction (run on your own copy of the game) |
 | `docs/` | Player, modder and research documentation |
 
@@ -152,14 +159,16 @@ the Emperor's Tomb. Crash reports name game functions from it. It is never commi
 
 ## Releasing (maintainer)
 
-1. Merge `develop` into `main`. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and
-   start a new empty `## [Unreleased]` above it.
-2. Tag that commit of `main` with the version, without a "v", and push the tag:
-   `git tag 0.2.0` then `git push origin 0.2.0`.
+1. On `develop`: in `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and start a new
+   empty `## [Unreleased]` above it; put the version in `src/loader/loader.rc` (four places).
+2. Merge `develop` into `main`.
+3. Tag that commit of `main` with the version, without a "v", and push the tag:
+   `git tag X.Y.Z` then `git push origin X.Y.Z`.
 
 The *Build* action then builds the tag and publishes the release: a `.zip` with `swrots.exe`, `core.dll`, the
-licences and the read-me, and the version's section of the changelog as its notes. The launcher's **Check for
-update** compares with that release. A tag that is not on `main` is refused.
+licences and the read-me, and the version's section of the changelog as its notes. The launcher's **Check for update** compares
+with that release. There is no Linux download: HighGround has no native Linux build, and RecompLauncher asks for
+none that runs the Windows program through Proton. A tag that is not on `main` is refused.
 
 ## Where help is needed
 

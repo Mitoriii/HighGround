@@ -123,6 +123,25 @@ line; the GUI manager (0xD5270) loads each (0x245B60, a type-31 resource) and ke
 (+0x1F4 count, +0x1F8 array; a screen's name key at +0x38; the current screen at +0x1FC). A screen
 added to the list must be DECLARED to the level (type 31) and served from memory when asked
 for: a loose file (cache\disc) decoded to nothing and a preloaded one made an empty screen.
+The compiled screen: a u32, its name, its first item's name, the number of top-level items, the items, then
+two more lists (a u32 count and its entries): one that is empty in Settings, and the texture sets. An item ends
+with its number of children, the children, then the number of its own pictures and the pictures. One missing
+count stops the level's loading for good.
+`game/charscreen.cpp` makes the Characters screen this way from `interfc\pause_settings.xml`. Two levels'
+list is `guilist_noturret.txt`. A row goes to the screen whose key its item has at +0x20 (Navigation's events,
+0x2B3CA0); B (event 0x26 of the HUD's 0x2A83D0) goes back to the row it came from. The pause itself: opened by
+0x2A73E0 (thiscall HUD (player)), closed by 0x2A8150; the level is frozen by 0xA7A30 (cdecl (freeze, sounds
+too, ?)).
+
+While it is frozen the instance manager ([[0x68D944] +0x58]) updates nothing: 0xB6FF0 returns at once for a time of
+0. One update (0xB6AA0) gives new objects their rooms (0xB5E10), updates the objects of a list (fixed steps: links at
++0x4C, vfunc +0xFC; the frame's time: +0x40, vfunc +0xF8) and lets the removed ones go (0xB5930, 0xB6A60).
+`UpdateWhilePaused` (`game/characters.cpp`) does the same for the Characters screen's preview alone. An object's +0x58
+and +0x5C link it to the others of its room: never references to it, whatever object they are in.
+
+A character that moves is drawn a little behind, by the offset at +0x220, which its update brings to nothing over time
+(0x168780) and 0x167C50 at once. 0x168650 puts its pose, and the bounds the scene culls it by, at its transform plus
+that offset: a character just made and put in its place while paused is otherwise drawn at the level's origin.
 
 The On/Off rows of Settings (Subtitles, Vibration) are `SettingsScreenOnOffControl` (factory 0x2D9690,
 vtable 0x5D7000): value at +0x23C; slot 3 draws (it re-reads the profile's subtitles byte, profile+0x2A,

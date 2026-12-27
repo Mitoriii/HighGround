@@ -16,6 +16,9 @@ void* PhysicalToContiguous(uint32_t physical);
 // it). Ranges outside contiguous memory always report dirty.
 bool ConsumeWrites(const void* p, uint32_t size);
 
+// True if all of [p, p+size) can be read (memory the game freed cannot: its pages are given back).
+bool IsReadable(const void* p, uint32_t size);
+
 // Kernel export, also used by the D3D layer to allocate Xbox-side surfaces.
 void* __stdcall MmAllocateContiguousMemoryEx(ULONG NumberOfBytes, ULONG_PTR LowestAcceptableAddress,
     ULONG_PTR HighestAcceptableAddress, ULONG Alignment, ULONG ProtectionType);

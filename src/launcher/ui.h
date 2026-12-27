@@ -44,6 +44,10 @@ constexpr ImU32 kGood = IM_COL32(88, 214, 141, 255);
 constexpr ImU32 kBad = IM_COL32(255, 107, 107, 255);
 } // namespace colour
 
+// Whether RecompLauncher started this program (it sets RECOMPLAUNCHER=1): it installs and updates HighGround, so
+// the launcher then offers no update of its own and, unless asked, no shortcuts.
+bool StartedByRecompLauncher();
+
 // Buttons in the accent colour (the page's main action), in red (removals), and plain.
 bool AccentButton(const char* label, const ImVec2& size = ImVec2(0, 0));
 bool DangerButton(const char* label, const ImVec2& size = ImVec2(0, 0));

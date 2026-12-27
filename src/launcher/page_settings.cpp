@@ -185,6 +185,13 @@ void GameSettings()
         ImGui::EndTable();
     }
 
+    SectionTitle(T("Audio"));
+    if (BeginRows("audio")) {
+        Row(N_("Surround sound"), N_("With Windows set to 5.1 or 7.1: uses the rear speakers, the centre and the subwoofer. Stereo and headphones are not changed."));
+        changed |= ImGui::Checkbox("##surround", &s.surround);
+        ImGui::EndTable();
+    }
+
     SectionTitle(T("Game"));
     if (BeginRows("game")) {
         Row(N_("Frame rate"), N_("30 is the original; 60 is experimental."));
@@ -220,10 +227,6 @@ void GameSettings()
 
     SectionTitle(T("Advanced"));
     if (BeginRows("advanced")) {
-        Row(N_("Debug menu"), N_("The modding and debugging menu, opened in game with the ~ key."));
-        bool debugMenu = GetPrivateProfileIntW(L"Debug", L"DebugMenu", 0, g_Ui.ini.c_str()) != 0;
-        if (ImGui::Checkbox("##debugmenu", &debugMenu))
-            WritePrivateProfileStringW(L"Debug", L"DebugMenu", debugMenu ? L"1" : L"0", g_Ui.ini.c_str());
         Row(N_("Restore the defaults"), N_("Every setting on this tab back to its original value."));
         if (ImGui::Button(T("Restore defaults"))) {
             s = Settings();

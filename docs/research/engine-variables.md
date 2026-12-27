@@ -21,7 +21,7 @@ The log lists each pair read (`vars_xbox.cfg: name = value`).
 
 The options object ([[0x645F7C]+0x38]+8) has an unregistered byte at +0xD7 that hides the engine's debug
 displays: the constructor (0x157C0) sets it to 1, and the display code (e.g. 0xA0D80) draws only while it
-is 0. The port clears it with `[Debug] DebugDisplays=1` in `settings.ini`; then `fps=true` shows the fps
+is 0. The port clears it with `[Debug] DebugDisplays=1` in `settings.ini` or `/debugdisplays 1` in the console; then `fps=true` shows the fps
 counter, and the frame profiler (fps, time per timer category, recent spikes) and the memory display
 (allocated / peak) appear.
 
@@ -37,7 +37,7 @@ Two separate systems; a name only works in its own file (only `checkpoint` and `
 
 ### Console commands
 
-Usable in the port's debug menu (F1): see [debug menu](../debug-menu.md).
+Usable in the console (`/set`): see [console and Characters menu](../debug-menu.md).
 
 
 The console (`F:\Slayer\ENGINE\EConsole\console.cpp`) registers its own commands `help`, `listvars`

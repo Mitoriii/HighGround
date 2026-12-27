@@ -76,6 +76,7 @@ static GAME_VA(kHudSetup, 0x002A8600);
 constexpr uint8_t kHudSetupBytes[] = { 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8, 0x83, 0xEC, 0x0C };
 using HudSetupFn = void(__fastcall*)(uint8_t*, void*);
 HudSetupFn g_OriginalHudSetup = nullptr;
+void AddHudHandlers(uint8_t* hud);
 volatile bool g_HudSetUp = false; // this boot
 void __fastcall HudSetupHook(uint8_t* hud, void*)
 {
@@ -83,6 +84,7 @@ void __fastcall HudSetupHook(uint8_t* hud, void*)
     if (!g_HudSetUp)
         LOG_INFO("Menus: the in-game HUD is set up (a level)");
     g_HudSetUp = true;
+    AddHudHandlers(hud);
 }
 
 // The shell, up while its +0xC has 0x40000.
@@ -152,6 +154,22 @@ constexpr uint32_t kShellTransition = 0xDD0;
 static GAME_VA(kTransitionTo, 0x002D1B80);
 static GAME_VA(kTextToString, 0x00222FA0);
 
+// The HUD registers its menus' actions the same way, in the same place (IVaderHUD 0x2A8600: its list at +0x268).
+std::vector<Handler> g_HudHandlers;
+
+void AddHudHandlers(uint8_t* hud)
+{
+    for (const Handler& handler : g_HudHandlers) {
+        struct {
+            const char* name;
+            uint8_t* prototype;
+        } entry = { handler.name.c_str(), handler.make() };
+        if (entry.prototype)
+            reinterpret_cast<void(__fastcall*)(uint8_t*, void*, const void*)>(uintptr_t(kAddHandler))(
+                hud + kShellHandlers, nullptr, &entry);
+    }
+}
+
 uint8_t* Trampoline(uint32_t address, uint32_t length)
 {
     uint8_t* stub = AllocStub(length + 5);
@@ -206,6 +224,14 @@ void AddShellHandler(const char* name, MenuHandlerMaker make)
         if (handler.name == name)
             return;
     g_ShellHandlers.push_back({ name, make });
+}
+
+void AddHudHandler(const char* name, MenuHandlerMaker make)
+{
+    for (const Handler& handler : g_HudHandlers)
+        if (handler.name == name)
+            return;
+    g_HudHandlers.push_back({ name, make });
 }
 
 bool InShell()
@@ -333,6 +359,39 @@ bool MenuRowBlock(const std::vector<uint8_t>& data, const std::string& name, siz
     const size_t child = MenuFind(data, item, begin + 1, data.size());
     end = child == std::string::npos ? std::string::npos : MenuFind(data, item, child + 1, data.size());
     return end != std::string::npos;
+}
+
+bool MenuItemBlock(const std::vector<uint8_t>& data, const std::string& name, size_t& begin, size_t& end)
+{
+    const std::vector<uint8_t> item = MenuString("screenItem");
+    std::vector<uint8_t> what = item;
+    const std::vector<uint8_t> n = MenuString(name);
+    what.insert(what.end(), n.begin(), n.end());
+    begin = MenuFind(data, what, 0, data.size());
+    if (begin == std::string::npos)
+        return false;
+    end = MenuFind(data, item, begin + 1, data.size());
+    return end != std::string::npos;
+}
+
+bool MenuAddItems(std::vector<uint8_t>& data, uint32_t more)
+{
+    // After a u32 of the file's own: the screen's name and its first item's name, then the count.
+    uint32_t nameLength, firstLength;
+    if (data.size() < 12)
+        return false;
+    std::memcpy(&nameLength, data.data() + 4, 4);
+    if (nameLength > 64 || data.size() < 12 + size_t(nameLength))
+        return false;
+    std::memcpy(&firstLength, data.data() + 8 + nameLength, 4);
+    const size_t at = 12 + size_t(nameLength) + firstLength;
+    if (firstLength > 64 || data.size() < at + 4)
+        return false;
+    uint32_t count;
+    std::memcpy(&count, data.data() + at, 4);
+    count += more;
+    std::memcpy(data.data() + at, &count, 4);
+    return true;
 }
 
 bool MenuItemPosition(std::vector<uint8_t>& block, float* x, float* y, bool write)

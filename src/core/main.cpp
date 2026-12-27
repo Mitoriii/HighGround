@@ -21,10 +21,13 @@
 #include "core/window.h"
 #include "core/xbe.h"
 #include "d3d/recorder.h"
+#include "debug/charmenu.h"
 #include "debug/console.h"
 #include "debug/menu.h"
+#include "game/achievements.h"
 #include "game/aliases.h"
 #include "game/characters.h"
+#include "game/charscreen.h"
 #include "game/classsetup.h"
 #include "game/borrowedmoves.h"
 #include "game/customchars.h"
@@ -37,11 +40,13 @@
 #include "game/onlinemenu.h"
 #include "game/menus.h"
 #include "game/prompts.h"
+#include "game/pausemenu.h"
 #include "game/quitmenu.h"
 #include "game/game.h"
 #include "game/resources.h"
 #include "game/roster.h"
 #include "game/versus.h"
+#include "game/weaponsounds.h"
 #include "game/widescreen.h"
 #include "d3d/d3d.h"
 #include "input/controls.h"
@@ -193,6 +198,7 @@ static void StartGame(const void* launchData)
     const std::wstring mods = kernel::ModsPath(), cache = kernel::CachePath(); // an online match's own
     game::InstallCustomCharacters(mods, g_Boot.paths.gameData, cache);
     game::InstallBorrowedMoves();
+    game::InstallWeaponSounds();
     game::InstallVersus();
     game::InstallRoster();
     game::InstallAnimationAliases();
@@ -206,6 +212,9 @@ static void StartGame(const void* launchData)
     game::InstallDevMap(g_Boot.paths.gameData, mods);
     game::InstallFrontEnd();
     game::InstallQuitMenu();
+    game::InstallCharactersScreen();
+    game::InstallPauseMenu(&debug::CharactersMenuOffered);
+    game::InstallAchievements(g_Boot.paths.saves);
     game::InstallOnlineMenu();
     net::InstallSequenceHold();
     net::InstallProps();
@@ -429,8 +438,9 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
                 const ULONGLONG due = start + ULONGLONG(atof(item.substr(0, colon).c_str()) * 1000);
                 while (GetTickCount64() < due)
                     Sleep(50);
+                // (with its slash: as typed in the console, the cheats' rules applying)
                 const std::string command = item.substr(colon + 1);
-                if (command[0] == '/') // as typed in the console: the cheats' rules apply
+                if (!command.empty() && command[0] == '/')
                     debug::QueueTypedCommand(command);
                 else
                     debug::QueueConsoleCommand(command);
@@ -447,13 +457,9 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
     GetPrivateProfileStringW(L"Debug", L"TraceOpen", L"", traceOpen, 128, ini.c_str());
     if (traceOpen[0])
         SetEnvironmentVariableW(L"SWROTS_TRACE_OPEN", traceOpen);
-    wchar_t menuKey[32] = L"";
-    GetPrivateProfileStringW(L"Debug", L"MenuKey", L"~", menuKey, 32, ini.c_str());
-    const bool debugMenu = GetPrivateProfileIntW(L"Debug", L"DebugMenu", 0, ini.c_str()) != 0;
-    debug::ConfigureMenu(debugMenu, menuKey);
     // The character tools (play as, spawn) need every level's optional moves; normal play keeps the
-    // levels as they were.
-    game::EnableOptionalMoves(GetPrivateProfileIntW(L"Debug", L"OptionalMoves", debugMenu ? 1 : 0, ini.c_str()) != 0);
+    // levels as they were (the console's cheats turn them on too, from the next level).
+    game::EnableOptionalMoves(GetPrivateProfileIntW(L"Debug", L"OptionalMoves", 0, ini.c_str()) != 0);
     game::SetRestartOnChange(GetPrivateProfileIntW(L"Debug", L"AutoRestart", 1, ini.c_str()) != 0);
     d3d::ConfigureFlightRecorder(GetPrivateProfileIntW(L"Debug", L"FlightRecorder", 0, ini.c_str()) != 0,
         exeDir + L"\\flight");

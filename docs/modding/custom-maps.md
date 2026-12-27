@@ -26,8 +26,7 @@ Then:
 - **Versus** (the game's own duels: rounds, its HUD, its duel cameras): the map is an arena on the Select Arena
   screen, after the open ones (with its own pictures, see below). In the console `versus ILuke IVader map cantina`
   (you against the computer).
-- **Walking in it**: `devmap cantina` in the console (`devmap` alone: the floor), or its button on the debug menu's
-  Game tab.
+- **Walking in it**: `devmap cantina` in the console (`devmap` alone: the floor).
 - The launch argument `custommap:<map>` next to `devmap:1` (for example in `mods\Default_Xbox.cfg`).
 
 ## The map file

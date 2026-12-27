@@ -1,8 +1,8 @@
 # Custom characters
 
 A mod can add a character of its own: a new character class (for example `ILuke`) that the game creates wherever
-it creates characters by name, beside the game's own (nobody is replaced). It shows up in the debug menu's
-Characters tab (play as it, spawn it), in the console (`player ILuke`, `spawn ILuke enemy`), on the
+it creates characters by name, beside the game's own (nobody is replaced). It shows up in the pause menu's
+Characters menu (play as it, spawn it), in the console (`player ILuke`, `spawn ILuke enemy`), on the
 [Versus select screen](#on-the-versus-select-screen), and a level can place it as an
 object.
 
@@ -44,6 +44,7 @@ Saber2=255 0 0           ; player 2's when both Versus players pick it (optional
 SaberLeft=255 0 0        ; its second saber's colour, the one in its left hand (optional; on a two-saber base)
 Blades=single            ; its saber: single, double (double-bladed) or dual (two sabers) (optional; the base's)
 Hilt=LsaberObi\LsaberObi ; its hilt, a weapon mesh under meshes\weapons, without .msh (optional; the base's)
+HiltLeft=LsaberAnakin\LsaberAnakin ; its second saber's hilt, the one in its left hand (optional; on a two-saber base)
 Scale=1                  ; its size (optional; 0.86 makes a Jedi Brute body about as tall as Vader)
 Health=1000              ; its health (optional; the base's: the Jedi Brute 220, Anakin 1000)
 Force=1000               ; the Force it holds (optional; the base's: the Jedi Brute has none, Anakin 1000)
@@ -72,6 +73,11 @@ EFF=luk012               ; efforts: jumps, falls (optional; said with HIT for it
 
 [Voice2]                 ; optional: player 2's lines when both Versus players pick it (the same events; else [Voice])
 TNT=luk101 luk102
+
+[WeaponSounds]           ; optional: its weapon's own sounds (see "Its weapon's sounds" below)
+swing=swing1 swing2      ; its moves through the air
+hit=hit1 hit2            ; the blows it lands
+block=clash1             ; its weapon meeting another
 
 [Subtitles]              ; optional: the texts of its own lines
 LUK001=For the Rebellion!
@@ -124,7 +130,8 @@ out of the hand across the hilt and hits nothing. The kinds:
 - `dual`: two sabers, the second like the first. Only a base whose moves use the off hand (Serra Keto, `ISerra`)
   wields it; with the others the second saber hangs at the side.
 
-`SaberLeft=` colours the second saber (the left hand's) on its own, e.g. a purple and a red one.
+`SaberLeft=` colours the second saber (the left hand's) on its own, e.g. a purple and a red one, and `HiltLeft=` gives it
+another hilt than the first's (`Hilt=` alone changes the first only, except with `Blades=dual`, where both have it).
 
 The Jedi classes' Init fills up to four weapon records (character +0x1064, 0x20 bytes each: +0 the double-bladed
 flag, +4 the hilt mesh, +8 its colour) before their weapon setup (0x2814C0) makes a saber of each record that has a
@@ -289,7 +296,8 @@ With a `[Voice]` section it says its own lines for those events: the files `mods
 (headerless Xbox ADPCM, mono, 22050 Hz, as the game's), their texts in `[Subtitles]`. The port serves the generic
 archive (`Dialogue\gen_dialogue.rpx`, mounted in every level) with the lines added (built in `cache\voice\` when
 they change, from a pack's own `mods\Dialogue\gen_dialogue.rpx` when there is one, so the lines it replaces stay;
-any number of lines fit) and, when the dialogue engine starts one of the character's entries for such an event (StartEntry,
+any number of lines fit; the archive is the one of the game's language, whose name has a suffix in the PAL release:
+`gen_dialogue_fra.rpx` in French, `_ger`, `_spa`, `_ita`, none in English) and, when the dialogue engine starts one of the character's entries for such an event (StartEntry,
 0x90330), gives the entry the character's line for that call: the voice, the subtitle and the line's length follow
 it. For an event it has no lines for, it says those of a related one it has (KIL: WIN then TNT; WIN: KIL, TNT;
 INT: TNT, BAT; FSE: BAT, TNT; TNT: BAT, KIL; BAT: TNT, FSE), and for its base's efforts (lines numbered 900 and
@@ -298,3 +306,30 @@ of stays its base's (logged once per character and event each start). The lines 
 engine starts or queues one). Player 2 of a Versus mirror (both players chose it: its look's texture suffix
 `_duel`) says its `[Voice2]` lines instead, when the file has that section (the same events and fallbacks; its files
 in the same `voice` folder). Subtitles show with the game's subtitles on (the Settings menu, or `set subtitles true`).
+
+## Its weapon's sounds
+
+Every duelist's saber plays the same game sounds. With a `[WeaponSounds]` section a character has its own: each line
+is a game sound and the files that replace it, in turn, from `mods\characters\<name>\sounds\<file>.wav` (16-bit PCM,
+mono or stereo, any rate from 8000 to 96000 Hz). The name on the left is what follows `wep_ls_` or `wep_lightsaber_`
+in the game's name, or its beginning (`swing` is every swing, `swing_fast` only the fast ones: the longest that fits
+wins); `dble_`, the double-bladed sabers', is left out:
+
+| Name | When |
+| --- | --- |
+| `swing` (`_quick`, `_fast`, `_med`, `_slow`) | a move through the air |
+| `hit` (`_low`, `_med`, `_high`, `_light`) | a blow it lands |
+| `block` | its weapon meeting another, whichever of the two strikes |
+| `attack_stab`, `lunge`, `plunge` | those attacks |
+| `prjctl_deflect` | its parries, and blaster bolts sent back |
+| `saberlock`, `grind` | the saber lock |
+| `on`, `off` | the weapon lit and put out |
+
+A sound without a line stays the game's, and so do the ones that loop (the hum, the saber throw). The game still sets
+the place, the volume and the pitch. Its own samples are loud for swings and blows (an RMS around 5000 to 12000) and
+quiet for `on` and `off` (around 1500 to 1800); files much louder than that stand out. With `SWROTS_AUDIO_TRACE=1` the
+log names each sound replaced.
+
+How it works (`src/game/weaponsounds.cpp`): the port hooks the start of an object's sound (0xEF870) and of a blow's
+(0x15AA92, where the struck character reacts), finds whose it is, and has the sound buffer the game starts play the
+mod's samples that time (`audio::PlayInstead`).

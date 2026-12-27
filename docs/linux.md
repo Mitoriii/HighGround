@@ -1,14 +1,37 @@
 # Linux and handheld compatibility
 
-HighGround is a Windows program, but runs on Linux through Proton (Steam's compatibility layer). These
-steps were performed, reviewed, and submitted by community member chatgipity. Hardware tested includes
+HighGround is a Windows program: the game's own code is 32-bit Windows-style machine code running inside it,
+on Direct3D 9. No native Linux build exists, so there is no Linux download: the release's Windows `.zip` runs
+through Proton (Steam's compatibility layer) or Wine. There are two ways:
+
+- [with RecompLauncher](#with-recomplauncher), which sets the game up for you;
+- [through Steam](#through-steam), as a non-Steam game (a community guide, tested on several devices).
+
+## With RecompLauncher
+
+> Not tested yet on Linux. If it does not work, please [report it](#reporting-a-problem), and use Steam meanwhile.
+
+On Linux, with its Proton option on, [RecompLauncher](https://recomplauncher.com/game/highground) installs the
+Windows `.zip` and runs it through Proton. Pick your `.iso` on its setup screen: the game files are installed the
+same way, and the settings are on the game's page, as [on Windows](install.md#recomplauncher).
+
+## Coming from the AppImage of 0.3.0
+
+Release 0.3.0 also had an AppImage; later releases do not. It kept everything in
+`~/.local/share/HighGround/game/`: `GameData`, `saves`, `mods`, `settings.ini` and `controls.ini`. Close the game
+and copy those into the folder that has your new `swrots.exe`. Once the new one works, delete the AppImage,
+`~/.local/share/HighGround` and `~/.local/share/applications/highground.desktop`.
+
+## Through Steam
+
+These steps were performed, reviewed, and submitted by community member chatgipity. Hardware tested includes
 a ROG Ally X handheld, a Lenovo Yoga Slim 7i laptop, and an AMD Ryzen 7 5700X3D desktop. Each device was
 running Bazzite 44, a Fedora-based Linux OS, and tested with Proton Experimental. Another user reported playing on a Steam Deck LCD (SteamOS) using Proton GE 10-24.
 
 You need your own copy of the game as an `.iso` ([installing](install.md)). Use the `.iso` itself rather
 than an archive: unpacking archives relies on a Windows tool that Proton may not have.
 
-## Setting up
+### Setting up
 
 1. **Add it to Steam.** Download and extract the release `.zip`, right-click `swrots.exe` and choose
    **Add to Steam** (if on a Steam Deck, this will be from Desktop Mode).
@@ -38,12 +61,12 @@ Settings and controls are on the launcher's Settings and Controls pages, and in 
 ([settings](settings.md), [controls](controls.md)). To skip the launcher, add `--play` to the entry's
 **Launch Options**.
 
-## Updating
+### Updating
 
 Extract the new release and replace `swrots.exe` and `core.dll` in `c:/Games/SWROTS/` inside the prefix.
 The game files, saves, settings and mods stay.
 
 ## Reporting a problem
 
-Include `logs/swrots.log` from that folder. It records the Proton (Wine) version, the GPU,
-the sound output and the frame rate, so please say which Proton you chose too.
+Include `logs/swrots.log` from the game's folder. It records the Proton (Wine) version, the GPU, the sound output
+and the frame rate, so please say which way you used and which Proton too.

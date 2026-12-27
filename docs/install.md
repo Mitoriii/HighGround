@@ -10,6 +10,9 @@ and Italian). This project contains no game files.
    - an `.iso` (an Xbox disc image: XISO or a full Redump-style image), or
    - a `.7z`, `.zip` or `.rar` archive containing one (unpacked with Windows' built-in `tar`,
      Windows 10 1803 or newer; if that fails, unpack it yourself and choose the `.iso`).
+
+   A disc image you already extracted works too, from the command line: `swrots.exe --install <folder>`, with the
+   folder that has `default.xbe`.
 3. Tick the shortcuts you want (Start menu, desktop) and press **Install**. The game files are copied into
    `GameData\` next to `swrots.exe` (about 2.5 GB, plus the same again temporarily when unpacking an
    archive), after a check that the image is a supported release (see the [README](../README.md#requirements)).
@@ -39,12 +42,14 @@ does not accept the other's.
 ## RecompLauncher
 
 Releases include a `recomplauncher.json`, so [RecompLauncher](https://recomplauncher.com) can install
-the game: pick your disc image on its setup screen, and it installs the game files, shows the main
-[settings](settings.md) on the game's page and backs up `saves\`. Its setup step is
-`swrots.exe --prepare --install=<image>`: the same setup as above, without a window or questions (no
+the game: pick your disc image, or the folder it was extracted to, on its setup screen, and it installs the game
+files, shows the main [settings](settings.md) and the [key bindings](controls.md) on the game's page and backs up
+`saves\`. Its setup step is
+`swrots.exe --prepare --install=<image or folder>`: the same setup as above, without a window or questions (no
 shortcuts are created), writing its progress to standard output and its log to `logs\setup.log`. It
 does nothing when `GameData\` is already installed, and exits without starting the game. RecompLauncher
-starts the game with `swrots.exe --play`, without HighGround's own launcher.
+starts the game with `swrots.exe --play`, without HighGround's own launcher. It also brings the updates, so
+HighGround's launcher, when started from it, has no **Check for update** and does not tick the shortcuts.
 
 ## Folder layout
 
@@ -66,6 +71,7 @@ starts the game with `swrots.exe --play`, without HighGround's own launcher.
   driver draws them in the wrong place. On a laptop that also has an NVIDIA or AMD graphics card, let the game
   use it: Windows Settings → System → Display → Graphics → add `swrots.exe` → **High performance**. Otherwise,
   update the Intel graphics driver.
-- **On Linux, a Steam Deck or a handheld**: see [Linux, Steam Deck and handhelds](linux.md).
+- **On Linux, a Steam Deck or a handheld**: the same download runs through Proton: see
+  [Linux, Steam Deck and handhelds](linux.md).
 - **Anything else**: [report it](https://github.com/Mitoriii/HighGround/issues/new/choose) with
   `logs\swrots.log`; it records your system, graphics card and frame rate.

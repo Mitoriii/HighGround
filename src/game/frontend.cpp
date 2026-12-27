@@ -65,6 +65,7 @@ static GAME_VA(kArenaBuild, 0x002D2AB0);
 static GAME_VA(kArenaChosen, 0x002D21A0);
 static GAME_VA(kArenaCursor, 0x002D2500);
 static GAME_VA(kArenaRow, 0x002D2460);
+static GAME_VA(kLaunchSettings, 0x007F33FC); // -> the launch settings; +0x80 the arena screen's remembered cursor
 static GAME_VA(kArenaAdd, 0x002D29A0);
 static GAME_VA(kStringInit, 0x00225100);
 static GAME_VA(kStringAssign, 0x00225A10);
@@ -96,12 +97,10 @@ std::string MapPicture(const CustomMap& map, const char* name)
 
 uint8_t* g_ArenaList = nullptr; // the arena list last built (the arena screen's, while it is up)
 
-void __fastcall ArenaBuildHook(uint8_t* list, void*)
+// The custom maps' rows, added to the list the game built.
+void AddCustomRows(uint8_t* list)
 {
-    g_ArenaList = list;
-    reinterpret_cast<ArenaFn>(uintptr_t(kArenaBuild))(list, nullptr);
     const std::vector<const CustomMap*> maps = VersusMaps();
-    g_FirstCustomRow = -1;
     if (maps.empty())
         return;
     // their rows: before the first locked one (Random's comes before it too), else last
@@ -144,10 +143,6 @@ void __fastcall ArenaBuildHook(uint8_t* list, void*)
     }
     g_FirstCustomRow = at;
     LOG_INFO("Front end: %d custom map(s) on the arena screen from row %d", added, g_FirstCustomRow);
-    // the remembered cursor (the launch's +0x80) may name a row of another start's list
-    int& cursor = *reinterpret_cast<int*>(list + 0x20);
-    if (cursor < 0 || cursor >= count)
-        cursor = 0;
 }
 
 // The custom map of an arena row, or null.
@@ -182,6 +177,29 @@ void __fastcall ArenaCursorHook(uint8_t* list, void*)
     const std::string picture = MapPicture(*map, "arena_large");
     if (!picture.empty())
         DrawRecordWith(record, picture);
+}
+
+void __fastcall ArenaBuildHook(uint8_t* list, void*)
+{
+    g_ArenaList = list;
+    // The game's build ends by reading the remembered cursor's row (0x2D2500). After a duel on a custom map that is a
+    // row added only below, past the entries' end (a crash when nothing is mapped there): it builds with the first
+    // row, and the cursor is put back once every row is there.
+    g_FirstCustomRow = -1;
+    uint8_t* launch = *reinterpret_cast<uint8_t**>(uintptr_t(kLaunchSettings));
+    int* remembered = launch ? reinterpret_cast<int*>(launch + 0x80) : nullptr;
+    const int row = remembered ? *remembered : 0;
+    if (remembered)
+        *remembered = 0;
+    reinterpret_cast<ArenaFn>(uintptr_t(kArenaBuild))(list, nullptr);
+    if (remembered)
+        *remembered = row;
+    AddCustomRows(list);
+    // (it may name a row of another start's list)
+    if (row > 0 && row < *reinterpret_cast<int*>(list + 0x60)) {
+        *reinterpret_cast<int*>(list + 0x20) = row;
+        ArenaCursorHook(list, nullptr);
+    }
 }
 
 void __fastcall ArenaRowHook(uint8_t* list, void*, uint32_t context, float x, int row)

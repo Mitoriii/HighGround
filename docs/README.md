@@ -5,10 +5,11 @@
 - [Installing](install.md): setup from your disc image, the folder layout, uninstalling
 - [The launcher](launcher.md): Play / Install, Settings, Controls, updates, the mod manager and the format of
   a mod
-- [Linux, Steam Deck and handhelds](linux.md): playing through Proton
+- [Linux, Steam Deck and handhelds](linux.md): through Proton, with RecompLauncher or Steam
 - [Settings](settings.md): `settings.ini`: window, graphics, frame rate, developer options
 - [Controls](controls.md): keyboard, mouse and controllers, `controls.ini`
-- [Console and developer menu](debug-menu.md): the console and its cheats, the game's variables and debug displays, and playing
+- [Achievements](achievements.md): Recomp Achievements with RecompLauncher, the list and what counts
+- [Console and Characters menu](debug-menu.md): the console and its cheats, the game's variables and debug displays, and playing
   as any character (class, costume, texture set, body)
 
 ## Modding
@@ -22,7 +23,7 @@
 - [Replacing music](modding/replacing-music.md): music tracks, their fixed lengths, and a level's own track
 - [Adding versus fighters](modding/adding-versus-fighters.md): a select-screen slot of its own, as Yoda has
 - [Custom characters](modding/custom-characters.md): new fighters from `mods\characters` (model, voice, sabers,
-  Force, intro), in Versus and the debug menu
+  Force, intro), in Versus and the Characters menu
 - [Custom maps](modding/custom-maps.md): new maps from `mods\maps` for Versus and the developer map
 - [How loading works](modding/how-loading-works.md): level archives and what the port changes
 - [File formats](modding/file-formats.md): PAK, STX, MSH and more

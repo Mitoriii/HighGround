@@ -26,15 +26,17 @@ void FlightMarkSkipped();
 void FlightNote(const char* fmt, ...);
 // Ends a frame: keeps a thumbnail of the finished back buffer and handles the hotkey.
 void FlightEndFrame(IDirect3DSurface9* backBuffer);
-// Screenshots: the game's frame as the window shows it (without the debug menu), saved as PNG into
+// Screenshots: the game's frame as the window shows it (without the console), saved as PNG into
 // `directory` (set once at startup). A request is taken at the next presented frame; `name` is the file's
 // name without .png (empty: the date and time). Safe to call from any thread.
 void SetScreenshotDirectory(const std::wstring& directory);
-void RequestScreenshot(const std::string& name);
-// Saves a requested screenshot from the window's back buffer (call before drawing the debug menu).
-void SavePendingScreenshot(IDirect3DSurface9* windowBuffer);
+// `overlay`: with the port's overlay as it is then (the console), for developer tools.
+void RequestScreenshot(const std::string& name, bool overlay = false);
+// Saves a requested screenshot from the window's back buffer: called before drawing the port's overlay, and after
+// it with `overlay` for those asked with it.
+void SavePendingScreenshot(IDirect3DSurface9* windowBuffer, bool overlay = false);
 // A developer tool's look at every presented frame (the window's back buffer as screenshots take it, before the
-// debug menu): called on the render thread; null for none.
+// console): called on the render thread; null for none.
 using FrameTap = void (*)(IDirect3DSurface9* windowBuffer);
 void SetFrameTap(FrameTap tap);
 void TapFrame(IDirect3DSurface9* windowBuffer);

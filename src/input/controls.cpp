@@ -356,7 +356,7 @@ void IgnoreHeldKeys() { g_IgnoreHeld = true; }
 KeyboardPad ReadKeyboardPad()
 {
     KeyboardPad pad = {};
-    if (!GameWindowActive() || debug::MenuOpen() || debug::ChatOpen()) { // the debug menu, the chat take the keyboard
+    if (!GameWindowActive() || debug::MenuOpen() || debug::ChatOpen()) { // the console, the chat take the keyboard
         MouseStick(pad, false);
         return pad;
     }

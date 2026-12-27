@@ -20,6 +20,7 @@
 #include <sstream>
 #include <utility>
 
+#include "audio/audio.h"
 #include "core/log.h"
 #include "core/modroots.h"
 #include "core/patch.h"
@@ -416,8 +417,14 @@ void __cdecl ApplyBlades(uint8_t* character)
     // its own hilt (a single blade's: a double-bladed one keeps the double hilt the blades need)
     if (!custom->hilt.empty() && custom->blades != 2 && !first[0])
         AssignString(first + 4, custom->hilt.c_str());
+    // its second saber's own (HiltLeft=), last: on a base with two sabers, or a second one given below
+    const auto leftHilt = [&] {
+        const char* its = *reinterpret_cast<const char**>(second + 4);
+        if (!custom->hiltLeft.empty() && its && *its && !second[0])
+            AssignString(second + 4, custom->hiltLeft.c_str());
+    };
     if (!custom->blades)
-        return;
+        return leftHilt();
     const char* hilt = *reinterpret_cast<const char**>(first + 4);
     const bool hadDouble = first[0] != 0;
     if (custom->blades == 2) {
@@ -437,6 +444,7 @@ void __cdecl ApplyBlades(uint8_t* character)
     second[0] = 0; // dual: a second saber like the first, in the other hand
     AssignString(second + 4, *reinterpret_cast<const char**>(first + 4));
     std::memcpy(second + 8, first + 8, 12);
+    leftHilt();
 }
 
 // The Jedi set-up (0x2814C0, thiscall () -> bool: the sabers made, then the Force set to a constant, +0xA40 and its
@@ -1379,9 +1387,13 @@ void ReadCharactersIn(const std::wstring& mods, std::vector<std::wstring>& seen)
                 LOG_WARN("Custom characters: %ls: Intro=%s is not a duelist with an intro of its own", found.cFileName,
                     intro.c_str());
         }
-        c.hilt = Profile(file, L"Hilt");
-        if (!c.hilt.empty() && _strnicmp(c.hilt.c_str(), "Meshes", 6) != 0) // "lsaberluke\lsaberluke" alone too
-            c.hilt = "Meshes\\Weapons\\" + c.hilt;
+        const auto readHilt = [&](const wchar_t* key) {
+            const std::string hilt = Profile(file, key);
+            return hilt.empty() || _strnicmp(hilt.c_str(), "Meshes", 6) == 0 ? hilt // "lsaberluke\lsaberluke" alone too
+                : "Meshes\\Weapons\\" + hilt;
+        };
+        c.hilt = readHilt(L"Hilt");
+        c.hiltLeft = readHilt(L"HiltLeft");
         const std::string blades = Profile(file, L"Blades");
         c.blades = _stricmp(blades.c_str(), "single") == 0 ? 1 : _stricmp(blades.c_str(), "double") == 0 ? 2
             : _stricmp(blades.c_str(), "dual") == 0 ? 3 : 0;
@@ -1442,6 +1454,27 @@ void ReadCharactersIn(const std::wstring& mods, std::vector<std::wstring>& seen)
             readVoice(L"Voice", c.voice);
             readVoice(L"Voice2", c.voice2);
         }
+        // its weapon's sounds: [WeaponSounds] <game sound>=<file> <file> ..., the files characters\<name>\sounds\<file>.wav
+        {
+            const std::wstring folder = file.substr(0, file.size() - 4) + L"\\sounds\\";
+            wchar_t keys[2048] = {};
+            GetPrivateProfileStringW(L"WeaponSounds", nullptr, L"", keys, 2048, file.c_str());
+            for (const wchar_t* k = keys; *k; k += wcslen(k) + 1) {
+                WeaponSound sound;
+                for (const wchar_t* ch = k; *ch; ++ch)
+                    sound.name += char(*ch < 128 ? *ch : '?');
+                std::istringstream words(ProfileIn(file, L"WeaponSounds", k));
+                std::string word, error;
+                while (words >> word) {
+                    if (const audio::Sample* s = audio::LoadSample(folder + std::wstring(word.begin(), word.end()) + L".wav", error))
+                        sound.samples.push_back(s);
+                    else
+                        LOG_WARN("Custom characters: %s's weapon sound %s: %s", c.className.c_str(), word.c_str(), error.c_str());
+                }
+                if (!sound.samples.empty())
+                    c.weaponSounds.push_back(std::move(sound));
+            }
+        }
         LOG_INFO("Custom characters: %s (%s, from %s), from characters\\%s", c.className.c_str(), c.name.c_str(),
             c.base.c_str(), source.c_str());
         g_Customs.push_back(std::move(c));
@@ -1497,6 +1530,26 @@ bool ReadWhole(const std::wstring& path, std::vector<uint8_t>& data)
     return ok;
 }
 
+// A dialogue file's name has the language's suffix (Dialogue\gen_dialogue_fra.rpx, gameinfo\strings\..._fra.str), none
+// in English; the French disc has only the French archives. The suffix of the files to use for `archive` (a path
+// without suffix or extension), in the mods or the game's data: the game's language's, else the one there is.
+std::wstring DialogueSuffix(const std::wstring& gameData, const std::wstring& archive)
+{
+    const wchar_t* language = L"";
+    switch (ConsoleLanguage()) {
+    case 3: language = L"_ger"; break;
+    case 4: language = L"_fra"; break;
+    case 5: language = L"_spa"; break;
+    case 6: language = L"_ita"; break;
+    }
+    for (const wchar_t* suffix : { language, L"", L"_fra", L"_ger", L"_spa", L"_ita" }) {
+        const std::wstring name = archive + suffix + L".rpx";
+        if (!modroots::FindFile(name).empty() || GetFileAttributesW((gameData + name).c_str()) != INVALID_FILE_ATTRIBUTES)
+            return suffix;
+    }
+    return language;
+}
+
 // Yoda's duel lines (yodalines.h) that only his bonus mission's dialogue archive has (Dialogue\u113_dialogue.rpx, the
 // archive's layout below): their data copied to cache\voice\ (written again only when it differs, the archive being
 // rebuilt when a line's file changes) and added to the custom lines, their subtitles from the mission's strings
@@ -1505,8 +1558,10 @@ void AddYodaLines(const std::wstring& gameData, const std::wstring& cache)
 {
     g_YodaLines.clear();
     std::vector<uint8_t> archive, strings;
-    if (cache.empty() || !ReadWhole(gameData + L"\\Dialogue\\u113_dialogue.rpx", archive) || archive.size() < 0x20 ||
-        !ReadWhole(gameData + L"\\gameinfo\\strings\\u113_dialogue.str", strings))
+    const std::wstring suffix = DialogueSuffix(gameData, L"\\Dialogue\\u113_dialogue");
+    if (cache.empty() || !ReadWhole(gameData + L"\\Dialogue\\u113_dialogue" + suffix + L".rpx", archive) ||
+        archive.size() < 0x20 ||
+        !ReadWhole(gameData + L"\\gameinfo\\strings\\u113_dialogue" + suffix + L".str", strings))
         return;
     uint32_t count;
     std::memcpy(&count, archive.data() + 4, 4);
@@ -1641,21 +1696,29 @@ bool YodaIntroGenerator(const std::string& lowerName, std::vector<uint8_t>& data
 // room before the first line is too small for the records (the game's archive has room for some 20 more), every line
 // moves down by whole sectors (the offsets are absolute). Made from a mod's own archive when there is one
 // (mods\Dialogue\gen_dialogue.rpx: its replaced lines stay), and rebuilt in cache\voice\ when its inputs change.
+// The archive is the game's language's (see DialogueSuffix), served under that same name.
 void BuildVoiceArchive(const std::wstring& mods, const std::wstring& gameData, const std::wstring& cache)
 {
-    static const std::string kArchive = "\\dialogue\\gen_dialogue.rpx";
-    kernel::SetDiscFileOverride(kArchive, L"");
+    static std::string served; // the archive's name when the last start served one
+    if (!served.empty())
+        kernel::SetDiscFileOverride(served, L"");
+    served.clear();
     g_VoiceServed = false;
     if (g_VoiceLines.empty())
         return;
     (void)mods; // (its folders: modroots, set from it)
-    std::wstring source = modroots::FindFile(L"\\Dialogue\\gen_dialogue.rpx");
+    const std::wstring suffix = DialogueSuffix(gameData, L"\\Dialogue\\gen_dialogue");
+    const std::wstring name = L"\\Dialogue\\gen_dialogue" + suffix + L".rpx";
+    std::wstring source = modroots::FindFile(name);
     const bool modsArchive = !source.empty();
     if (!modsArchive)
-        source = gameData + L"\\Dialogue\\gen_dialogue.rpx";
+        source = gameData + name;
     const std::wstring folder = cache + L"\\voice", target = folder + L"\\gen_dialogue.rpx";
     // its inputs: the archive's size and every line's file and size
-    std::string stamp = modsArchive ? "mods;" : "game;";
+    std::string stamp = modsArchive ? "mods" : "game";
+    for (wchar_t ch : suffix)
+        stamp += char(ch);
+    stamp += ";";
     WIN32_FILE_ATTRIBUTE_DATA info;
     auto describe = [&](const std::wstring& path) {
         if (GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &info))
@@ -1741,7 +1804,9 @@ void BuildVoiceArchive(const std::wstring& mods, const std::wstring& gameData, c
         }
         LOG_INFO("Custom characters: the dialogue archive with %zu custom lines built", added);
     }
-    kernel::SetDiscFileOverride(kArchive, target);
+    for (wchar_t ch : name)
+        served += char(ch);
+    kernel::SetDiscFileOverride(served, target);
     g_VoiceServed = true;
     for (const VoiceLine& v : g_VoiceLines) // the subtitles' texts (the dialogue looks a line's id up)
         SetMenuText(v.id.c_str(), v.text);
@@ -1752,6 +1817,23 @@ void BuildVoiceArchive(const std::wstring& mods, const std::wstring& gameData, c
 void ForgetStaleBindings(const std::wstring& cache)
 {
     ForgetStaleYodaBindings(cache);
+}
+
+const CustomCharacter* CustomSoundOwner(const uint8_t* object)
+{
+    __try {
+        for (uint8_t* c : g_Made) {
+            if (!IsLiveObject(c))
+                continue;
+            if (c == object)
+                return CustomCharacterOf(c);
+            for (int i = 0; i < 4; ++i)
+                if (*reinterpret_cast<uint8_t**>(c + kCharacterWeapons + i * 0x20) == object)
+                    return CustomCharacterOf(c);
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+    return nullptr;
 }
 
 void InstallCustomCharacters(const std::wstring& mods, const std::wstring& gameData, const std::wstring& cache)
