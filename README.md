@@ -41,6 +41,7 @@ same download runs through Proton: see [Linux and Steam Deck](docs/linux.md).
   |---|---|
   | North America (USA) | `6460ef37862de3af364a0563a0a18c4e` |
   | France (PAL), *La Revanche des Sith* | `84ae8a86018f3ab4a1b5756b238cefd2` |
+  | Germany (PAL), *Die Rache der Sith* | `b1dc4943303fcd521b236dad01e432c1` |
   | Europe (PAL: English, Spanish, Italian) | `a48f65aa84a9848030b8644e1fd35b89` |
 
 ## Features
@@ -138,7 +139,7 @@ See the [issue tracker](../../issues) for the current list.
 **General**
 
 - 60 fps (`FpsLimit=60`) is experimental: some of the game's logic is timed for 30 fps.
-- The PAL releases (France, Europe) are newer to the port than the North American one: please report anything that
+- The PAL releases (France, Germany, Europe) are newer to the port than the North American one: please report anything that
   works on one and not the other.
 - Some messages still refer to the Xbox and its controller.
 - On Intel integrated graphics (e.g. Iris Xe), lightsaber blades can show away from their hilts. If the laptop also

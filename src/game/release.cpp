@@ -10,7 +10,7 @@
 namespace swrots::game {
 
 const wchar_t* const kSupportedReleases =
-    L"the North American (USA) release, or the PAL release (France, or Europe in English, Spanish and Italian)";
+    L"the North American (USA) release, or the PAL release (France, Germany, or Europe in English, Spanish and Italian)";
 
 namespace {
 
@@ -72,6 +72,7 @@ bool FindRelease(const std::string& md5, Release* release)
         { "6460ef37862de3af364a0563a0a18c4e", Release::NorthAmerica },
         { "84ae8a86018f3ab4a1b5756b238cefd2", Release::France },
         { "a48f65aa84a9848030b8644e1fd35b89", Release::Europe },
+        { "b1dc4943303fcd521b236dad01e432c1", Release::Germany },
     };
     for (const Known& k : kKnown)
         if (md5 == k.md5) {
@@ -87,8 +88,18 @@ const char* ReleaseName(Release release)
     case Release::NorthAmerica: return "North America (USA)";
     case Release::France: return "France (PAL)";
     case Release::Europe: return "Europe (PAL: English, Spanish, Italian)";
+    case Release::Germany: return "Germany (PAL)";
     }
     return "?";
+}
+
+const wchar_t* GameTitle()
+{
+    switch (g_Release) {
+    case Release::France: return L"Star Wars : \u00C9pisode III - La Revanche des Sith";
+    case Release::Germany: return L"Star Wars: Episode III - Die Rache der Sith";
+    default: return L"Star Wars: Episode III - Revenge of the Sith";
+    }
 }
 
 Release CurrentRelease() { return g_Release; }
@@ -129,7 +140,11 @@ uint32_t ConsoleLanguage()
     for (const auto& l : kLanguages)
         if (GetSettings().language == l.name)
             return l.code;
-    return g_Release == Release::France ? 4 : 1;
+    switch (g_Release) {
+    case Release::France: return 4;
+    case Release::Germany: return 3;
+    default: return 1;
+    }
 }
 
 uint32_t Va(uint32_t northAmerica)

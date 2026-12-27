@@ -118,7 +118,7 @@ Read [how it works](docs/architecture.md) first. In short:
 
 Every game address lives in `src/game/game.h` or next to the code that patches it, with a comment on
 what is there. Addresses are the North American executable's (MD5 `6460ef37862de3af364a0563a0a18c4e`);
-the port also runs the PAL one (France, Europe), whose addresses are found from them at startup
+the port also runs the PAL one (France, Germany, Europe), whose addresses are found from them at startup
 ([releases](docs/architecture.md#releases)). So:
 
 - declare an address with `GAME_VA(kName, 0x...)` (an array: `uint32_t kNames[] = { ... };
