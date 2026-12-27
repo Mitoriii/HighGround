@@ -14,7 +14,10 @@ void InstallOnlineMenu();
 // The room to join by itself once the game is up (`--join <code>`): the title's Start, the player's save when there is
 // only one (else the player chooses, or makes, their own), and at the main menu the join, as Join Game does it with
 // the same notices. Called once, before the game's first start; its frames from the session's.
-void OnlineJoinAtStart(const std::wstring& code);
+// `save`: the saved game to load then (its folder's name; the others are out of the game's sight until the main menu).
+void OnlineJoinAtStart(const std::wstring& code, const std::wstring& save = std::wstring());
+// What the player is waited for on the way there (its line on the screen, in the game's language), or null.
+const char* OnlineJoinHint();
 void OnlineJoinAtStartFrame();
 // The console's /connect and /disconnect: joins the room with that code as the menu does (from the main menu, gone to
 // first; the game's popups say the rest), leaves the room or the match as Leave Room does. Null when done, else why not

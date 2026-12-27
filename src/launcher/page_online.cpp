@@ -6,8 +6,10 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <cfloat>
 
 #include "core/log.h"
+#include "core/saves.h"
 #include "launcher/lang.h"
 #include "launcher/ui.h"
 #include "net/lobby.h"
@@ -60,11 +62,91 @@ std::string Shown(const std::string& text, size_t most)
     return out;
 }
 
+std::string g_AskFor;            // the room to join once the player has chosen a saved game (empty: nothing asked)
+std::vector<SavedGame> g_Saves;  // to choose from
+
+void JoinWith(const std::string& plainCode, const std::wstring& save)
+{
+    g_Ui.join = plainCode;
+    g_Ui.save = save;
+    g_Ui.play = true;
+    LOG_INFO("Launcher: joining the room %s%s", g_Ui.join.c_str(), save.empty() ? "" : " with the chosen saved game");
+}
+
+// With several saved games, the player chooses first (SaveDialog); the only one is loaded by itself.
 void Join(const std::string& code)
 {
-    g_Ui.join = PlainCode(code);
-    g_Ui.play = true;
-    LOG_INFO("Launcher: joining the room %s", g_Ui.join.c_str());
+    g_Saves = ListSavedGames(g_Ui.exeDir + L"\\saves");
+    if (g_Saves.size() > 1)
+        g_AskFor = PlainCode(code);
+    else
+        JoinWith(PlainCode(code), std::wstring());
+}
+
+std::string Utf8(const std::wstring& text)
+{
+    std::string out(size_t(WideCharToMultiByte(CP_UTF8, 0, text.data(), int(text.size()), nullptr, 0, nullptr, nullptr)), 0);
+    WideCharToMultiByte(CP_UTF8, 0, text.data(), int(text.size()), out.data(), int(out.size()), nullptr, nullptr);
+    return out;
+}
+
+// When it was last saved, as Windows writes a date and a time.
+std::string SavedAt(const FILETIME& written)
+{
+    SYSTEMTIME utc, local;
+    wchar_t date[64] = L"", time[64] = L"";
+    if (!FileTimeToSystemTime(&written, &utc) || !SystemTimeToTzSpecificLocalTime(nullptr, &utc, &local))
+        return {};
+    GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_SHORTDATE, &local, nullptr, date, int(std::size(date)), nullptr);
+    GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, &local, nullptr, time, int(std::size(time)));
+    return Utf8(std::wstring(date) + L"  " + time);
+}
+
+void SaveDialog()
+{
+    if (!g_AskFor.empty() && !ImGui::IsPopupOpen("###choosesave"))
+        ImGui::OpenPopup("###choosesave");
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(S(480), 0));
+    if (!ImGui::BeginPopupModal(Label("Choose your save", "choosesave").c_str(), nullptr,
+            ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoResize))
+        return;
+    bool close = g_AskFor.empty();
+    ImGui::TextWrapped("%s", T("Which save do you want to use to join the room?"));
+    ImGui::Dummy(ImVec2(0, S(4)));
+    // each save a button as wide as the window: its name, and at the right when it was last saved
+    const float row = S(40);
+    const float spacing = ImGui::GetStyle().ItemSpacing.y;
+    const float height = (row + spacing) * float(std::min<size_t>(g_Saves.size(), 6));
+    if (ImGui::BeginChild("saves", ImVec2(0, height), ImGuiChildFlags_NavFlattened)) {
+        for (size_t i = 0; i < g_Saves.size(); ++i) {
+            const SavedGame& save = g_Saves[i];
+            ImGui::PushID(int(i));
+            if (ImGui::Button("##save", ImVec2(-FLT_MIN, row)) && !close) {
+                JoinWith(g_AskFor, save.folder);
+                close = true;
+            }
+            if (i == 0)
+                ImGui::SetItemDefaultFocus();
+            const ImVec2 low = ImGui::GetItemRectMin(), high = ImGui::GetItemRectMax();
+            const float y = low.y + (row - ImGui::GetTextLineHeight()) * 0.5f;
+            const std::string name = save.name.empty() ? "?" : Utf8(save.name), when = SavedAt(save.written);
+            ImDrawList* draw = ImGui::GetWindowDrawList();
+            draw->AddText(ImVec2(low.x + S(14), y), colour::kText, name.c_str());
+            draw->AddText(ImVec2(high.x - S(14) - ImGui::CalcTextSize(when.c_str()).x, y), colour::kMuted, when.c_str());
+            ImGui::PopID();
+        }
+    }
+    ImGui::EndChild();
+    ImGui::Dummy(ImVec2(0, S(4)));
+    if (ImGui::Button(T("Cancel"), ImVec2(S(140), 0)) || CancelPressed())
+        close = true;
+    if (close) {
+        g_AskFor.clear();
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
 }
 
 void Cell(const std::string& text, ImU32 tint)
@@ -205,6 +287,7 @@ void OnlinePage()
         ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(colour::kBad), "%s", T("This room code is not right."));
     else
         MutedText(T("The host's game shows it (Ctrl+V pastes)."));
+    SaveDialog();
 }
 
 } // namespace swrots::launcher

@@ -25,7 +25,8 @@ What changed in each release of HighGround, newest first. Downloads are on the
 - Online, Yoda's full body shows on the fighters' select screen (it was a striped rectangle).
 - **An Online page in the launcher** lists the public rooms. **Join** starts the game and takes you into the room by itself,
   **Copy code** puts the room's code on the clipboard, and a field joins a room by its code.
-  `swrots.exe --join=<room code>` does it from a shortcut.
+  `swrots.exe --join=<room code>` does it from a shortcut. With several saves, the launcher asks which one to use.
+- Online, a player without a name in the settings has the name of the profile loaded, not of the last one saved.
 - `/cg_drawPing 1` shows the ping during online play (now hidden by default), and `/cg_lagometer 1` a graph of how good
   the connection is. Both are kept in `settings.ini`.
 - **Online chat.** **Y** opens a line, Enter sends it, Escape gives it up; `/say` in the console does it too. Messages show

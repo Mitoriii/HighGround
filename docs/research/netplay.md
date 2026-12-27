@@ -373,7 +373,10 @@ both PCs, as before.
 leaves out the licence movies, then the game's own buttons lead to its main menu (Start at the title, A on New Game /
 Load Game 0xB516E970, whose cursor is on Load, and on the save list 0x30174DDB when there is one save; with none or
 several the player chooses). Going to the main menu directly would leave the player's save unloaded. There the Online row's
-draw joins as Join Game does, with its notices. The code is given up if the game starts again before (a mission).
+draw joins as Join Game does, with its notices. With several saves the launcher asks which one and adds
+`--save=<folder>`: until the main menu, the game's directory listing of `UDATA` leaves the other saves out
+(`kernel::ShowOnlySave`), so its list has the chosen one alone. Without `--save`, a line on the screen says what is
+waited for (`OnlineJoinHint`). The code is given up if the game starts again before (a mission).
 
 ### The Online menu (game/onlinemenu.cpp, debug/onlinehud.cpp; 2026-10-31)
 

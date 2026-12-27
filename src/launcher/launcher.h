@@ -11,7 +11,9 @@ namespace swrots {
 
 // Shows the launcher until the player starts the game or closes it. `installImage` preselects the disc image
 // to install from (`--install <image>`). Returns true when the game is to be started;
-// `join` is then the room to join (a room code the launcher checked), empty for a plain start.
-bool RunLauncher(const std::wstring& exeDir, const std::wstring& installImage, std::string& join);
+// `join` is then the room to join (a room code the launcher checked), empty for a plain start,
+// and `save` the saved game to join with (its folder's name) when the player chose among several.
+bool RunLauncher(const std::wstring& exeDir, const std::wstring& installImage, std::string& join,
+    std::wstring& save);
 
 } // namespace swrots

@@ -528,6 +528,9 @@ const Translation kGerman[] = {
     { "Join with a room code", "Mit einem Raumcode beitreten" },
     { "This room code is not right.", "Dieser Raumcode stimmt nicht." },
     { "The host's game shows it (Ctrl+V pastes).", "Das Spiel des Hosts zeigt ihn (Strg+V fügt ein)." },
+    { "Choose your save", "Wähle deinen Spielstand" },
+    { "Which save do you want to use to join the room?",
+      "Mit welchem Spielstand möchtest du dem Raum beitreten?" },
 };
 
 const size_t kGermanCount = sizeof(kGerman) / sizeof(kGerman[0]);

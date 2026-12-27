@@ -86,7 +86,7 @@ Notes:
 `[Online]`:
 
 - `Name`: the name the other players see, also set in the game (Online, Online Settings). Letters without accents,
-  digits and spaces, 10 characters at most: a longer one is cut. Empty: the name of the last saved profile.
+  digits and spaces, 10 characters at most: a longer one is cut. Empty: the name of the profile you play with.
 - `DrawPing`: 1 shows the ping during online play, 0 (the default) hides it; also `/cg_drawPing` in the console.
 - `Lagometer`: 1 shows a graph of the connection during online play, 0 (the default) hides it; also `/cg_lagometer`.
 

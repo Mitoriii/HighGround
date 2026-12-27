@@ -24,6 +24,7 @@ struct Ui {
     int page = 0;         // 0 Play / Install, 1 Online, 2 Settings, 3 Controls, 4 Mods
     bool play = false;    // start the game and close
     std::string join;     // with it: the room to join (its code's 15 characters), empty for a plain start
+    std::wstring save;    // and the saved game to join it with (its folder's name), when there are several
     bool closing = false; // the window was asked to close
     bool locked = false;  // an installation is running: no other page until it ends
 };

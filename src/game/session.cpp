@@ -5,6 +5,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <cstring>
 
 #include "game/release.h"
 
@@ -72,6 +73,28 @@ uint64_t GameTime()
 }
 
 bool SaveProfileForStart(int& controller, int& memoryUnit) { return SaveProfile(controller, memoryUnit); }
+
+// (apart: __try does not go with objects to destroy)
+static bool ReadProfileName(wchar_t (&name)[11])
+{
+    __try {
+        const uint8_t* source = *reinterpret_cast<uint8_t**>(uintptr_t(kProfile));
+        const uint8_t* profile = source ? *reinterpret_cast<uint8_t* const*>(source + 0x3C) : nullptr;
+        if (!profile)
+            return false;
+        std::memcpy(name, profile + 0xC, 20); // (as in its file, from +4)
+        name[10] = 0;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+std::wstring LoadedProfileName()
+{
+    wchar_t name[11] = {};
+    return ReadProfileName(name) ? std::wstring(name) : std::wstring();
+}
 
 std::string ProfileSessionArguments()
 {

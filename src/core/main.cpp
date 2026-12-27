@@ -266,6 +266,8 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
     std::wstring installImage;
     // The online room to join once the game is up: `--join <code>` or `--join=<code>` (the launcher's Online page).
     std::wstring joinCode;
+    // The saved game to join it with: `--save=<its folder's name>` (the launcher asks when there are several).
+    std::wstring joinSave;
     bool prepare = false, play = false;
     {
         int argc = 0;
@@ -283,6 +285,8 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
                 joinCode = argv[++i];
             else if (wcsncmp(argv[i], L"--join=", 7) == 0)
                 joinCode = argv[i] + 7;
+            else if (wcsncmp(argv[i], L"--save=", 7) == 0)
+                joinSave = argv[i] + 7;
         }
         LocalFree(argv);
     }
@@ -316,7 +320,8 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
         LoadSettings(ini);
         input::LoadControls(exeDir + L"\\controls.ini");
         std::string join;
-        if (!RunLauncher(exeDir, installImage, join))
+        std::wstring save;
+        if (!RunLauncher(exeDir, installImage, join, save))
             ExitProcess(0);
         LogFlush();
         wchar_t exe[MAX_PATH];
@@ -324,6 +329,8 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
         std::wstring command = L"\"" + std::wstring(exe) + L"\" --play";
         if (!join.empty()) // (15 letters and digits: nothing to quote)
             command += L" --join=" + std::wstring(join.begin(), join.end());
+        if (!join.empty() && !save.empty()) // (12 hexadecimal digits)
+            command += L" --save=" + save;
         STARTUPINFOW si = { sizeof(si) };
         PROCESS_INFORMATION pi;
         if (!CreateProcessW(exe, command.data(), nullptr, nullptr, FALSE, 0, nullptr, exeDir.c_str(), &si, &pi))
@@ -470,7 +477,7 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
     CreateMainWindow(g_Xbe);
     CreateGameWindow(settings.fullscreen);
     if (!joinCode.empty() && !relaunch) {
-        game::OnlineJoinAtStart(joinCode);
+        game::OnlineJoinAtStart(joinCode, joinSave);
         kernel::SkipFirstMovies();
     }
     StartGame(nullptr);

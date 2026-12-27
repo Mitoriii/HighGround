@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "core/log.h"
+#include "core/saves.h"
 #include "core/settings.h"
 #include "game/characters.h"
 #include "game/frontend.h"
@@ -770,40 +771,20 @@ std::string PlayerName(const char* text, size_t size, const char* fallback)
 
 // This PC's player name: [Online] Name, else the profile's (letters without accents kept as they are, others
 // dropped), at most kPlayerNameMax characters.
-// The name of the profile last saved on this PC (the newest UDATA\<title>\<save>\jedi: a u32, then its name in
-// wide characters), or "".
-std::string ProfileName()
+// The profile this player plays with: the one loaded in the game (a match runs with the host's: the one before it), and
+// before any is loaded the last saved on this PC. "" without a saved game.
+std::wstring ProfileName()
 {
-    const std::wstring root = kernel::SaveDrivePath() + L"\\UDATA\\4c410017\\";
-    WIN32_FIND_DATAW f;
-    HANDLE find = FindFirstFileW((root + L"*").c_str(), &f);
-    if (find == INVALID_HANDLE_VALUE)
-        return {};
-    FILETIME newest = {};
-    std::wstring best;
-    do {
-        if (!(f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || f.cFileName[0] == L'.')
-            continue;
-        WIN32_FILE_ATTRIBUTE_DATA a;
-        const std::wstring file = root + f.cFileName + L"\\jedi";
-        if (GetFileAttributesExW(file.c_str(), GetFileExInfoStandard, &a) && CompareFileTime(&a.ftLastWriteTime, &newest) > 0) {
-            newest = a.ftLastWriteTime;
-            best = file;
-        }
-    } while (FindNextFileW(find, &f));
-    FindClose(find);
-    std::vector<uint8_t> data;
-    if (best.empty() || !ReadWholeFile(best, data, 1 << 16) || data.size() < 8)
-        return {};
-    std::string name;
-    for (size_t i = 4; i + 1 < data.size() && name.size() < 15; i += 2) {
-        const wchar_t w = wchar_t(data[i] | data[i + 1] << 8);
-        if (!w)
-            break;
-        if (w >= 32 && w < 127)
-            name += char(w);
+    static std::wstring loaded;
+    if (!kernel::SchedActive()) {
+        const std::wstring now = game::LoadedProfileName();
+        if (!now.empty())
+            loaded = now;
     }
-    return name;
+    if (!loaded.empty())
+        return loaded;
+    const std::vector<SavedGame> saves = ListSavedGames(kernel::SaveDrivePath());
+    return saves.empty() ? std::wstring() : saves.front().name;
 }
 
 // A name as the menus show it: letters, digits and spaces, upper case, at most 15.
@@ -848,8 +829,7 @@ std::string LocalPlayerNameNow()
     GetPrivateProfileStringW(L"Online", L"Name", L"", text, 64, ini.c_str());
     std::string name = CleanName(text);
     if (name.empty()) {
-        const std::string profile = ProfileName();
-        name = CleanName(std::wstring(profile.begin(), profile.end()));
+        name = CleanName(ProfileName());
     }
     return name.empty() ? "NONAME" : name;
 }

@@ -259,7 +259,8 @@ void EnteringCover(const net::OnlineStatusInfo& s, const ImGuiViewport* vp, floa
 
 bool OnlineHudWanted()
 {
-    return GetSettings().drawFps || net::OnlineStatus().phase != net::OnlinePhase::Off || game::OnlineCodeKeyboardShown();
+    return GetSettings().drawFps || net::OnlineStatus().phase != net::OnlinePhase::Off || game::OnlineCodeKeyboardShown() ||
+        game::OnlineJoinHint();
 }
 
 void DrawOnlineHud()
@@ -291,6 +292,8 @@ void DrawOnlineHud()
         return;
     }
     coverFrom = 0;
+    if (const char* hint = game::OnlineJoinHint())
+        Banner(vp, u, 0.06f, kGold, hint, "");
     float right = vp->Pos.y + 10 * u; // the top right corner, from the top: the frame rate, the ping, the lagometer
     const auto corner = [&](const std::string& text) {
         Text(vp->Pos.x + vp->Size.x - 16 * u, right, 14 * u, kDim, text, 1.0f);

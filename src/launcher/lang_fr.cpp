@@ -537,6 +537,9 @@ const Translation kFrench[] = {
     { "Join with a room code", "Rejoindre avec un code de salon" },
     { "This room code is not right.", "Ce code de salon est incorrect." },
     { "The host's game shows it (Ctrl+V pastes).", "Le jeu de l'hôte l'affiche (Ctrl+V pour coller)." },
+    { "Choose your save", "Choisissez votre sauvegarde" },
+    { "Which save do you want to use to join the room?",
+      "Quelle sauvegarde voulez-vous utiliser pour rejoindre le salon ?" },
 };
 
 const size_t kFrenchCount = sizeof(kFrench) / sizeof(kFrench[0]);

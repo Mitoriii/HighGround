@@ -527,6 +527,9 @@ const Translation kItalian[] = {
     { "Join with a room code", "Entra con un codice stanza" },
     { "This room code is not right.", "Questo codice stanza non è corretto." },
     { "The host's game shows it (Ctrl+V pastes).", "Lo mostra il gioco dell'host (Ctrl+V incolla)." },
+    { "Choose your save", "Scegli il tuo salvataggio" },
+    { "Which save do you want to use to join the room?",
+      "Quale salvataggio vuoi usare per entrare nella stanza?" },
 };
 
 const size_t kItalianCount = sizeof(kItalian) / sizeof(kItalian[0]);

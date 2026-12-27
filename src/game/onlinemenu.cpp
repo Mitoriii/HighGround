@@ -34,6 +34,7 @@
 #include "core/log.h"
 #include "d3d/d3d.h"
 #include "core/patch.h"
+#include "core/saves.h"
 #include "core/window.h"
 #include "game/characters.h"
 #include "game/devmap.h"
@@ -2960,21 +2961,21 @@ uint32_t g_StartPressScreen = 0;
 ULONGLONG g_StartPressAt = 0, g_StartMenuAt = 0;
 ULONGLONG g_MainMenuAt = 0;         // the main menu last drawn
 
+std::wstring g_StartSave;           // the saved game chosen for it (empty: none)
+const char* g_StartHint = nullptr;  // the player's own choice is waited for
+
 int SaveCount()
 {
-    int count = 0;
-    WIN32_FIND_DATAW f;
-    const std::wstring root = kernel::SaveDrivePath() + L"\\UDATA\\4c410017\\";
-    HANDLE find = FindFirstFileW((root + L"*").c_str(), &f);
-    if (find == INVALID_HANDLE_VALUE)
-        return 0;
-    do {
-        if ((f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && f.cFileName[0] != L'.' &&
-            GetFileAttributesW((root + f.cFileName + L"\\jedi").c_str()) != INVALID_FILE_ATTRIBUTES)
-            ++count;
-    } while (FindNextFileW(find, &f));
-    FindClose(find);
-    return count;
+    return g_StartSave.empty() ? int(ListSavedGames(kernel::SaveDrivePath()).size()) : 1;
+}
+
+// The join is asked, or given up: the player's saved games are all there again.
+void EndStartJoin()
+{
+    g_StartJoin.clear();
+    g_StartSave.clear();
+    g_StartHint = nullptr;
+    kernel::ShowOnlySave(std::wstring());
 }
 
 // The main menu's Online row, each frame it is drawn: the join, once the menu has settled, then its popups.
@@ -2987,7 +2988,7 @@ void StartJoinAtMenu(uint8_t* handler)
         if (now - g_StartMenuAt < 1000)
             return;
         const std::string code = g_StartJoin;
-        g_StartJoin.clear();
+        EndStartJoin();
         net::Endpoint a, b;
         if (!net::ReadRoomCode(code, 0, a, b)) {
             LOG_INFO("Online menu: the room code to join at the start is not right");
@@ -3030,9 +3031,9 @@ char __fastcall MainButtonDraw(uint8_t* handler, void*, uint32_t value)
     return reinterpret_cast<DrawFn>(uintptr_t(g_PrevMainButtonDraw))(handler, nullptr, value);
 }
 
-void OnlineJoinAtStart(const std::wstring& code)
+void OnlineJoinAtStart(const std::wstring& code, const std::wstring& save)
 {
-    g_StartJoin.clear();
+    EndStartJoin();
     for (wchar_t w : code) { // (letters and digits, in capitals; a code that is not right is said at the main menu)
         if (w >= L'a' && w <= L'z')
             w = wchar_t(w - L'a' + L'A');
@@ -3042,7 +3043,22 @@ void OnlineJoinAtStart(const std::wstring& code)
     if (g_StartJoin.empty())
         g_StartJoin = "?";
     g_StartJoinBoots = 0;
+    if (SavedGameFolderName(save)) {
+        const std::vector<SavedGame> saves = ListSavedGames(kernel::SaveDrivePath());
+        if (std::any_of(saves.begin(), saves.end(), [&](const SavedGame& s) { return _wcsicmp(s.folder.c_str(), save.c_str()) == 0; })) {
+            g_StartSave = save;
+            kernel::ShowOnlySave(save);
+        }
+    }
+    if (!save.empty() && g_StartSave.empty())
+        LOG_WARN("Online menu: the saved game chosen is not there: the player's own choice");
     LOG_INFO("Online menu: a room to join once the main menu is up (%s)", g_StartJoin.c_str());
+}
+
+const char* OnlineJoinHint()
+{
+    const bool waiting = g_StartHint && !g_StartJoin.empty() && g_StartJoinBoots <= 1 && GetTickCount64() - g_MainMenuAt >= 500;
+    return waiting ? T(g_StartHint) : nullptr;
 }
 
 const char* OnlineConnect(const std::string& code)
@@ -3126,6 +3142,7 @@ void OnlineJoinAtStartFrame()
         const int saves = SaveCount();
         if (saves == 0 || (saves > 1 && screen == kSaveListScreen)) {
             LOG_INFO("Online menu: %d saves: the player's own choice, the room after it", saves);
+            g_StartHint = saves ? N_("Choose your save to join the room") : N_("Create your save to join the room");
             g_StartPresses = 2;
             return;
         }
@@ -3488,7 +3505,7 @@ void InstallOnlineMenu()
 {
     if (!g_StartJoin.empty() && ++g_StartJoinBoots > 1) { // the player went elsewhere (a mission): not joined any more
         LOG_INFO("Online menu: the room asked at the start is given up (the game started again)");
-        g_StartJoin.clear();
+        EndStartJoin();
     }
     g_StartJoinWatch = false;
     if (!SlotIs(kCodesKeyboardVtable, kInitSlot, kCodesKeyboardInit) ||

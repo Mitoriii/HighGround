@@ -25,9 +25,10 @@ The public rooms open right now, with their host, mode, players and room code. T
 Public Rooms: the lobby at `Lobby=` under `[Online]` in `settings.ini`, or the project's); it refreshes every few
 seconds while the page is shown.
 
-- **Join** starts the game and takes you into the room: it passes the title, loads your save when you have only one,
-  and joins from the main menu. With several saves it stops at their list, and without one at New Game / Load Game:
-  the room is joined once you are at the main menu. A room that is gone or does not answer is said there. A room that
+- **Join** starts the game and takes you into the room: it passes the title, loads your save, and joins from the main
+  menu. With several saves the launcher first asks which one to use (each with its name and when it was last saved).
+  Without a save the game stops at New Game / Load Game and says that you need one: the room is joined once you are at
+  the main menu. A room that is gone or does not answer is said there. A room that
   has its two players is grey.
 - **Copy code** puts the room's code on the clipboard, to send to a friend.
 - **Join with a room code** is for a room that is not public: type or paste the code its host gave you.
@@ -35,7 +36,9 @@ seconds while the page is shown.
 A friend sees your room but cannot join it? A VPN on the host's PC can keep players outside its network out: turn it off,
 then open the room again (its code is made anew). Both PCs also need the same version of HighGround.
 
-`swrots.exe --join=<room code>` does the same without the launcher (a shortcut, a script).
+`swrots.exe --join=<room code>` does the same without the launcher (a shortcut, a script). With several saves the game
+then stops at their list, for you to choose; `--save=<folder>` chooses one, by its folder's name in
+`saves\UDATA\4c410017` (12 letters and digits).
 
 ## Settings
 

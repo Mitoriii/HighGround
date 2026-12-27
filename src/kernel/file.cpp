@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "core/log.h"
+#include "core/saves.h"
 #include "core/modroots.h"
 #include "game/game.h"
 #include "game/widescreen.h"
@@ -172,6 +173,35 @@ void SetSessionFolders(const std::wstring& mods, const std::wstring& cache)
 
 std::wstring ModsPath() { return g_Mods; }
 std::wstring CachePath() { return g_Cache; }
+
+static std::mutex g_OnlySaveLock;
+static std::wstring g_OnlySave; // the one saved game shown (empty: all)
+
+void ShowOnlySave(const std::wstring& folder)
+{
+    std::lock_guard<std::mutex> lock(g_OnlySaveLock);
+    if (g_OnlySave != folder)
+        LOG_INFO("Saves: %s", folder.empty() ? "all shown" : "the chosen one alone is shown");
+    g_OnlySave = folder;
+}
+
+// A directory entry the game is not shown: another saved game than the chosen one.
+static bool HiddenSave(HANDLE directory, const HostDirectoryInformation& entry)
+{
+    if (!(entry.FileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+        return false;
+    const std::wstring name(entry.FileName, entry.FileNameLength / sizeof(wchar_t));
+    if (!SavedGameFolderName(name))
+        return false;
+    {
+        std::lock_guard<std::mutex> lock(g_OnlySaveLock);
+        if (g_OnlySave.empty() || _wcsicmp(name.c_str(), g_OnlySave.c_str()) == 0)
+            return false;
+    }
+    wchar_t path[1024];
+    const DWORD length = GetFinalPathNameByHandleW(directory, path, DWORD(std::size(path)), 0);
+    return length && length < std::size(path) && wcsstr(path, L"\\UDATA\\");
+}
 
 std::wstring SaveDrivePath() { return g_SessionSaves.empty() ? g_Saves : g_SessionSaves; }
 std::wstring UtilityDrivePath() { return g_SessionUtility.empty() ? g_Cache : g_SessionUtility; }
@@ -768,6 +798,9 @@ NTSTATUS XBAPI NtQueryDirectoryFile(HANDLE FileHandle, HANDLE Event, xbox::PIO_A
     IO_STATUS_BLOCK iosb = {};
     NTSTATUS status = ::NtQueryDirectoryFile(FileHandle, nullptr, nullptr, nullptr, &iosb, hostBuf, sizeof(hostBuf),
         1 /*FileDirectoryInformation*/, TRUE, mask.empty() ? nullptr : &umask, RestartScan);
+    while (status >= 0 && HiddenSave(FileHandle, *reinterpret_cast<const HostDirectoryInformation*>(hostBuf)))
+        status = ::NtQueryDirectoryFile(FileHandle, nullptr, nullptr, nullptr, &iosb, hostBuf, sizeof(hostBuf), 1, TRUE,
+            nullptr, FALSE); // (the mask stays the first call's)
     // A file only in mods\ or cache\disc\ (not on the disc): a lookup by exact name finds it there,
     // and a listing reports it after the disc's entries.
     auto addEntry = [&](const std::wstring& name) {

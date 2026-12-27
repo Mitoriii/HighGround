@@ -670,7 +670,8 @@ void SetWindowIcon()
 
 namespace swrots {
 
-bool RunLauncher(const std::wstring& exeDir, const std::wstring& installImage, std::string& join)
+bool RunLauncher(const std::wstring& exeDir, const std::wstring& installImage, std::string& join,
+    std::wstring& save)
 {
     using namespace launcher;
     g_Ui.exeDir = exeDir;
@@ -792,6 +793,7 @@ bool RunLauncher(const std::wstring& exeDir, const std::wstring& installImage, s
 
     const bool play = g_Ui.play && !g_Ui.closing && GameInstalled(g_Ui.gameData);
     join = play ? g_Ui.join : std::string();
+    save = play ? g_Ui.save : std::wstring();
     ModsPageClose();
     UpdatesClose();
     SaberBarClose();

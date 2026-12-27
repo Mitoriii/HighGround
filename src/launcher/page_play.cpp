@@ -234,6 +234,7 @@ void Installed()
     ImGui::PushFont(g_Ui.title);
     if (AccentButton(Label("PLAY", "play").c_str(), ImVec2(S(300), S(76)))) {
         g_Ui.join.clear();
+        g_Ui.save.clear();
         g_Ui.play = true;
     }
     ImGui::PopFont();

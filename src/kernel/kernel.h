@@ -27,6 +27,8 @@ struct Paths {
 void SetSessionDrives(const std::wstring& saves, const std::wstring& utility);
 // The host folders the save drive and the utility drive are now.
 std::wstring SaveDrivePath();
+// The game finds this saved game alone (its folder's name; empty: all of them again): the one chosen to join a room.
+void ShowOnlySave(const std::wstring& folder);
 // An online match's own mods and cache folders (an empty mods folder: matches are played without mods, the same on
 // both PCs whatever each has installed; a cache of its own: nothing generated from a PC's mods is served). Empty:
 // the PC's own again. The next start of the game uses them (ModsPath, CachePath).
