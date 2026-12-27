@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "core/log.h"
+#include "core/patch.h"
 #include "kernel/kernel.h"
 #include "net/duelstate.h"
 #include "game/release.h"
@@ -24,6 +25,9 @@ namespace {
 
 static GAME_VA(kObjectById, 0x000A31F0); // cdecl (instance id): the object manager's object, or null
 static GAME_VA(kDestroyObject, 0x000A2FE0); // cdecl (object): its tear-down (vfunc +0x1CC), then the manager's Delete
+static GAME_VA(kKillObject, 0x000A2F60); // cdecl (object, killer, hit, always): told it dies first (vfunc +0x194: a
+                                         // breakable's blast, debris and broken mesh), then the same unless it stays
+constexpr uint32_t kBroken = 0x449;      // IBreakable: broken already (its broken mesh may stay)
 constexpr uint32_t kMatrix = 0x150;             // an object's place (IObject: 0xF2280 gives it)
 static GAME_VA(kVtablesFrom, 0x0055F660); // .rdata
 static GAME_VA_END(kVtablesTo, 0x00612BC8);
@@ -89,6 +93,78 @@ bool DestroyRaw(uint8_t* object)
     }
 }
 
+// A breakable (IBreakable, IVaderBreakable: the game's only two), broken or not.
+bool BrokenRaw(const uint8_t* object)
+{
+    __try {
+        return object[kBroken] != 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+// A breakable's death (vfunc +0x194; info: the killer, whether it goes, the hit). On a Versus guest a level's own
+// breaks at the host's word only: any other death is refused, as the game refuses one of a broken one.
+static GAME_VA(kVaderBreakableDies, 0x002A0EC0);
+static GAME_VA(kBreakableDies, 0x000BD790);
+using DiesFn = void(__fastcall*)(uint8_t*, void*, uint8_t*);
+DiesFn g_VaderBreakableDies = nullptr, g_BreakableDies = nullptr;
+ULONGLONG g_HeldAt = 0;      // when the guest last applied the host's (0: never; old: no duel any more)
+uint8_t* g_Breaking = nullptr; // the one broken at the host's word now
+
+bool KeepsWhole(const uint8_t* object)
+{
+    return g_HeldAt && object != g_Breaking && GetTickCount64() - g_HeldAt < 250 &&
+        !(*reinterpret_cast<const uint32_t*>(object + 4) & 0x40000000u);
+}
+
+void __fastcall VaderBreakableDiesHook(uint8_t* object, void*, uint8_t* info)
+{
+    if (KeepsWhole(object))
+        info[4] = 0;
+    else
+        g_VaderBreakableDies(object, nullptr, info);
+}
+
+void __fastcall BreakableDiesHook(uint8_t* object, void*, uint8_t* info)
+{
+    if (KeepsWhole(object))
+        info[4] = 0;
+    else
+        g_BreakableDies(object, nullptr, info);
+}
+
+DiesFn HookDeath(uint32_t at, const uint8_t* bytes, uint32_t length, DiesFn hook)
+{
+    if (!game::MatchesCode(at, bytes, length)) {
+        LOG_WARN("Online: a breakable's death is not as expected at %08X; the guest's break by themselves", at);
+        return nullptr;
+    }
+    uint8_t* stub = AllocStub(length + 5); // its first instructions, then the rest of it
+    std::memcpy(stub, reinterpret_cast<const void*>(uintptr_t(at)), length);
+    stub[length] = 0xE9;
+    const int32_t rest = int32_t(at + length) - int32_t(uintptr_t(stub) + length + 5);
+    std::memcpy(stub + length + 1, &rest, 4);
+    PatchHook(at, reinterpret_cast<const void*>(hook));
+    return reinterpret_cast<DiesFn>(stub);
+}
+
+// Broken as by a blow of nobody's: its blast, its debris.
+bool BreakRaw(uint8_t* object)
+{
+    g_Breaking = object;
+    __try {
+        const uint32_t hit[16] = {}; // (its +4, the attacker, is read by a breakable whose blast hurts only that one)
+        reinterpret_cast<bool(__cdecl*)(uint8_t*, uint8_t*, const void*, bool)>(uintptr_t(kKillObject))(object, nullptr,
+            hit, false);
+        g_Breaking = nullptr;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_Breaking = nullptr;
+        return false;
+    }
+}
+
 // The candidates of a memory range: aligned dwords that look like an object's vtable, whose object (there) the
 // object manager knows by the id it holds (+4).
 void ScanRange(uintptr_t from, size_t size, std::vector<uint8_t*>& out)
@@ -150,6 +226,8 @@ struct Prop {
     float last[16] = {};
     uint32_t changedAt = 0; // the frame it last moved (+1; 0 never)
     uint32_t goneAt = 0;    // the frame it was found gone (+1; 0 there)
+    bool breakable = false;
+    uint32_t brokenAt = 0;  // a breakable: the frame it was found broken, still there (+1; 0 whole)
 };
 std::vector<Prop> g_Props;
 bool g_Scanned = false;
@@ -169,6 +247,7 @@ void ScanPropsLocked()
             continue;
         p.object = o;
         p.id = IdOf(o);
+        p.breakable = std::strstr(p.cls, "Breakable") != nullptr;
         if (!ReadMatrix(o, p.last))
             continue;
         ++classes[p.cls];
@@ -197,7 +276,12 @@ struct Remote {
 };
 std::unordered_map<uint32_t, Remote> g_Remote;
 std::unordered_map<uint32_t, uint32_t> g_Gone; // id -> the frame it came (taken away here once)
-uint32_t g_Applied = 0, g_Destroyed = 0;
+uint32_t g_Applied = 0, g_Destroyed = 0, g_Broken = 0;
+// One gone or broken on the host's game is so here this many frames later: the guest's game plays the same fight a
+// little behind (at its blow, then), and breaks it as the game does (BreakRaw).
+constexpr uint32_t kBreakAfter = 4;
+// Among the ids gone: one broken whose broken mesh stays (a level's own ids have no such bit).
+constexpr uint32_t kStays = 0x80000000u;
 
 } // namespace
 
@@ -224,6 +308,10 @@ bool PropsCapture(uint32_t frame, PropState* props, int& count, uint32_t* gone, 
             LOG_INFO("Online: prop %u (%s) gone", p.id, p.cls);
             continue;
         }
+        if (p.breakable && !p.brokenAt && BrokenRaw(p.object)) {
+            p.brokenAt = now;
+            LOG_INFO("Online: prop %u (%s) broken, still there", p.id, p.cls);
+        }
         if (Moved(m, p.last)) {
             std::memcpy(p.last, m, sizeof(m));
             p.changedAt = now;
@@ -244,6 +332,9 @@ bool PropsCapture(uint32_t frame, PropState* props, int& count, uint32_t* gone, 
     for (const Prop& p : g_Props)
         if (p.goneAt && now - p.goneAt < 180 && goneCount < kGonePerMsg)
             gone[goneCount++] = p.id;
+    for (const Prop& p : g_Props)
+        if (!p.goneAt && p.brokenAt && now - p.brokenAt < 180 && goneCount < kGonePerMsg)
+            gone[goneCount++] = p.id | kStays;
     g_Sent += uint32_t(count);
     g_GoneSent += uint32_t(goneCount);
     return count || goneCount;
@@ -260,8 +351,18 @@ void PropsReceive(uint32_t frame, const PropState* props, int count, const uint3
         g_Gone.emplace(gone[i], frame);
 }
 
-void PropsApply(uint32_t frame)
+void InstallProps()
 {
+    static const uint8_t kVaderBytes[] = { 0x56, 0x8B, 0xF1, 0x8A, 0x86, 0x17, 0x05, 0x00, 0x00 };
+    static const uint8_t kBytes[] = { 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0 };
+    g_HeldAt = 0;
+    g_VaderBreakableDies = HookDeath(kVaderBreakableDies, kVaderBytes, sizeof(kVaderBytes), &VaderBreakableDiesHook);
+    g_BreakableDies = HookDeath(kBreakableDies, kBytes, sizeof(kBytes), &BreakableDiesHook);
+}
+
+void PropsApply(uint32_t frame, bool hostBreaks)
+{
+    g_HeldAt = hostBreaks ? GetTickCount64() : 0;
     for (auto it = g_Remote.begin(); it != g_Remote.end();) {
         if (frame - it->second.at > 90) { // still where the host's last was: the game's own now
             it = g_Remote.erase(it);
@@ -276,23 +377,58 @@ void PropsApply(uint32_t frame)
     for (auto& [id, at] : g_Gone) {
         if (at == ~0u)
             continue; // taken away already
-        if (uint8_t* o = ObjectById(id)) {
-            char cls[48];
+        if (frame - at < kBreakAfter)
+            continue;
+        const uint32_t own = id & ~kStays;
+        uint8_t* o = ObjectById(own);
+        char cls[48] = {};
+        if (o)
             ClassNameRaw(o, cls);
+        if (o && std::strstr(cls, "Breakable") && !BrokenRaw(o)) {
+            const bool ok = BreakRaw(o);
+            ++g_Broken;
+            LOG_INFO("Online: prop %u (%s) broken as on the host's game%s", own, cls, ok ? "" : ": could not be");
+            o = ObjectById(own);
+        }
+        if (o && !(id & kStays)) {
             const bool ok = DestroyRaw(o);
             ++g_Destroyed;
-            LOG_INFO("Online: prop %u (%s) gone on the host's game: %s", id, cls, ok ? "taken away" : "could not be");
+            LOG_INFO("Online: prop %u (%s) gone on the host's game: %s", own, cls, ok ? "taken away" : "could not be");
         }
         at = ~0u;
-        g_Remote.erase(id);
+        if (!(id & kStays))
+            g_Remote.erase(own);
+    }
+}
+
+void PropsTraceGuest(uint32_t frame)
+{
+    if (!g_Scanned)
+        ScanPropsLocked();
+    if (frame % 30)
+        return;
+    const uint32_t now = frame + 1;
+    for (Prop& p : g_Props) {
+        if (p.goneAt == ~0u)
+            continue; // told
+        if (g_Gone.count(p.id)) {
+            p.goneAt = ~0u;
+        } else if (ObjectById(p.id) != p.object) {
+            if (!p.goneAt)
+                p.goneAt = now;
+            else if (now - p.goneAt > 180) {
+                LOG_INFO("Online: prop %u (%s) broken here alone", p.id, p.cls);
+                p.goneAt = ~0u;
+            }
+        }
     }
 }
 
 std::string PropsStats()
 {
     char line[160];
-    std::snprintf(line, sizeof(line), "props: %zu found, %u places and %u gone sent; %u places applied, %u taken away",
-        g_Props.size(), g_Sent, g_GoneSent, g_Applied, g_Destroyed);
+    std::snprintf(line, sizeof(line), "props: %zu found, %u places and %u gone sent; %u places applied, %u broken, %u taken away",
+        g_Props.size(), g_Sent, g_GoneSent, g_Applied, g_Broken, g_Destroyed);
     return line;
 }
 

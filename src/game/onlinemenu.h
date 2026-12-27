@@ -11,6 +11,20 @@ namespace swrots::game {
 // type a room code (Ctrl+V pastes one). The session itself is net/session.h. At every boot, after the image is loaded.
 void InstallOnlineMenu();
 
+// The room to join by itself once the game is up (`--join <code>`): the title's Start, the player's save when there is
+// only one (else the player chooses, or makes, their own), and at the main menu the join, as Join Game does it with
+// the same notices. Called once, before the game's first start; its frames from the session's.
+void OnlineJoinAtStart(const std::wstring& code);
+void OnlineJoinAtStartFrame();
+// The console's /connect and /disconnect: joins the room with that code as the menu does (from the main menu, gone to
+// first; the game's popups say the rest), leaves the room or the match as Leave Room does. Null when done, else why not
+// (the console's line).
+const char* OnlineConnect(const std::string& code);
+const char* OnlineDisconnect();
+// Game thread: the sound the menus make on the way back, wherever the game is (its menus, a level). False: it has
+// nothing to play it with just then (a loading screen).
+bool PlayMenuBackSound();
+
 // The main menu's resource with the Online row (from the main menu's resource patch, quitmenu.cpp).
 void PatchMainMenuOnline(std::vector<uint8_t>& data);
 
@@ -34,9 +48,8 @@ void OnlineOpenCodeKeyboard();
 // In a level: the game's HUD's opacity now (its vitals' fade in and out, as the game last stepped it), 0-1; 1 when it
 // cannot be read.
 float GameHudAlpha();
-// Cooperative online's vote rows (the pause screen's Restart and Quit) as drawn this moment: their places in the menus'
-// 640 x 480, the voters' column (player 1's at `column`, player 2's `step` right) and their alpha (the screen's fades);
-// false when they are not up.
-bool CoopVoteRows(float& restartY, float& quitY, float& column, float& step, float& alpha);
+// Whether the players play now: a duel's fight itself (not the intros, nor a round's end), or a mission with its HUD (not
+// its cutscenes, its game over).
+bool GamePlayShown();
 
 } // namespace swrots::game

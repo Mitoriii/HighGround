@@ -50,6 +50,7 @@
 #include "kernel/reboot.h"
 #include "kernel/sched.h"
 #include "net/duelstate.h"
+#include "net/props.h"
 #include "net/rollback.h"
 #include "net/session.h"
 #include "xapi/xapi.h"
@@ -207,6 +208,7 @@ static void StartGame(const void* launchData)
     game::InstallQuitMenu();
     game::InstallOnlineMenu();
     net::InstallSequenceHold();
+    net::InstallProps();
     game::InstallResourceHooks(g_Boot.paths.gameData, mods, cache, g_Boot.dumpDir,
         g_Boot.logResources);
     game::ForgetStaleBindings(g_Boot.paths.cache);
@@ -253,6 +255,8 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
     std::wstring exeDir = ExeDirectory();
     // The disc image to install from: `--install <image>` or `--install=<image>`.
     std::wstring installImage;
+    // The online room to join once the game is up: `--join <code>` or `--join=<code>` (the launcher's Online page).
+    std::wstring joinCode;
     bool prepare = false, play = false;
     {
         int argc = 0;
@@ -266,6 +270,10 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
                 prepare = true;
             else if (wcscmp(argv[i], L"--play") == 0)
                 play = true;
+            else if (wcscmp(argv[i], L"--join") == 0 && i + 1 < argc)
+                joinCode = argv[++i];
+            else if (wcsncmp(argv[i], L"--join=", 7) == 0)
+                joinCode = argv[i] + 7;
         }
         LocalFree(argv);
     }
@@ -293,17 +301,20 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
     // itself. Without the game's files, --play has nothing to start: the launcher installs them. The game
     // then runs in a process of its own, so the launcher leaves nothing in its address space; the
     // launcher keeps its own log, so the game's last two (a crash report) are untouched.
-    if (!relaunch && (!play || !GameInstalled(gameData))) {
+    if (!relaunch && ((!play && joinCode.empty()) || !GameInstalled(gameData))) {
         LogInit((logDir + L"\\launcher.log").c_str(), console);
         LOG_INFO("HighGround %s launcher", SWROTS_VERSION);
         LoadSettings(ini);
         input::LoadControls(exeDir + L"\\controls.ini");
-        if (!RunLauncher(exeDir, installImage))
+        std::string join;
+        if (!RunLauncher(exeDir, installImage, join))
             ExitProcess(0);
         LogFlush();
         wchar_t exe[MAX_PATH];
         GetModuleFileNameW(nullptr, exe, MAX_PATH);
         std::wstring command = L"\"" + std::wstring(exe) + L"\" --play";
+        if (!join.empty()) // (15 letters and digits: nothing to quote)
+            command += L" --join=" + std::wstring(join.begin(), join.end());
         STARTUPINFOW si = { sizeof(si) };
         PROCESS_INFORMATION pi;
         if (!CreateProcessW(exe, command.data(), nullptr, nullptr, FALSE, 0, nullptr, exeDir.c_str(), &si, &pi))
@@ -418,7 +429,11 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
                 const ULONGLONG due = start + ULONGLONG(atof(item.substr(0, colon).c_str()) * 1000);
                 while (GetTickCount64() < due)
                     Sleep(50);
-                debug::QueueConsoleCommand(item.substr(colon + 1));
+                const std::string command = item.substr(colon + 1);
+                if (command[0] == '/') // as typed in the console: the cheats' rules apply
+                    debug::QueueTypedCommand(command);
+                else
+                    debug::QueueConsoleCommand(command);
             }
         }).detach();
     }
@@ -448,6 +463,10 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
     const Settings& settings = GetSettings();
     CreateMainWindow(g_Xbe);
     CreateGameWindow(settings.fullscreen);
+    if (!joinCode.empty() && !relaunch) {
+        game::OnlineJoinAtStart(joinCode);
+        kernel::SkipFirstMovies();
+    }
     StartGame(nullptr);
 
     // Development aid: SWROTS_WATCHDOG=<seconds> dumps every game thread after

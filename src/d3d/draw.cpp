@@ -538,6 +538,10 @@ static bool MovieDraw(const ScreenBounds& b)
         std::fabs(b.maxY - b.minY - float(height)) <= 2.0f;
 }
 
+static bool g_KeepCentred = false;
+
+void KeepHudCentred(bool on) { g_KeepCentred = on; }
+
 static Placement Decide(const SurfaceMap& map, const ScreenBounds& b)
 {
     if (!b.any)
@@ -564,7 +568,7 @@ static Placement Decide(const SurfaceMap& map, const ScreenBounds& b)
             return Placement::Cover;
         return Placement::Centre;
     }
-    if (!GetSettings().hudAnchor || g_Stats.world < kWorldDrawsForHud || menus)
+    if (!GetSettings().hudAnchor || g_Stats.world < kWorldDrawsForHud || menus || g_KeepCentred)
         return Placement::Centre;
     const DWORD* rs = XboxRenderStates();
     const bool depthTested = State().depthStencil && rs[RS_ZENABLE] && (rs[RS_ZFUNC] & 0xF) != 7; // not ALWAYS

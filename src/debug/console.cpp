@@ -1,5 +1,8 @@
 #include "debug/console.h"
 
+#include "debug/chat.h"
+#include "debug/menu.h"
+
 #include <windows.h>
 
 #include <algorithm>
@@ -269,8 +272,16 @@ void Help(uint8_t* console)
     Print(LineKind::Output, "  /help                    this list");
     Print(LineKind::Output, "  /clear                   empties the console");
     Print(LineKind::Output, "  /screenshot [name]       saves the game's picture (without the console) to screenshots");
+    Print(LineKind::Output, "  /cg_draw2D [<0-1>]       the HUD: 0 hides it, 1 shows it, between the two it is see-through");
+    Print(LineKind::Output, "  /cg_drawFPS [1|0]        the frames per second");
+    Print(LineKind::Output, "  /cg_drawDebug [1|0]      the engine's debug displays: frame rate, memory");
+    Print(LineKind::Output, "  /cg_drawPing [1|0]       online: the ping in milliseconds");
+    Print(LineKind::Output, "  /cg_lagometer [1|0]      online: a graph of how good the connection is");
+    Print(LineKind::Output, "  /connect <room code>     online: joins that room, from the main menu");
+    Print(LineKind::Output, "  /disconnect              online: leaves the room or the match");
+    Print(LineKind::Output, "  /say <message>           online: a chat message to the other player (or the Chat key)");
     Print(LineKind::Output, "  /quit                    closes the game");
-    Print(LineKind::Port, "Cheats (%s):", g_Cheats ? "on" : "off");
+    Print(LineKind::Port, "Cheats (%s):", CheatsEnabled() ? "on" : "off");
     Print(LineKind::Output, "  /god                     you take no damage (again: back to normal)");
     Print(LineKind::Output, "  /give <health|force|all> fills your health, your Force, or both");
     Print(LineKind::Output, "  /infiniteforce [on|off]  your Force stays full");
@@ -1298,7 +1309,7 @@ void QueueTypedCommand(const std::string& line)
     g_Queue.push_back({ line, true });
 }
 
-bool CheatsEnabled() { return g_Cheats; }
+bool CheatsEnabled() { return g_Cheats && !net::OnlineSession(); }
 
 namespace {
 
@@ -1315,7 +1326,15 @@ const struct TypedCommand {
     { "clear", true, "  empties the console" },
     { "cls", true, nullptr },
     { "screenshot", true, "[name]   saves the game's picture" },
+    { "connect", true, "<room code>   online: joins that room" },
+    { "disconnect", true, "  online: leaves the room" },
+    { "say", true, "<message>   online: a chat message to the other player" },
     { "quit", true, "  closes the game" },
+    { "cg_draw2d", true, "[<0-1>]   the HUD: 0 hides it, 1 shows it, between the two it is see-through" },
+    { "cg_drawfps", true, "[1|0]   the frames per second" },
+    { "cg_drawdebug", true, "[1|0]   the engine's debug displays: frame rate, memory" },
+    { "cg_drawping", true, "[1|0]   online: the ping in milliseconds" },
+    { "cg_lagometer", true, "[1|0]   online: a graph of how good the connection is" },
     { "god", false, "  you take no damage (again: back to normal)" },
     { "give", false, "<health|force|all>   fills your health, your Force, or both" },
     { "infiniteforce", false, "[on|off]   your Force stays full" },
@@ -1410,6 +1429,101 @@ int Level(const std::vector<std::string>& words)
     return words.size() == 2 && words[1].size() == 1 && words[1][0] >= '0' && words[1][0] <= '3' ? words[1][0] - '0' : -1;
 }
 
+uint8_t* Options()
+{
+    auto* services = *reinterpret_cast<uint8_t**>(uintptr_t(game::kEngineServices));
+    auto* core = services ? *reinterpret_cast<uint8_t**>(services + 0x38) : nullptr;
+    return core ? *reinterpret_cast<uint8_t**>(core + 8) : nullptr;
+}
+
+constexpr char kNotYet[] = "not available yet: try again once the menus are up";
+
+bool ReadSwitch(const std::vector<std::string>& words, bool now, bool& on)
+{
+    if (words.size() == 1)
+        on = !now;
+    else if (words.size() == 2 && (words[1] == "1" || words[1] == "0"))
+        on = words[1] == "1";
+    else
+        return false;
+    return true;
+}
+
+void NumberVariable(const std::vector<std::string>& words, const char* usage, const char* variable, const char* label,
+    int most, bool whole)
+{
+    uint8_t* console = Console();
+    uint8_t* registry = console ? console + game::kConsoleRegistry : nullptr;
+    uint8_t* var = registry ? FindVariable(registry, variable) : nullptr;
+    if (!var) {
+        Print(LineKind::Error, "%s", kNotYet);
+        return;
+    }
+    if (words.size() > 1) {
+        if (words.size() != 2 || !IsNumber(words[1]) || atof(words[1].c_str()) > most ||
+            (whole && words[1].find('.') != std::string::npos)) {
+            Print(LineKind::Error, "%s", usage);
+            return;
+        }
+        SetVariable(registry, variable, words[1].c_str());
+    }
+    Print(LineKind::Output, "  %s (%s): %s", label, variable, VariableValue(var).c_str());
+}
+
+// The engine's own frame rate counter is one of its debug displays: both together.
+bool g_ShownForFps = false; // cg_drawdebug 1 brought the displays up: cg_drawdebug 0 takes them away again
+
+void DrawDebug(const std::vector<std::string>& words)
+{
+    uint8_t* options = Options();
+    if (!options) {
+        Print(LineKind::Error, "%s", kNotYet);
+        return;
+    }
+    uint8_t& hidden = options[game::kOptionsHideDebugDisplays];
+    bool on;
+    if (!ReadSwitch(words, options[game::kOptionsFps] != 0 && !hidden, on)) {
+        Print(LineKind::Error, "/cg_drawDebug [1|0]");
+        return;
+    }
+    options[game::kOptionsFps] = on ? 1 : 0;
+    if (on && hidden) {
+        hidden = 0;
+        g_ShownForFps = true;
+    } else if (!on && g_ShownForFps) {
+        hidden = 1;
+        g_ShownForFps = false;
+    }
+    Print(LineKind::Output, "  debug displays: %d", on ? 1 : 0);
+}
+
+// An online session starts: the cheats go off, and what they changed in the port goes back (the game's own variables
+// do with the restart into the match).
+void EndCheats()
+{
+    if (g_Cheats.exchange(false))
+        LOG_INFO("Console: cheats off (an online session)");
+    game::SetInfiniteForce(false);
+    game::SetFreeCamera(false);
+    game::SetPlayerClass(nullptr); // (its costume, texture set and mesh with it)
+    game::SetPlayerSaberColor(nullptr);
+    game::ResetDuelists();
+}
+
+// /cg_drawFPS, /cg_drawPing, /cg_lagometer: [Display] and [Online] in settings.ini, kept for the next times.
+void OnlineDisplay(const std::vector<std::string>& words, const char* name, bool Settings::*shown)
+{
+    if (words.size() > 2 || (words.size() == 2 && words[1] != "0" && words[1] != "1")) {
+        Print(LineKind::Error, "/%s [1|0]", name);
+        return;
+    }
+    if (words.size() == 2) {
+        EditSettings().*shown = words[1] == "1";
+        SaveSettings();
+    }
+    Print(LineKind::Output, "  %s %d", name, GetSettings().*shown ? 1 : 0);
+}
+
 // A line typed in the console: echoed, then, when it is a command the player may use now, turned into
 // the port's or the game's command and run.
 void RunTyped(const std::string& typed)
@@ -1432,7 +1546,9 @@ void RunTyped(const std::string& typed)
     LOG_INFO("Console (typed): %s", typed.c_str());
 
     if (command == "helpusobi") {
-        if (words.size() == 2 && (words[1] == "1" || words[1] == "0")) {
+        if (words.size() == 2 && words[1] == "1" && net::OnlineSession()) {
+            Print(LineKind::Error, "Cheats cannot be activated.");
+        } else if (words.size() == 2 && (words[1] == "1" || words[1] == "0")) {
             g_Cheats = words[1] == "1";
             if (g_Cheats)
                 game::EnableOptionalMoves(true); // spawned duelists get their moves from the next level on
@@ -1444,7 +1560,7 @@ void RunTyped(const std::string& typed)
     }
     const bool free = std::any_of(std::begin(kTyped), std::end(kTyped),
         [&](const TypedCommand& c) { return c.free && command == c.name; });
-    if (!free && !g_Cheats) {
+    if (!free && !CheatsEnabled()) {
         // (one answer for everything else, known or not: the game's own commands are cheats too)
         Print(LineKind::Error, "Unable to run this command.");
         return;
@@ -1466,6 +1582,38 @@ void RunTyped(const std::string& typed)
     std::string run = line; // what the port or the game understands
     if (command == "help" || command == "cmdlist") {
         Help(Console());
+        return;
+    } else if (command == "cg_draw2d") {
+        NumberVariable(words, "/cg_draw2D [<0-1>]", "hud", "HUD", 1, false);
+        return;
+    } else if (command == "cg_drawfps") {
+        OnlineDisplay(words, "cg_drawFPS", &Settings::drawFps);
+        return;
+    } else if (command == "cg_drawdebug") {
+        DrawDebug(words);
+        return;
+    } else if (command == "connect" || command == "disconnect") {
+        const bool join = command == "connect";
+        if (join ? words.size() < 2 : words.size() > 1) {
+            Print(LineKind::Error, join ? "/connect <room code>" : "/disconnect");
+            return;
+        }
+        if (const char* why = join ? game::OnlineConnect(Rest(words, 1)) : game::OnlineDisconnect()) {
+            Print(LineKind::Error, "%s", why);
+            return;
+        }
+        Print(LineKind::Output, join ? "  joining the room" : "  left the room");
+        CloseConsole(); // the rest shows in the game
+        return;
+    } else if (command == "say") {
+        if (!ChatSay(Rest(words, 1)))
+            Print(LineKind::Error, words.size() < 2 ? "/say <message>" : "Not sent: no other player is here.");
+        return;
+    } else if (command == "cg_drawping") {
+        OnlineDisplay(words, "cg_drawPing", &Settings::drawPing);
+        return;
+    } else if (command == "cg_lagometer") {
+        OnlineDisplay(words, "cg_lagometer", &Settings::lagometer);
         return;
     } else if (command == "quit") {
         HWND window = GameWindow();
@@ -1580,6 +1728,11 @@ const std::vector<TypedCommandInfo>& TypedCommands()
 
 void RunQueuedConsoleCommands()
 {
+    static bool wasOnline = false;
+    const bool online = net::OnlineSession();
+    if (online && !wasOnline)
+        EndCheats();
+    wasOnline = online;
     std::vector<Queued> queue;
     {
         std::lock_guard<std::mutex> lock(g_Lock);

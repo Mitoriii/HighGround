@@ -2,6 +2,7 @@
 
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <iphlpapi.h>
 
 #include "net/transport.h"
 
@@ -330,7 +331,8 @@ bool Resolve(const std::string& hostAndPort, uint16_t defaultPort, Endpoint& out
     return out.Valid();
 }
 
-uint32_t LocalAddress()
+// This PC's address on the way to the Internet: a VPN's own while one takes the traffic.
+static uint32_t RoutedAddress()
 {
     if (!NetworkInit())
         return 0;
@@ -351,6 +353,45 @@ uint32_t LocalAddress()
     }
     closesocket(s);
     return ip;
+}
+
+uint32_t LocalAddress(bool* vpn)
+{
+    if (vpn)
+        *vpn = false;
+    const uint32_t routed = RoutedAddress();
+    ULONG size = 32 * 1024;
+    std::vector<uint8_t> buffer;
+    ULONG result = ERROR_BUFFER_OVERFLOW;
+    for (int i = 0; i < 3 && result == ERROR_BUFFER_OVERFLOW; ++i) {
+        buffer.resize(size);
+        result = GetAdaptersAddresses(AF_INET, GAA_FLAG_INCLUDE_GATEWAYS | GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST |
+            GAA_FLAG_SKIP_DNS_SERVER, nullptr, reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data()), &size);
+    }
+    if (result != NO_ERROR)
+        return routed;
+    // The network card or Wi-Fi with a router: the one the traffic takes, else the first in Windows' own order.
+    uint32_t best = 0;
+    ULONG bestMetric = ~0ul;
+    for (const auto* a = reinterpret_cast<const IP_ADAPTER_ADDRESSES*>(buffer.data()); a; a = a->Next) {
+        if (a->OperStatus != IfOperStatusUp || !a->FirstGatewayAddress ||
+            (a->IfType != IF_TYPE_ETHERNET_CSMACD && a->IfType != IF_TYPE_IEEE80211))
+            continue;
+        for (const auto* u = a->FirstUnicastAddress; u; u = u->Next) {
+            const uint32_t ip = ntohl(reinterpret_cast<const sockaddr_in*>(u->Address.lpSockaddr)->sin_addr.s_addr);
+            if (ip == routed)
+                return routed;
+            if (ip >> 16 != 0xA9FE && a->Ipv4Metric < bestMetric) { // (169.254: no address given)
+                best = ip;
+                bestMetric = a->Ipv4Metric;
+            }
+        }
+    }
+    if (!best)
+        return routed;
+    if (vpn)
+        *vpn = routed != 0;
+    return best;
 }
 
 bool StunPublicAddress(UdpSocket& socket, const Endpoint& server, Endpoint& out, uint32_t timeoutMs)

@@ -351,10 +351,21 @@ static void ReadKeyboard(XGamepad& g)
 // For unattended tests: SWROTS_TEST_INPUT=<seconds> plays player 1 like a busy player from that many
 // seconds after the first input read on: the left stick turning round, and A, B, X, Y, the triggers
 // and the white and black buttons pressed in turn (never Start or Back); "<seconds>:run" only holds
-// the stick forward. The variable clears itself,
+// the stick forward; "<seconds>:level" plays only in an online level, that long after it began (NoteTestLevel: not in
+// the menus before and after it). The variable clears itself,
 // so a relaunched process does not inherit it.
 static double g_TestInputFrom = -1.0;
 static bool g_TestInputRun = false; // "<seconds>:run": the stick held forward, no buttons
+static bool g_TestInputLevel = false; // "<seconds>:level"
+static std::atomic<ULONGLONG> g_TestLevelFrom = 0, g_TestLevelLast = 0;
+
+void NoteTestLevel()
+{
+    const ULONGLONG now = GetTickCount64();
+    if (now - g_TestLevelLast > 3000) // (a new level: its loading takes longer)
+        g_TestLevelFrom = now;
+    g_TestLevelLast = now;
+}
 
 static void ReadTestInput(XGamepad& g)
 {
@@ -366,6 +377,7 @@ static void ReadTestInput(XGamepad& g)
         if (GetEnvironmentVariableA("SWROTS_TEST_INPUT", value, sizeof(value))) {
             g_TestInputFrom = atof(value);
             g_TestInputRun = std::strstr(value, ":run") != nullptr;
+            g_TestInputLevel = std::strstr(value, ":level") != nullptr;
             SetEnvironmentVariableA("SWROTS_TEST_INPUT", nullptr);
             LOG_INFO("Input: scripted player 1 from %.1f s", g_TestInputFrom);
         }
@@ -373,7 +385,10 @@ static void ReadTestInput(XGamepad& g)
     }
     if (g_TestInputFrom < 0)
         return;
-    const double t = double(GetTickCount64() - start) / 1000.0 - g_TestInputFrom;
+    const ULONGLONG clock = GetTickCount64();
+    if (g_TestInputLevel && (!g_TestLevelLast || clock - g_TestLevelLast > 500))
+        return;
+    const double t = double(clock - (g_TestInputLevel ? g_TestLevelFrom.load() : start)) / 1000.0 - g_TestInputFrom;
     if (t < 0)
         return;
     if (g_TestInputRun) {

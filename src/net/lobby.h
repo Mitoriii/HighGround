@@ -20,6 +20,9 @@ struct PublicRoom {
 
 // The Public Rooms screen is up: the list is kept fresh (every 5 s) while this is called.
 void LobbyWantList();
+// The list asked for at once (Public Rooms' Refresh), and whether its answer is still awaited.
+void LobbyRefresh();
+bool LobbyRefreshing();
 // The last list and a word on it ("" when it is fine, else SEARCHING, NO LOBBY SERVER, LOBBY UNREACHABLE).
 void LobbyRooms(std::vector<PublicRoom>& rooms, std::string& status);
 // Starts the lobby's thread (announcing a public room, listing); safe to call again.

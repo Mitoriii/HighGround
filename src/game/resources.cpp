@@ -27,6 +27,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <map>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -109,7 +110,10 @@ ReadFn g_OriginalRead = nullptr;
 bool g_EngineMessageHookInstalled = false; // per boot: the services table is the game's
 bool g_LogResources = false;
 std::wstring g_Mods;
-std::wstring g_GeneratedDir; // cache\disc: generated resources, served as loose files
+// Generated resources, served as loose files: cache\disc of the cache in use (an online match has its own, and the
+// file layer looks there).
+bool g_HasCache = false;
+std::wstring GeneratedDir() { return g_HasCache ? kernel::CachePath() + L"\\disc" : std::wstring(); }
 std::wstring g_DumpDir; // empty: dumping disabled
 
 // Reads in flight on this thread. Decoding a resource can load others (a level
@@ -297,7 +301,8 @@ std::wstring LooseHostPath(const char* fullPath)
     std::wstring mod = modroots::FindFile(rest); // mods\ itself, then each mod's folder
     if (!mod.empty())
         return mod;
-    return g_GeneratedDir.empty() ? g_Mods + rest : g_GeneratedDir + rest;
+    const std::wstring generated = GeneratedDir();
+    return generated.empty() ? g_Mods + rest : generated + rest;
 }
 
 bool HasLooseCopy(const char* fullPath)
@@ -564,14 +569,17 @@ ResourcePatch PatchFor(const std::string& lowerName)
 // Generated resources (RegisterResourceGenerator): made once per session and written to
 // cache\disc\<name>, from where they are served as loose files (served from memory, a texture
 // decodes but is not the one drawn); from memory only if the file cannot be written.
+std::wstring GeneratedFile(const std::wstring& root, const std::string& lowerName)
+{
+    return root.empty() ? root : root + L"\\" + std::wstring(lowerName.begin(), lowerName.end());
+}
+
 void WriteGeneratedFile(const std::string& lowerName, const std::vector<uint8_t>& data)
 {
-    if (g_GeneratedDir.empty())
+    const std::wstring root = GeneratedDir(), path = GeneratedFile(root, lowerName);
+    if (path.empty())
         return;
-    std::wstring path = g_GeneratedDir + L"\\";
-    for (char c : lowerName)
-        path += wchar_t(static_cast<unsigned char>(c));
-    for (size_t i = g_GeneratedDir.size() + 1; (i = path.find(L'\\', i)) != std::wstring::npos; ++i)
+    for (size_t i = root.size(); (i = path.find(L'\\', i)) != std::wstring::npos; ++i)
         CreateDirectoryW(path.substr(0, i).c_str(), nullptr);
     HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     DWORD written = 0;
@@ -593,27 +601,39 @@ bool IsImageName(const std::string& lowerName)
         (lowerName.compare(lowerName.size() - 4, 4, ".bnm") == 0 || lowerName.compare(lowerName.size() - 4, 4, ".cin") == 0);
 }
 
-// Kept for the session.
+// Textures must be loose files (above); menus are taken from memory (served as a loose file, a menu's screen was made
+// empty), and so are animations (memory images, handed to their loader).
+bool IsLooseName(const std::string& lowerName)
+{
+    const bool menu = lowerName.size() > 4 && lowerName.compare(lowerName.size() - 4, 4, ".xml") == 0;
+    return !menu && !IsImageName(lowerName);
+}
+
+// Kept for the session, by the cache folder they were made for: an online match plays without the mods, so what a mod
+// changed is made again for it.
 std::mutex g_GeneratorLock;
 std::vector<ResourceGenerator> g_Generators;
-std::unordered_map<std::string, std::vector<uint8_t>> g_Generated;
+std::map<std::wstring, std::unordered_map<std::string, std::vector<uint8_t>>> g_GeneratedByFolder;
 
 const std::vector<uint8_t>* Generated(const std::string& lowerName)
 {
     std::lock_guard<std::mutex> lock(g_GeneratorLock);
-    auto it = g_Generated.find(lowerName);
-    if (it != g_Generated.end())
+    const std::wstring root = GeneratedDir();
+    auto& made = g_GeneratedByFolder[root];
+    auto it = made.find(lowerName);
+    if (it != made.end()) {
+        // (a match's folder is emptied at each match's start: the file again)
+        if (IsLooseName(lowerName) && !root.empty() && !IsFile(GeneratedFile(root, lowerName)))
+            WriteGeneratedFile(lowerName, it->second);
         return &it->second;
+    }
     for (ResourceGenerator generator : g_Generators) {
         std::vector<uint8_t> data;
         if (generator(lowerName, data) && !data.empty()) {
             LOG_INFO("Generated: %s (%zu bytes)", lowerName.c_str(), data.size());
-            // Textures must be loose files (above); menus are taken from memory (served as a loose file, a
-            // menu's screen was made empty), and so are animations (memory images, handed to their loader).
-            const bool menu = lowerName.size() > 4 && lowerName.compare(lowerName.size() - 4, 4, ".xml") == 0;
-            if (!menu && !IsImageName(lowerName))
+            if (IsLooseName(lowerName))
                 WriteGeneratedFile(lowerName, data);
-            return &(g_Generated[lowerName] = std::move(data));
+            return &(made[lowerName] = std::move(data));
         }
     }
     return nullptr;
@@ -1797,7 +1817,7 @@ void InstallResourceHooks(const std::wstring& gameData, const std::wstring& mods
     g_EngineMessageHookInstalled = false;
     g_GameData = gameData;
     g_Mods = modsDir;
-    g_GeneratedDir = cacheDir.empty() ? std::wstring() : cacheDir + L"\\disc";
+    g_HasCache = !cacheDir.empty();
     g_DumpDir = dumpDir;
     if (!g_DumpDir.empty()) {
         CreateDirectoryW(g_DumpDir.c_str(), nullptr);

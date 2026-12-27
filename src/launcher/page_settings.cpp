@@ -277,6 +277,7 @@ std::string ActionLabel(const wchar_t* name)
         { L"LeftStickClick", N_("Left stick click") },
         { L"RightStickClick", N_("Right stick click") },
         { L"Walk", N_("Walk (hold while moving)") },
+        { L"Chat", N_("Chat (online)") },
     };
     for (const auto& known : kLabels)
         if (wcscmp(known.name, name) == 0)
@@ -468,8 +469,8 @@ void ControllerSettings()
         ImGui::TableSetupColumn(Label("Controller", "controller").c_str(), ImGuiTableColumnFlags_WidthStretch, 1.0f);
         ImGui::TableHeadersRow();
         for (int i = 0; i < input::ActionCount(); ++i) {
-            if (wcscmp(input::ActionName(i), L"Walk") == 0)
-                continue; // a keyboard helper: the stick does it by itself
+            if (wcscmp(input::ActionName(i), L"Walk") == 0 || wcscmp(input::ActionName(i), L"Chat") == 0)
+                continue; // the keyboard's own: the stick walks by itself, the chat is typed
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(ActionLabel(input::ActionName(i)).c_str());

@@ -30,6 +30,10 @@ struct Settings {
                               // release, English otherwise), English, French, German, Italian or Spanish
     int buttonPrompts = -1;   // on-screen buttons: -1 the last device used, 0 the controller's, 1 the keyboard's,
                               // 2 a PlayStation controller's, 3 an Xbox controller's
+    // Online
+    bool drawFps = false;     // [Display]: the frames per second in the top right corner (/cg_drawFPS)
+    bool drawPing = false;    // the ping in a corner during an online game (/cg_drawPing)
+    bool lagometer = false;   // the connection's graph (/cg_lagometer)
 };
 
 const Settings& GetSettings();

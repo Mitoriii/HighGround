@@ -356,6 +356,25 @@ What a start of the game from the dashboard needed under the scheduler, found on
 Result on one PC (two copies of the game, `netplay-online.bat`, random test inputs on both): 4,200 frames in lockstep,
 from the intro through the title into the menus, checked every frame, the same on both.
 
+**Two releases** (2026-12-27): a player on the North American disc and one on a PAL disc play together. The three
+releases' files compared (971 files each): the PAKs, the levels, the characters, their animations, `cinematics\`,
+`interfc\` and `gameinfo\` are the same, but for 41 PAKs holding `cinematic_dialog.csv` (the times of a few subtitles of
+one movie; `res_null.pak` is 7 bytes longer on PAL for it, the others are padded to one size). What differs: `default.xbe`
+(the same code, linked a little differently), some movies, the voices (`Dialogue\*_fra.rpx` on the French disc,
+`Dialogue\*.rpx` on the others), the sound of 34 cinematics, and `gameinfo\strings\`. The files' check leaves those out
+(`FreeToDiffer`; marked "not compared" in `netplay\content.txt`); anything else that differs is still refused. The states
+sent hold no address of the executable (looked for in a duel's: flags and floats only), the screens go by their names'
+hashes, and a profile saved by one release is read by the others. The guest follows the host's starts in its own language
+(`language:` in their arguments picks the voices, which the other disc may not have). Lockstep mode
+(`[Online] Mode=lockstep`) compares the games' memory: it takes one release only. The port's build must be the same on
+both PCs, as before.
+
+**Joining from the start** (`--join <code>` or `--join=<code>`, the launcher's Online page; 2026-12-27): the first start
+leaves out the licence movies, then the game's own buttons lead to its main menu (Start at the title, A on New Game /
+Load Game 0xB516E970, whose cursor is on Load, and on the save list 0x30174DDB when there is one save; with none or
+several the player chooses). Going to the main menu directly would leave the player's save unloaded. There the Online row's
+draw joins as Join Game does, with its notices. The code is given up if the game starts again before (a mission).
+
 ### The Online menu (game/onlinemenu.cpp, debug/onlinehud.cpp; 2026-10-31)
 
 The main menu gets a row **Online** between Multi Player and Settings (a copy of Settings' row; Settings and Features
@@ -371,6 +390,20 @@ Settings screen: **Host Game**, **Join Game**, **Room Code**, **Status**, **Leav
   nothing, and Leave ends the session on both.
 - Over the picture (the overlay, drawn by each PC alone): a small `ONLINE P1 (HOST) 23 MS` corner line in a match, a
   banner while the match starts, a red one on a desync, and why a session ended for 10 s.
+
+The screens since 2026-12-24: **Host Game** opens Room Settings before the room is made (`online_roomsettings`, its
+settings kept in `[Online]`: `RoomName`, `PublicRoom`, `RoomMode`, `RoomArena`, `RoomRounds`, `RoomTime`,
+`RoomRematch`), and its last row, Create Room, makes the room; Game Mode is there too, the room's own screen only tells
+it (Match). **Public Rooms** is a table drawn with the menus' text function (0xA7640), eight rooms at a time, the open
+ones first, the room under the cursor kept there as the list changes; X refreshes it. The paragraphs below are
+the earlier states.
+
+The texts are in the game's language (`ConsoleLanguage`): English in the code, passed through `T()` (`src/game/lang.h`),
+with a list each for French, Italian and Spanish (`src/game/lang_*.cpp`; English for a missing text or another
+language). The session's own words (its log's, and what the other PC sends) stay in English and become a menu text
+where they are shown (`PlayerReason`). A new room's default name is in the host's language, in plain letters.
+`tools/check_translations.py` checks the lists, and that each text has only characters the game's fonts have and fits a
+menu text (94 characters).
 
 The room (2026-11-07): the players' table under the menu shows each player's Ready as the game's own objective box
 (the pause screen's `s_pause_obj_off` / `_on`, copied from a level's PAK and loaded through the game's texture
@@ -395,6 +428,11 @@ the other PC is told why, each shows the game's popup. A game whose window is cl
 once; a game that stops answering is given up after 10 s. The port's notices are owned by a stand-in for the row that
 shows them (the popup gives the focus back to that row's item and calls its owner's slot 8 or 9 as it closes: the main
 menu's slot 8 starts a new game), and while one is up the port's rows hand it the events they get.
+
+A VPN on the host's PC (2026-12-27, two PCs of one home that could not join): the address the traffic leaves by was the
+VPN's, for the local half of the code too, so the guest called a wrong address on both. `LocalAddress` now takes the
+network card or Wi-Fi that has a router; the public half stays the VPN's (the port's traffic does not go round a VPN), UPnP
+is left alone then. The log alone says that a VPN is on: the game's texts stay plain.
 
 UPnP (net/upnp.cpp): before STUN, the host asks its router (SSDP, then the WANIPConnection/WANPPPConnection
 service's AddPortMapping) to open its UDP port, the same port outside, leased for 6 hours (permanent only on routers
@@ -590,6 +628,13 @@ A match between two PCs over the Internet (each player host once): movement smoo
 - **The host's gameplay settings**: a match plays with them in memory; `SaveSettings` during a match now writes the
   PC's own (`SetOwnGameplaySettings`), so a host's setting can never stay on the guest's PC.
 
+### The chat (2026-12-27)
+
+`Chat` messages go both ways (debug/chat.cpp for the line and the display, net/session.cpp for the sending): one at a time,
+numbered from 1, sent again with every tick until the other PC's `ack` has its number, so each comes once and in order
+whatever is lost. The text is UTF-8, 256 bytes at most, and is cleaned on arrival as it is when typed (120 characters,
+no control characters). At most one goes every 0.7 s. Typing counts as activity for the five minutes' limit.
+
 ### Cooperative online (2026-11-07)
 
 The room's Game Mode Cooperative takes both games to Multi Player > Cooperative's missions select (`select_challenge`,
@@ -701,6 +746,20 @@ The guest logs every ten seconds how far its own play was from the host's states
 games their fighters' steps back and jumps (`motion here`) in a duel as in a mission. Tests on one PC can be made
 two PCs apart: `SWROTS_TEST_LAG_MS` and `SWROTS_TEST_LAG_JITTER_MS` hold each packet, `SWROTS_TEST_FRAME_SLEEP`
 makes a game's frames longer (`follow-test.bat`).
+
+**Two games compared by themselves** (2026-12-25): `python tools/online_test.py` starts a host and a guest on this PC, each
+in its own folder (`build\online-test`), joined through a relay that holds, shuffles and loses packets, takes them
+through the room and the selects to a match, plays both with scripted players and compares them state by state
+(`SWROTS_ONLINE_TRACE`, `net/onlinetrace.cpp`: both fighters at every frame, screenshots at the same states). Six
+duels and two runs of a mission (0 to 150 ms of round trip, up to 2 % lost): the same rounds, lives and animations, the
+fighters about 1 unit apart at most on average. Found:
+the guest showed most Force lightnings and nearly every thrown saber, not all: its script lets a lightning go at one
+frame of the move and only if the Force is enough, while the host's Force came already spent, or the host's next move
+came a frame or two before that one; other lightnings came where the host's had not. The host's states now say what is
+out (`FighterState::effects`) and the guest's game is brought to the same (`FollowEffects`, `duelstate.cpp`). A prop
+broken on the host's game was deleted on the guest's without its blast nor debris (`kDestroyObject` skips the object's
+own death, vfunc +0x194, which makes them: 0xA2F60 calls it); the guest now breaks it as the game does (`props.cpp`).
+Not looked at: the other characters' powers one by one, and the enemies' in a Cooperative mission.
 
 Rollback proper (the guest's own presses at once, the frames since a correction played again) is not what this is:
 it needs the whole game saved and played again several times a frame, which the SyncTest study above measured at

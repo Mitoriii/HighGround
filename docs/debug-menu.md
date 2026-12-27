@@ -27,7 +27,22 @@ Always available:
 | `/help` (or `/cmdlist`) | lists the commands, and every command the game registered |
 | `/clear` | empties the console |
 | `/screenshot [name]` | saves the game's picture, without the console, to `screenshots\<name>.png` (no name: the date and time) |
+| `/cg_draw2D [<0-1>]` | the HUD (the game's `hud`, Jedi Outcast's `cg_draw2D`): 0 hides it, for clean screenshots, 1 shows it, between the two it is see-through; alone, shows the value |
+| `/cg_drawFPS [1\|0]` | the frames per second, in the top right corner, online or not (Jedi Outcast's `cg_drawFPS`); alone, shows the setting. Kept in `settings.ini` |
+| `/cg_drawDebug [1\|0]` | the engine's own debug displays with its frame rate counter: frame profiler, memory; alone, turns them on or off |
+| `/cg_drawPing [1\|0]` | online: the ping in milliseconds, in the top right corner; alone, shows the setting. Kept in `settings.ini` |
+| `/cg_lagometer [1\|0]` | online: a graph of how good the connection is, in the top right corner, while a duel or a mission is played (see below); alone, shows the setting. Kept in `settings.ini` |
+| `/connect <room code>` | online: joins the room with that code, as Join Game does (Jedi Outcast's `connect`). Ctrl+V pastes the code. From the menus only: in a mission or a duel it asks to go back to the main menu first |
+| `/disconnect` | online: leaves the room or the match, as Leave Room does (Jedi Outcast's `disconnect`) |
+| `/say <message>` | online: a chat message to the other player, as with the Chat key (see [controls](controls.md#online-chat)) |
 | `/quit` | closes the game |
+
+The lagometer has a column per frame, the newest at the right. The upper part is how late the other PC's frames come, the
+lower part the ping. Green is good, yellow is slow, and a red column means frames were lost.
+
+Cheats are not available online: hosting or joining a room turns them off, puts back what they changed, and
+`/helpusobi 1` answers "Cheats cannot be activated." until the session is over. The developer menu is closed to use then
+too. (The commands of `SWROTS_COMMANDS`, for `tools/online_test.py`, still run.)
 
 With the cheats on. The first column is what Jedi Outcast calls it, where it has such a command:
 

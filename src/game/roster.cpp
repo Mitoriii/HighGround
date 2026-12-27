@@ -30,6 +30,7 @@
 #include "game/menus.h"
 #include "game/release.h"
 #include "game/resources.h"
+#include "kernel/kernel.h"
 
 namespace swrots::game {
 
@@ -73,15 +74,18 @@ bool HasPicture(const ExtraFighter& extra, int kind)
     for (int player = 0; player < 2; ++player) {
         if (file != kYodaFullBodies[player])
             continue;
-        static int s_Made[2] = {}; // 0: not asked yet, 1: there, -1: not
-        if (!s_Made[player]) {
+        // Asked once per change of the mods and cache folders (an online match has its own, the picture made there too).
+        static uint32_t s_Asked[2] = {};
+        static bool s_Made[2] = {};
+        if (const uint32_t folders = kernel::SessionFoldersVersion(); s_Asked[player] != folders) {
+            s_Asked[player] = folders;
             const std::string name = std::string(file) + ".stx";
             const bool mod = ModFileExists(name);
-            s_Made[player] = mod || MakeGeneratedResource(name) ? 1 : -1;
+            s_Made[player] = mod || MakeGeneratedResource(name);
             if (mod)
                 LOG_INFO("Roster: Yoda's full body for player %d from mods (%s)", player + 1, name.c_str());
         }
-        return s_Made[player] > 0;
+        return s_Made[player];
     }
     return true;
 }

@@ -198,6 +198,14 @@ void InstallVersus()
     }
 }
 
+void ResetDuelists()
+{
+    for (int i = 0; i < kDuelistCount; ++i)
+        if (Replaced(i))
+            g_Duelists[i] = g_OriginalDuelists[i];
+    ApplyDuelists();
+}
+
 bool SetDuelist(int slot, const char* className)
 {
     if (slot < 0 || slot >= kDuelistCount)

@@ -14,6 +14,7 @@
 #include "core/icon.h"
 #include "core/log.h"
 #include "core/settings.h"
+#include "debug/chat.h"
 #include "debug/menu.h"
 #include "input/controls.h"
 #include "net/session.h"
@@ -202,6 +203,8 @@ LRESULT CALLBACK GameProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     // The debug menu takes the keyboard and mouse while it is open (F1), with the cursor free.
     const bool menuWasOpen = debug::MenuOpen();
     LRESULT menuResult = 0;
+    if (debug::ChatWindowMessage(msg, wParam, lParam))
+        return 0;
     if (debug::MenuWindowMessage(hwnd, msg, wParam, lParam, &menuResult)) {
         if (debug::MenuOpen() && !menuWasOpen)
             CaptureMouse(hwnd, false);

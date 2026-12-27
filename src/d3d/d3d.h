@@ -146,6 +146,9 @@ IDirect3DBaseTexture9* HostTextureFor(xd3d::BaseTexture* texture, xd3d::Palette*
 // Frees host resources not used for a while (called once per frame).
 void CollectResources(DWORD frame);
 
+// Whether the screen-space draws from now on stay in the middle, whatever HUD piece they are near (the game's thread).
+void KeepHudCentred(bool on);
+
 // Applies the Xbox render/texture state to the host device before a draw.
 void ApplyState();
 // Z scale for the current depth buffer format (Xbox depth is not normalized).

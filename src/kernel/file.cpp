@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <intrin.h>
 #include <cstring>
+#include <atomic>
 #include <map>
 #include <mutex>
 #include <string>
@@ -149,6 +150,9 @@ void SetSessionDrives(const std::wstring& saves, const std::wstring& utility)
         (utility.empty() ? g_Cache : utility).c_str());
 }
 
+static std::atomic<uint32_t> g_FoldersVersion{ 1 };
+uint32_t SessionFoldersVersion() { return g_FoldersVersion; }
+
 static std::wstring g_DefaultMods, g_DefaultCache; // the PC's own, while a match has its own (SetSessionFolders)
 
 void SetSessionFolders(const std::wstring& mods, const std::wstring& cache)
@@ -161,6 +165,7 @@ void SetSessionFolders(const std::wstring& mods, const std::wstring& cache)
     g_Cache = cache.empty() ? g_DefaultCache : cache;
     CreateDirectoryW(g_Mods.c_str(), nullptr);
     CreateDirectoryW(g_Cache.c_str(), nullptr);
+    ++g_FoldersVersion;
     modroots::Set(g_Mods); // a match reads none of this PC's mods, their own folders included
     LOG_INFO("Folders: mods %ls, cache %ls", g_Mods.c_str(), g_Cache.c_str());
 }

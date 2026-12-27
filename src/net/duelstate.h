@@ -40,7 +40,8 @@ constexpr uint32_t kFighterFieldBytes = 232;
 #pragma pack(push, 1)
 struct FighterState {
     int16_t seq = -1;
-    uint8_t valid = 0, reserved = 0;
+    uint8_t valid = 0;
+    uint8_t effects = 0; // its Force lightning and thrown saber, out or not (duelstate.cpp: kBoltsOut...)
     uint32_t starts = 0, ticks = 0;
     uint8_t fields[kFighterFieldBytes] = {};
 };

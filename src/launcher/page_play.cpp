@@ -192,7 +192,8 @@ void UninstallDialog()
     ImGui::EndPopup();
 }
 
-void Installed()
+// The installed game's release, read once.
+void ReadRelease()
 {
     if (!g_ReleaseRead) {
         g_ReleaseRead = true;
@@ -203,6 +204,11 @@ void Installed()
         if (xbe.Load(g_Ui.gameData + L"\\default.xbe", error) && game::FindRelease(xbe.Md5Hex(), &release))
             g_Release = game::ReleaseName(release);
     }
+}
+
+void Installed()
+{
+    ReadRelease();
     PageTitle(T("Play"), T("Star Wars: Episode III - Revenge of the Sith"));
     Outcome();
 
@@ -226,8 +232,10 @@ void Installed()
     ImGui::Dummy(ImVec2(0, S(14)));
     ImGui::BeginDisabled(g_Release.empty());
     ImGui::PushFont(g_Ui.title);
-    if (AccentButton(Label("PLAY", "play").c_str(), ImVec2(S(300), S(76))))
+    if (AccentButton(Label("PLAY", "play").c_str(), ImVec2(S(300), S(76)))) {
+        g_Ui.join.clear();
         g_Ui.play = true;
+    }
     ImGui::PopFont();
     ImGui::EndDisabled();
     if (ImGui::IsWindowAppearing())
@@ -295,6 +303,14 @@ void NotInstalled()
 } // namespace
 
 bool PlayPageBusy() { return g_Job != Job::None; }
+
+bool PlayPageReady()
+{
+    if (g_Job != Job::None || !GameInstalled(g_Ui.gameData))
+        return false;
+    ReadRelease();
+    return !g_Release.empty();
+}
 
 void PlayPageStop()
 {

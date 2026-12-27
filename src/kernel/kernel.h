@@ -31,6 +31,8 @@ std::wstring SaveDrivePath();
 // both PCs whatever each has installed; a cache of its own: nothing generated from a PC's mods is served). Empty:
 // the PC's own again. The next start of the game uses them (ModsPath, CachePath).
 void SetSessionFolders(const std::wstring& mods, const std::wstring& cache);
+// Moves on at each SetSessionFolders: what was found or written in the folders must be looked at again.
+uint32_t SessionFoldersVersion();
 std::wstring ModsPath();
 std::wstring CachePath();
 std::wstring UtilityDrivePath();
@@ -43,6 +45,8 @@ void BootInit(const void* launchData);
 // (reboot.cpp); otherwise, or as the fallback, the game process exits for the frame to
 // start it again with the launch data (core/window.h).
 void SetInProcessReboot(bool enabled);
+// The game's first start leaves out its licence movies and lets a button skip the others (--join).
+void SkipFirstMovies();
 // Called just before the game process is started again (the reboot fallback), e.g. to hand the new
 // process what the port remembers across reboots through its environment.
 void SetBeforeRelaunch(void (*callback)());

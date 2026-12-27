@@ -28,6 +28,7 @@ std::mutex g_Lock;
 std::vector<PublicRoom> g_Rooms;
 std::string g_Status = "SEARCHING...";
 Clock::time_point g_ListWantedAt = {};
+std::atomic<bool> g_Refresh{ false }; // the list asked for now, not at its next turn
 std::atomic<bool> g_Started{ false };
 DWORD g_LastError = 0; // the last request's WinHTTP error (the lobby's thread only)
 
@@ -202,7 +203,7 @@ void Run()
             std::lock_guard<std::mutex> lock(g_Lock);
             wanted = now - g_ListWantedAt < kListWanted;
         }
-        if (!wanted || now - listedAt < kListEvery)
+        if (!wanted || (now - listedAt < kListEvery && !g_Refresh))
             continue;
         listedAt = now;
         std::vector<PublicRoom> rooms;
@@ -232,7 +233,9 @@ void Run()
                     r.players = atoi(f[4].c_str());
                     r.slots = atoi(f[5].c_str());
                     if (f.size() > 6)
-                        r.host = f[6];
+                        for (const char c : f[6]) // (from the network: cut as every player's name)
+                            if (c >= 32 && c < 127 && r.host.size() < size_t(kPlayerNameMax))
+                                r.host += c;
                     if (r.code != code) // not this PC's own room
                         rooms.push_back(r);
                 }
@@ -241,6 +244,7 @@ void Run()
         std::lock_guard<std::mutex> lock(g_Lock);
         g_Rooms = rooms;
         g_Status = status;
+        g_Refresh = false;
     }
 }
 
@@ -258,9 +262,21 @@ void LobbyWantList()
 {
     StartLobby();
     std::lock_guard<std::mutex> lock(g_Lock);
-    if (Clock::now() - g_ListWantedAt > std::chrono::seconds(10)) // a new visit: SEARCHING... until the first answer
+    if (Clock::now() - g_ListWantedAt > std::chrono::seconds(10)) { // a new visit: SEARCHING... until the first answer
         g_Status = "SEARCHING...";
+        g_Rooms.clear(); // (the last visit's)
+    }
     g_ListWantedAt = Clock::now();
+}
+
+void LobbyRefresh()
+{
+    g_Refresh = true;
+}
+
+bool LobbyRefreshing()
+{
+    return g_Refresh;
 }
 
 void LobbyRooms(std::vector<PublicRoom>& rooms, std::string& status)

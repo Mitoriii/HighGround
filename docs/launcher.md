@@ -1,7 +1,7 @@
 # The launcher
 
-`swrots.exe` opens a launcher before the game: **Play** (or **Install**), **Settings**, **Controls** and
-**Mods**. It works with the mouse, the keyboard (arrows, Enter, Esc) or a controller (D-pad or left stick, A, B). It
+`swrots.exe` opens a launcher before the game: **Play** (or **Install**), **Online**, **Settings**, **Controls**
+and **Mods**. It works with the mouse, the keyboard (arrows, Enter, Esc) or a controller (D-pad or left stick, A, B). It
 speaks English, French, Italian, German and Spanish: see [Language](#language).
 
 To start the game without the launcher, run `swrots.exe --play`: for a shortcut of your own, Steam, or another
@@ -18,6 +18,24 @@ launcher. Without the game files there is nothing to play, so the launcher opens
   saved games, your settings and key bindings, your mods, the logs and screenshots. Saved games, settings and
   mods are kept unless you tick them. `swrots.exe` and `core.dll` stay, so you can install again; delete their
   folder to remove everything.
+
+## Online
+
+The public rooms open right now, with their host, mode, players and room code. The list is the game's own (Online >
+Public Rooms: the lobby at `Lobby=` under `[Online]` in `settings.ini`, or the project's); it refreshes every few
+seconds while the page is shown.
+
+- **Join** starts the game and takes you into the room: it passes the title, loads your save when you have only one,
+  and joins from the main menu. With several saves it stops at their list, and without one at New Game / Load Game:
+  the room is joined once you are at the main menu. A room that is gone or does not answer is said there. A room that
+  has its two players is grey.
+- **Copy code** puts the room's code on the clipboard, to send to a friend.
+- **Join with a room code** is for a room that is not public: type or paste the code its host gave you.
+
+A friend sees your room but cannot join it? A VPN on the host's PC can keep players outside its network out: turn it off,
+then open the room again (its code is made anew). Both PCs also need the same version of HighGround.
+
+`swrots.exe --join=<room code>` does the same without the launcher (a shortcut, a script).
 
 ## Settings
 
@@ -70,8 +88,8 @@ press it.
   win over every mod.
 - **Make or share a mod** explains the format below and links to the repository.
 
-The launcher only goes online on this page, and only to GitHub: for the list, the pictures and the mods you
-install.
+The launcher goes online on this page (only to GitHub: for the list, the pictures and the mods you install), on the
+[Online](#online) page (only to the lobby) and for **Check for update**.
 
 ### What a mod is
 
@@ -141,3 +159,6 @@ not have is shown in English, so nothing breaks when a text is added.
   of tables and `SystemLanguage()` in `lang.h` / `lang.cpp`.
 - `python tools/check_translations.py` tells what each language is missing, what it no longer needs, and where
   `{0}` differs from the English; `--list` prints every English text.
+
+The port's own texts in the game (online play) work the same way, with their own lists: `src/game/lang.h` and
+`src/game/lang_*.cpp`. The same script checks them.

@@ -14,12 +14,13 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace swrots::net {
 
 // A player's name online: at most this many characters (it is shown centred under the player's portrait, in the
-// HUD's corner).
-constexpr int kPlayerNameMax = 12;
+// HUD's corner, and two fit side by side at Cooperative's Restart and Quit vote).
+constexpr int kPlayerNameMax = 10;
 
 enum class OnlinePhase {
     Off,          // no session
@@ -59,6 +60,7 @@ struct OnlineStatusInfo {
     uint32_t stalls = 0;    // frames that waited for the other PC
     bool desync = false;    // the two games parted
     std::string localName, remoteName; // the players' names ([Online] Name, else the profile's, else NONAME)
+    bool inLevel = false;   // in a duel or a mission (not the room, the select screens)
     bool matchOn = false;   // both games started for the match (the room, the select screens, the duels)
     bool guestHere = false; // the host has its guest (from its call on)
     bool lost = false;      // it ended without this player leaving (the connection, the other player)
@@ -118,6 +120,25 @@ OnlineStatusInfo OnlineStatus();
 std::string OnlineStatusLine();
 // Whether a match's frames are played in lockstep (the inputs are the session's).
 bool OnlineActive();
+// Whether there is a session at all, from the room's opening (or the call to a host) to its end: no cheats then.
+bool OnlineSession();
+
+// The lagometer's columns (/cg_lagometer), one per frame of a match, the oldest first: the round trip then, how long
+// ago the other PC's last frame had come, and how many of its frames were lost since the column before.
+struct OnlineLagSample {
+    uint16_t pingMs = 0;
+    uint16_t waitMs = 0;
+    uint8_t lost = 0;
+};
+constexpr int kLagSamples = 128;
+int OnlineLag(OnlineLagSample (&out)[kLagSamples]);
+
+// The chat (debug/chat.h): a message (UTF-8, kChatBytes at most) to the other player, sent again until it is there, each
+// once and in order. False when no match is on or too many wait. And those that came since the last call, as they
+// came: to be checked before they are shown.
+constexpr size_t kChatBytes = 256;
+bool OnlineSendChat(const std::string& text);
+std::vector<std::string> OnlineTakeChat();
 
 // At every Swap (d3d/device.cpp), on the game thread that swaps: the session's game-thread work (the host's profile),
 // and in a match the next frame's inputs (waited for) and its pace.

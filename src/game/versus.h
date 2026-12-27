@@ -10,6 +10,8 @@ void InstallVersus();
 // Puts a character class (e.g. "IYoda") in a versus select slot (0-8) until the game is closed.
 // False when the game knows no such class.
 bool SetDuelist(int slot, const char* className);
+// Every slot's own class again.
+void ResetDuelists();
 
 // The class in a slot, as the game currently has it.
 const char* Duelist(int slot);

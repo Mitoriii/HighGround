@@ -48,8 +48,9 @@ bool NetworkInit();
 
 // "host:port" or "a.b.c.d:port" resolved (IPv4); false when it cannot be.
 bool Resolve(const std::string& hostAndPort, uint16_t defaultPort, Endpoint& out);
-// The PC's address on its network (the interface that would reach the Internet); 0 when none.
-uint32_t LocalAddress();
+// The PC's address on its own network (its network card or Wi-Fi with a router, even while a VPN takes the traffic:
+// `vpn` then says so); 0 when none.
+uint32_t LocalAddress(bool* vpn = nullptr);
 
 // Asks a STUN server (RFC 5389 binding request, through `socket`) the address it sees: the socket's public address
 // behind the router. Datagrams that are not the answer are dropped while it waits. False after `timeoutMs`.

@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <map>
 #include <mutex>
 #include <thread>
@@ -34,10 +35,12 @@
 #include "kernel/kernel.h"
 #include "kernel/sched.h"
 #include "net/duelstate.h"
+#include "net/onlinetrace.h"
 #include "net/props.h"
 #include "net/transport.h"
 #include "net/upnp.h"
 
+#include "debug/chat.h"
 #include "version.h"
 #include "game/release.h"
 #include "game/game.h"
@@ -49,11 +52,11 @@ namespace {
 using Clock = std::chrono::steady_clock;
 
 constexpr uint32_t kMagic = 0x4E525753; // 'SWRN'
-constexpr uint16_t kProtocol = 13; // 2: the players' names; 3: client/server matches; 4: the arena's picker; 5: props; 6: a public room;
+constexpr uint16_t kProtocol = 14; // 2: the players' names; 3: client/server matches; 4: the arena's picker; 5: props; 6: a public room;
                                   // 7: the room's name, the players' Ready; 8: Versus's time limit (the room, the duel's clock); 9: Cooperative's characters;
                                   // 10: Cooperative's Restart/Quit vote; 11: the guest's vote its own;
                                   // 12: the host's spawned characters' classes (the guest makes those it lacks);
-                                  // 13: the pads the host's game played, in each state (the guest plays them)
+                                  // 13: the pads the host's game played, in each state (the guest plays them); 14: two releases
 constexpr uint16_t kDefaultPort = 27960;
 constexpr uint32_t kHistory = 512;      // frames of inputs kept (a power of two)
 constexpr uint32_t kMaxSend = 48;       // inputs in one packet at most
@@ -120,6 +123,7 @@ enum class Msg : uint8_t {
     Chars, // a Cooperative mission's other characters (client/server)
     Vote,  // the guest's Restart/Quit vote (its own cursor, its own choice)
     Born,  // the host's spawned characters' classes and costumes (the guest makes those its game has not spawned)
+    Chat,  // a chat message, or only what came of the other's (both ways)
 };
 
 constexpr uint32_t kPage = 1024;      // a desync's report: the data checked, hashed by 1 KiB pages
@@ -149,6 +153,7 @@ struct HelloMsg {
     uint32_t nonce;
     char version[40];
     char name[24];    // the guest's player name ([Online] Name)
+    uint8_t release;  // its release of the game (game::Release)
 };
 struct WelcomeMsg {
     Header h;
@@ -272,6 +277,14 @@ struct VoteMsg {
     uint32_t seq;
     uint8_t choice;
     uint8_t reserved[3];
+};
+// A chat message (debug/chat.h): sent again until the other PC says it has it; one at a time, so each comes once and in
+// order. `seq` 0: no message, only the answer.
+struct ChatMsg {
+    Header h;
+    uint32_t seq;          // the message's number, from 1
+    uint32_t ack;          // the last of the receiver's messages that came
+    char text[kChatBytes]; // UTF-8
 };
 // The host's gameplay settings, which the guest plays with for the match.
 struct GameplaySettings {
@@ -432,6 +445,20 @@ uint64_t BuildHash()
 
 // The game's files by their names and sizes (and the small ones whole: the settings files); the mods' by their
 // contents. Computed once (a few seconds at most), on the network thread.
+// Whether a file of the disc may differ between two players: what the releases (North America, France, Europe) differ by,
+// which changes nothing in a match. The executable (the port runs known ones only, the same code), the movies, the
+// voices and the music, the texts. Everything else is the same on every release: the characters, their animations, the
+// levels (docs/research/netplay.md, "Two releases").
+bool FreeToDiffer(const std::wstring& lower)
+{
+    if (lower == L"\\default.xbe")
+        return true;
+    for (const wchar_t* folder : { L"\\movies\\", L"\\audio\\", L"\\dialogue\\", L"\\gameinfo\\strings\\" })
+        if (lower.rfind(folder, 0) == 0)
+            return true;
+    return false;
+}
+
 // The game's files and the mods, as both PCs must have them: GameData by name and size (its small files whole), the
 // mods whole (not their notes: .txt, .md). Each file's own hash goes to netplay\\content.txt, to compare two PCs'
 // when one refuses the other.
@@ -447,10 +474,12 @@ uint64_t ContentHash()
         const bool mods = folder[1] == L'm';
         std::vector<std::wstring> files;
         ListFiles(exe + folder, L"", files);
-        for (const std::wstring& f : files) {
-            std::wstring lower = f;
-            for (wchar_t& c : lower)
+        for (std::wstring& f : files)
+            for (wchar_t& c : f)
                 c = wchar_t(towlower(c));
+        std::sort(files.begin(), files.end()); // (a drive's own order may differ)
+        for (const std::wstring& f : files) {
+            const std::wstring& lower = f;
             if (mods && ((lower.size() > 4 && (lower.compare(lower.size() - 4, 4, L".txt") == 0 ||
                                                   lower.compare(lower.size() - 3, 3, L".md") == 0)) ||
                             lower.rfind(L"\\_", 0) == 0 || lower.find(L"\\__pycache__\\") != std::wstring::npos))
@@ -458,15 +487,22 @@ uint64_t ContentHash()
             uint64_t one = 0xCBF29CE484222325ull;
             WIN32_FILE_ATTRIBUTE_DATA a = {};
             GetFileAttributesExW((exe + folder + f).c_str(), GetFileExInfoStandard, &a);
-            const uint64_t size = uint64_t(a.nFileSizeHigh) << 32 | a.nFileSizeLow;
+            uint64_t size = uint64_t(a.nFileSizeHigh) << 32 | a.nFileSizeLow;
+            // (this PAK is 7 bytes shorter on the North American disc, for the times of a few subtitles in it)
+            if (lower == L"\\pak\\res_null.pak" && size == 11353613)
+                size = 11353620;
+            const bool free = !mods && FreeToDiffer(lower);
             if (mods || size <= 64 * 1024)
                 one = HashFileQuick(exe + folder + f, one);
             else
                 one = Fnv(&size, 8, one);
-            h = Fnv(lower.data(), lower.size() * sizeof(wchar_t), h);
-            h = Fnv(&one, 8, h);
-            char line[64];
-            std::snprintf(line, sizeof(line), " %llu %016llX\n", (unsigned long long)size, (unsigned long long)one);
+            if (!free) {
+                h = Fnv(lower.data(), lower.size() * sizeof(wchar_t), h);
+                h = Fnv(&one, 8, h);
+            }
+            char line[80];
+            std::snprintf(line, sizeof(line), " %llu %016llX%s\n", (unsigned long long)size, (unsigned long long)one,
+                free ? " (not compared)" : "");
             for (wchar_t c : std::wstring(folder + 1) + lower)
                 manifest += c < 128 ? char(c) : '?';
             manifest += line;
@@ -476,6 +512,23 @@ uint64_t ContentHash()
     WriteWholeFile(exe + L"\\netplay\\content.txt", reinterpret_cast<const uint8_t*>(manifest.data()), manifest.size());
     cached = h;
     return h;
+}
+
+// The host's start in this PC's own language ("language:french", which picks the voices): the other's release may not
+// have the host's.
+std::string InOwnLanguage(std::string args)
+{
+    static const char* const kNames[] = { "", "english", "", "german", "french", "spanish", "italian" };
+    const uint32_t code = game::ConsoleLanguage();
+    const char* const own = code < std::size(kNames) && kNames[code][0] ? kNames[code] : "english";
+    const std::string key = "language:";
+    for (size_t at = 0; (at = args.find(key, at)) != std::string::npos; at += key.size()) {
+        if (at && args[at - 1] != ' ')
+            continue;
+        const size_t from = at + key.size();
+        args.replace(from, std::min(args.find(' ', from), args.size()) - from, own);
+    }
+    return args;
 }
 
 GameplaySettings CurrentGameplay()
@@ -559,6 +612,11 @@ struct Session {
     // Client/server ([Online] Mode=server, the default): the host's game is the match; the guest's follows it.
     bool server = true;
     uint32_t padSeqOut = 0, padSeqIn = 0;
+    // The lagometer: a ring of columns, the last round trip as measured, the other's last frame, those lost since
+    OnlineLagSample lag[kLagSamples] = {};
+    uint32_t lagCount = 0, lagLost = 0;
+    int lagPing = 0;
+    Clock::time_point lagHeard;
     input::GamePad remotePad = {};
     uint32_t remotePacket = 0;
     uint32_t launchIdOut = 0, launchIdIn = 0;
@@ -631,6 +689,9 @@ struct Session {
     // The host whose guest left (or was lost): the room opened again at once, the host kept on its screen; a notice
     // there only when the guest went during a match (in the room together, nothing to say).
     bool rehost = false, rehostNotice = false;
+    std::deque<std::string> chatOut;    // the messages the other PC does not have yet, the first one on its way
+    uint32_t chatSeqOut = 1, chatSeqIn = 0; // that first one's number; the last that came
+    std::vector<std::string> chatIn;    // came, not taken yet (OnlineTakeChat)
 };
 
 Session g_S;
@@ -652,6 +713,38 @@ void SendLocked(const T& msg, size_t size = sizeof(T))
 {
     g_S.socket.SendTo(g_S.peer, &msg, size);
     g_S.lastSent = Clock::now();
+}
+
+// The chat's message on its way, if any (`answer`: also when there is none, to say what came).
+void SendChatLocked(bool answer)
+{
+    if (!g_S.peer.Valid() || (!answer && g_S.chatOut.empty()))
+        return;
+    ChatMsg m = {};
+    m.h = MakeHeader(Msg::Chat, g_S.token);
+    m.ack = g_S.chatSeqIn;
+    if (!g_S.chatOut.empty()) {
+        m.seq = g_S.chatSeqOut;
+        std::snprintf(m.text, sizeof(m.text), "%s", g_S.chatOut.front().c_str());
+    }
+    SendLocked(m);
+}
+
+void OnChatLocked(ChatMsg m)
+{
+    m.text[sizeof(m.text) - 1] = 0;
+    bool next = false;
+    if (!g_S.chatOut.empty() && m.ack == g_S.chatSeqOut) {
+        g_S.chatOut.pop_front();
+        ++g_S.chatSeqOut;
+        next = !g_S.chatOut.empty();
+    }
+    if (m.seq == g_S.chatSeqIn + 1 && g_S.chatIn.size() < 16) { // (else it comes again)
+        g_S.chatSeqIn = m.seq;
+        g_S.chatIn.push_back(m.text);
+    }
+    if (m.seq || next)
+        SendChatLocked(true);
 }
 
 // Back to the room after a match or a mission: the game's restart and its main menu under the cover, until the room.
@@ -785,7 +878,8 @@ void RestoreLocked()
     kernel::SetSessionDrives(std::wstring(), std::wstring());
     kernel::SetSessionFolders(std::wstring(), std::wstring());
     if (g_S.settingsSaved) {
-        EditSettings() = g_S.saved;
+        EditSettings().fpsLimit = g_S.saved.fpsLimit; // (ApplyGameplay's; what the player changed meanwhile stays)
+        EditSettings().widescreen = g_S.saved.widescreen;
         g_S.settingsSaved = false;
     }
     SetOwnGameplaySettings(nullptr);
@@ -1884,6 +1978,9 @@ void OnServerMsgLocked(Msg type, const uint8_t* data, size_t size)
             std::memcpy(&m, data, sizeof(m));
             if (m.seq <= g_S.padSeqIn)
                 return;
+            if (g_S.padSeqIn && m.seq - g_S.padSeqIn > 1)
+                g_S.lagLost += m.seq - g_S.padSeqIn - 1;
+            g_S.lagHeard = Clock::now();
             g_S.padSeqIn = m.seq;
             g_S.remoteInDuel = m.inDuel != 0;
             g_S.remoteScreen = m.screen;
@@ -1908,7 +2005,7 @@ void OnServerMsgLocked(Msg type, const uint8_t* data, size_t size)
                 return;
             g_S.launchIdIn = m.id;
             LOG_INFO("Online: the host's launch %u received", m.id);
-            g_S.pendingLaunch = m.args;
+            g_S.pendingLaunch = InOwnLanguage(m.args);
             g_S.pendingLaunchSet = true;
             g_S.haveState = false;
             g_S.inputs.notify_all();
@@ -2007,6 +2104,12 @@ void ServerFrameLocked(std::unique_lock<std::mutex>& lock)
     PadMsg pm = {};
     pm.h = MakeHeader(Msg::Pad, g_S.token);
     pm.seq = ++g_S.padSeqOut;
+    if (g_S.lagHeard != Clock::time_point{}) {
+        const auto wait = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - g_S.lagHeard).count();
+        g_S.lag[g_S.lagCount++ % kLagSamples] = { uint16_t(std::clamp(g_S.lagPing, 0, 9999)),
+            uint16_t(std::clamp<long long>(wait, 0, 9999)), uint8_t(std::min(g_S.lagLost, 255u)) };
+        g_S.lagLost = 0;
+    }
     input::ReadLivePad(0, pm.pad);
     NoPauseLocked(pm.pad);
     if (!g_S.host && g_S.frame >= g_S.joinAt && g_S.frame < g_S.joinAt + 9) {
@@ -2243,7 +2346,7 @@ void ServerFrameLocked(std::unique_lock<std::mutex>& lock)
     if (!host && duel) {
         for (const PropsMsg& m : propsIn)
             PropsReceive(frame, m.props, std::min<int>(m.count, kPropsPerMsg), m.gone, std::min<int>(m.goneCount, kGonePerMsg));
-        PropsApply(frame);
+        PropsApply(frame, !coopMission);
         if (frame % 600 == 0)
             LOG_INFO("Online: %s", PropsStats().c_str());
     }
@@ -2316,6 +2419,7 @@ void ServerFrameLocked(std::unique_lock<std::mutex>& lock)
         m.seq = ++g_S.stateSeqOut;
         m.hostFrame = frame;
         SendLocked(m);
+        OnlineTraceFrame(true, frame, m.seq, tenths, draws, pingMs, fighters); // (tests)
         if (m.seq % 600 == 1)
             LOG_INFO("Online: host frame %u, state %u sent (%u bytes), ping %d ms", frame, m.seq, unsigned(sizeof(m)),
                 pingMs);
@@ -2547,6 +2651,9 @@ void ServerFrameLocked(std::unique_lock<std::mutex>& lock)
     if (frame % 600 == 0)
         LOG_INFO("Online: guest frame %u, host state %u applied (%s), ping %d ms", frame, state.seq,
             ApplyStats().c_str(), pingMs);
+    static uint32_t appliedSeq = 0; // the host's state this game's fighters are at (tests)
+    appliedSeq = predict ? state.seq : applyNow ? applyState.seq : appliedSeq;
+    OnlineTraceFrame(false, frame, appliedSeq, state.clockTenths, state.draws, pingMs, fighters);
 }
 
 // --- The package (host -> guest) ---------------------------------------------------------------------------------------
@@ -2748,6 +2855,10 @@ void HandleLocked(const uint8_t* data, size_t size, const Endpoint& from)
                 reject(std::string("the host runs another build of the port (") + SWROTS_VERSION + ")");
                 return;
             }
+            if (m.release >= 3 || (!g_S.server && m.release != uint8_t(game::CurrentRelease()))) {
+                reject("the host's game files differ from yours (its lockstep mode takes the same release only)");
+                return;
+            }
             if (m.content != g_S.content) {
                 reject("the host's game files differ from yours (compare netplay\\content.txt on both PCs)");
                 return;
@@ -2904,7 +3015,15 @@ void HandleLocked(const uint8_t* data, size_t size, const Endpoint& from)
             PingMsg p;
             std::memcpy(&p, data, sizeof(p));
             const int rtt = int(NowMs() - p.time);
+            g_S.lagPing = rtt;
             g_S.pingMs = g_S.pingMs < 0 ? rtt : (g_S.pingMs * 7 + rtt) / 8;
+        }
+        break;
+    case Msg::Chat:
+        if (size >= sizeof(ChatMsg) && g_S.phase == OnlinePhase::Playing) {
+            ChatMsg m;
+            std::memcpy(&m, data, sizeof(m));
+            OnChatLocked(m);
         }
         break;
     case Msg::Pages:
@@ -2948,6 +3067,7 @@ void TickLocked()
         m.h = MakeHeader(Msg::Hello, 0);
         m.build = g_S.build;
         m.content = g_S.content;
+        m.release = uint8_t(game::CurrentRelease());
         m.nonce = g_S.nonce;
         std::snprintf(m.version, sizeof(m.version), "%s", SWROTS_VERSION);
         std::snprintf(m.name, sizeof(m.name), "%s", g_S.localName.c_str());
@@ -2997,6 +3117,7 @@ void TickLocked()
         m.starts = g_S.starts;
         SendLocked(m);
     }
+    SendChatLocked(false);
     if (g_S.peer.Valid()) {
         PingMsg p = {};
         p.h = MakeHeader(Msg::Ping, g_S.token);
@@ -3023,7 +3144,10 @@ void NetThread(bool host, uint16_t port)
     }
     if (host) {
         // The public address: STUN (on by default: [Online] Stun=0 in settings.ini, or SWROTS_ONLINE_STUN=0, off).
-        Endpoint publicAddress, localAddress{ LocalAddress(), port };
+        bool vpn = false;
+        Endpoint publicAddress, localAddress{ LocalAddress(&vpn), port };
+        if (vpn)
+            LOG_INFO("Online: a VPN takes this PC's traffic: the players of its own network reach it, others may not");
         wchar_t ini[MAX_PATH];
         std::wstring iniPath = ExeDirectory() + L"\\settings.ini";
         bool stun = GetPrivateProfileIntW(L"Online", L"Stun", 1, iniPath.c_str()) != 0;
@@ -3039,7 +3163,7 @@ void NetThread(bool host, uint16_t port)
         bool upnp = GetPrivateProfileIntW(L"Online", L"Upnp", 1, iniPath.c_str()) != 0;
         if (GetEnvironmentVariableA("SWROTS_ONLINE_UPNP", env, sizeof(env)) && env[0] == '0')
             upnp = false;
-        if (upnp)
+        if (upnp && !vpn) // (the port opened on the router is not where a VPN's address leads)
             UpnpMapPort(port, localAddress.ip, 2500, mapping);
         if (stun && Resolve(serverName, 3478, server)) {
             if (!StunPublicAddress(g_S.socket, server, publicAddress, 3000))
@@ -3125,6 +3249,13 @@ void ResetSessionLocked(bool host)
     g_S.lastLaunch = {};
     g_S.lastLaunchFrame = g_S.lastLaunchResends = 0;
     g_S.stateSeqOut = g_S.stateSeqIn = g_S.statesIn = 0;
+    g_S.lagCount = g_S.lagLost = 0;
+    g_S.lagPing = 0;
+    g_S.lagHeard = {};
+    g_S.chatOut.clear();
+    g_S.chatIn.clear();
+    g_S.chatSeqOut = 1;
+    g_S.chatSeqIn = 0;
     g_S.propsSeqOut = g_S.propsSeqIn = 0;
     g_S.charsSeqOut = g_S.charsSeqIn = 0;
     g_S.bornSeqOut = g_S.bornSeqIn = 0;
@@ -3350,6 +3481,7 @@ OnlineStatusInfo OnlineStatus()
     i.desync = g_S.desync;
     i.localName = g_S.localName;
     i.remoteName = g_S.remoteName;
+    i.inLevel = g_S.inLevel;
     i.matchOn = g_S.armed || g_S.bootPending;
     i.guestHere = g_S.host && g_S.peer.Valid();
     i.lost = g_S.lost;
@@ -3462,6 +3594,8 @@ void OnlineGoodbye()
                     SendLocked(bye);
                 LOG_INFO("Online: the game is closing: the other player told");
             }
+            if (g_Thread.joinable()) // the process ends with it running: left joinable, its destructor would abort
+                g_Thread.detach();
             return;
         }
         Sleep(10);
@@ -3472,6 +3606,38 @@ bool OnlineActive()
 {
     std::lock_guard<std::mutex> lock(g_S.lock);
     return g_S.armed;
+}
+
+bool OnlineSession()
+{
+    std::lock_guard<std::mutex> lock(g_S.lock);
+    return g_S.phase != OnlinePhase::Off && g_S.phase != OnlinePhase::Ended;
+}
+
+int OnlineLag(OnlineLagSample (&out)[kLagSamples])
+{
+    std::lock_guard<std::mutex> lock(g_S.lock);
+    const uint32_t count = std::min<uint32_t>(g_S.lagCount, kLagSamples);
+    for (uint32_t i = 0; i < count; ++i)
+        out[i] = g_S.lag[(g_S.lagCount - count + i) % kLagSamples];
+    return int(count);
+}
+
+bool OnlineSendChat(const std::string& text)
+{
+    std::lock_guard<std::mutex> lock(g_S.lock);
+    if (g_S.phase != OnlinePhase::Playing || !g_S.peer.Valid() || g_S.chatOut.size() >= 16)
+        return false;
+    g_S.chatOut.push_back(text);
+    if (g_S.chatOut.size() == 1)
+        SendChatLocked(false);
+    return true;
+}
+
+std::vector<std::string> OnlineTakeChat()
+{
+    std::lock_guard<std::mutex> lock(g_S.lock);
+    return std::exchange(g_S.chatIn, {});
 }
 
 void OnlineReboot()
@@ -3527,6 +3693,7 @@ bool IdleKickLocked()
         state = state * 3 + (pad.analog[i] > 0x40 ? 1 : 0);
     for (int i = 0; i < 4; ++i)
         state = state * 3 + (pad.thumbs[i] > 12000 ? 1 : pad.thumbs[i] < -12000 ? 2 : 0);
+    state = state * 31 + uint32_t(debug::ChatTypedAt()); // (typing in the chat is no absence)
     if (state != lastState) {
         lastState = state;
         lastActive = now;
@@ -3544,6 +3711,7 @@ bool IdleKickLocked()
 
 void OnlineFrame()
 {
+    game::OnlineJoinAtStartFrame();
     { // tests on one PC: SWROTS_TEST_FRAME_SLEEP=<ms> makes this game's frames that much longer (a slower PC)
         static const int ms = [] {
             char v[16] = "";

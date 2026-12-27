@@ -27,7 +27,13 @@ void PropsReset();
 bool PropsCapture(uint32_t frame, PropState* props, int& count, uint32_t* gone, int& goneCount);
 // The guest: the host's props (kept until applied), then at every frame of a duel written into its own.
 void PropsReceive(uint32_t frame, const PropState* props, int count, const uint32_t* gone, int goneCount);
-void PropsApply(uint32_t frame);
+// hostBreaks: the level's own breakables break at the host's word only (a duel: its level is whole from the start; a
+// mission's may come later, unknown to the host's list).
+void PropsApply(uint32_t frame, bool hostBreaks);
+// At every start of the game (its code is new): the breakables' death.
+void InstallProps();
+// Tests (net/onlinetrace.cpp), on the guest: a log line for each prop broken on this game and not on the host's.
+void PropsTraceGuest(uint32_t frame);
 std::string PropsStats();
 
 // Client/server netplay in a Cooperative mission: its other characters (enemies, allies) are the host's. Both games

@@ -125,6 +125,15 @@
       "defaults": { "Game/FpsLimit": "30" }
     },
     {
+      "id": "draw_fps", "label": "Show the frame rate", "group": "Game",
+      "help": "The frames per second in the top right corner.",
+      "choices": [
+        { "label": "Off", "set": { "Display/DrawFps": "0" } },
+        { "label": "On", "set": { "Display/DrawFps": "1" } }
+      ],
+      "defaults": { "Display/DrawFps": "0" }
+    },
+    {
       "id": "prompts", "label": "Button prompts", "group": "Game",
       "help": "The buttons shown on screen. Automatic follows the keyboard or the controller, whichever was used last.",
       "choices": [
@@ -133,6 +142,24 @@
         { "label": "Controller", "set": { "Controls/ButtonPrompts": "Controller" } }
       ],
       "defaults": { "Controls/ButtonPrompts": "Auto" }
+    },
+    {
+      "id": "draw_ping", "label": "Show the ping", "group": "Online",
+      "help": "The ping in milliseconds during online play.",
+      "choices": [
+        { "label": "Off", "set": { "Online/DrawPing": "0" } },
+        { "label": "On", "set": { "Online/DrawPing": "1" } }
+      ],
+      "defaults": { "Online/DrawPing": "0" }
+    },
+    {
+      "id": "lagometer", "label": "Lagometer", "group": "Online",
+      "help": "A small graph of how good the connection is during online play.",
+      "choices": [
+        { "label": "Off", "set": { "Online/Lagometer": "0" } },
+        { "label": "On", "set": { "Online/Lagometer": "1" } }
+      ],
+      "defaults": { "Online/Lagometer": "0" }
     }
   ],
   "actions": [

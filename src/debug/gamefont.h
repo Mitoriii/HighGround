@@ -10,7 +10,7 @@ namespace swrots::debug {
 
 // The game's own HUD font (interfc\fonts\font_large_white: a DXT5 glyph sheet and its glyph boxes, from the disc's
 // PAKs), for the port's overlays (online play's notices), so they look like the game's. Capitals
-// only, as the game's: text is drawn upper case. Game thread, inside the overlay's frame.
+// only, accented ones too, as the game's: text (UTF-8) is drawn upper case. Game thread, inside the overlay's frame.
 
 // Text `height` pixels tall at `at` (its left, top), in `colour` (ABGR, as ImGui's), with a dark shadow. False
 // when the font is not there (then nothing is drawn).

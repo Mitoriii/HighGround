@@ -475,7 +475,7 @@ Texts LocalTexts()
     switch (ConsoleLanguage()) {
     case 3: return { L"Spiel beenden", L"M\u00F6chtest du das Spiel wirklich beenden?" };
     case 4: return { L"Quitter le jeu", L"Voulez-vous vraiment quitter le jeu ?" };
-    case 5: return { L"Salir del juego", L"\u00BFSeguro que quieres salir del juego?" };
+    case 5: return { L"Salir", L"\u00BFSeguro que quieres salir del juego?" };
     case 6: return { L"Esci dal gioco", L"Vuoi davvero uscire dal gioco?" };
     default: return { L"Quit Game", L"Are you sure you want to quit the game?" };
     }

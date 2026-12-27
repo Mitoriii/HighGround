@@ -59,6 +59,8 @@ bool PlayStationPrompts();
 // Current keyboard/mouse state as controller input; empty when the game
 // window is not focused.
 KeyboardPad ReadKeyboardPad();
+// The keys held now are no game input until they are let go (the chat's Enter, any thread).
+void IgnoreHeldKeys();
 // Raw mouse motion while the game has the mouse (window thread): read as the right stick.
 void AddMouseMotion(LONG dx, LONG dy);
 // Mouse wheel turns while the game has the mouse (window thread), in WHEEL_DELTA units.
@@ -81,6 +83,8 @@ FreeCameraControls ReadFreeCameraControls();
 // "Black", "White", "LT", "RT", "Start", "Back", "Up", "Down", "Left", "Right", several joined with '+'), and the left
 // stick held at (x, y) (-1..1) for that long. Any thread.
 void ScriptButtons(const char* buttons, double seconds);
+// The online tests (net/onlinetrace.h): an online level is being played now (SWROTS_TEST_INPUT="<seconds>:level").
+void NoteTestLevel();
 void ScriptStick(float x, float y, double seconds);
 // Whether player 1's input is held back from the game (the free camera has it).
 void HoldPlayerInput(bool hold);

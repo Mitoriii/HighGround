@@ -559,6 +559,9 @@ void Init(const XbeFile& xbe, const Paths& paths)
     ThreadingInit(xbe);
 }
 
+static bool g_SkipFirstMovies = false;
+void SkipFirstMovies() { g_SkipFirstMovies = true; }
+
 // Each start of the game image: the launch data page the Xbox kernel keeps across a
 // reboot, in contiguous memory as there.
 void BootInit(const void* launchData)
@@ -566,11 +569,12 @@ void BootInit(const void* launchData)
     SchedBoot(); // the deterministic scheduler, when a netplay match asked for it
     if (!launchData && !g_PendingLaunchData.empty())
         launchData = g_PendingLaunchData.data();
-    // Unattended tests (SWROTS_TEST_NOMOVIES): the first start as with the boot switches that leave out the licence
+    // Unattended tests (SWROTS_TEST_NOMOVIES) and a room to join (--join): the first start as with the boot switches that leave out the licence
     // movies and let the others be skipped, instead of a start as from the dashboard.
     static bool firstBoot = true;
     static std::vector<uint8_t> testLaunch;
-    if (!launchData && firstBoot && GetEnvironmentVariableA("SWROTS_TEST_NOMOVIES", nullptr, 0)) {
+    if (!launchData && firstBoot &&
+        (g_SkipFirstMovies || GetEnvironmentVariableA("SWROTS_TEST_NOMOVIES", nullptr, 0))) {
         testLaunch.assign(4096, 0);
         const uint32_t certificate = *reinterpret_cast<const uint32_t*>(uintptr_t(0x10118));
         const uint32_t title = *reinterpret_cast<const uint32_t*>(uintptr_t(certificate + 8));
@@ -580,7 +584,7 @@ void BootInit(const void* launchData)
         const char args[] = "playlicensemovie:0 allowskipmovie:1 allowgameskipmovie:1";
         std::memcpy(testLaunch.data() + 0x400, args, sizeof args);
         launchData = testLaunch.data();
-        LOG_INFO("Tests: the first start without the licence movies");
+        LOG_INFO("The first start without the licence movies");
     }
     firstBoot = false;
     LaunchDataPage = nullptr;

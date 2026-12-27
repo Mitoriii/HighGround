@@ -626,17 +626,9 @@ struct Cap {
 };
 std::unordered_map<std::string, Cap> g_Caps; // this start's, by name
 
-// The cap's picture, made and loaded the first time (null when it cannot be).
-const Cap* CapOf(const CapSpec& spec)
+// An image as a picture of the game's: written to the cache, loaded through the game's own loader.
+void* LoadImage(const Image& img, const std::string& name)
 {
-    const std::string name = spec.Name();
-    Cap& cap = g_Caps[name];
-    if (cap.tried)
-        return cap.handle ? &cap : nullptr;
-    cap.tried = true;
-    if (!LoadFont())
-        return nullptr;
-    const Image img = MakeCap(spec);
     const std::vector<uint8_t> stx = Stx(img, "port_" + name);
     const std::wstring folder = g_Cache + L"\\prompts";
     CreateDirectoryW(folder.c_str(), nullptr);
@@ -650,7 +642,21 @@ const Cap* CapOf(const CapSpec& spec)
     WriteFile(h, stx.data(), DWORD(stx.size()), &written, nullptr);
     CloseHandle(h);
     kernel::SetDiscFileOverride("\\interfc\\port_prompts\\" + name + ".stx", file);
-    cap.handle = LoadPictureFile(("interfc\\port_prompts\\" + name).c_str());
+    return LoadPictureFile(("interfc\\port_prompts\\" + name).c_str());
+}
+
+// The cap's picture, made and loaded the first time (null when it cannot be).
+const Cap* CapOf(const CapSpec& spec)
+{
+    const std::string name = spec.Name();
+    Cap& cap = g_Caps[name];
+    if (cap.tried)
+        return cap.handle ? &cap : nullptr;
+    cap.tried = true;
+    if (!LoadFont())
+        return nullptr;
+    const Image img = MakeCap(spec);
+    cap.handle = LoadImage(img, name);
     cap.w = img.w;
     cap.h = img.h;
     cap.left = img.w;

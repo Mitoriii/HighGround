@@ -694,6 +694,9 @@ struct Applied {
     uint32_t parted = 0;     // frames this game's sequence has differed from the host's
     uint32_t refusedUntil = 0;
     bool held = false;       // its behaviour's sequence starts are held (the host's alone)
+    uint32_t boltsLate = 0, boltsOver = 0; // states the host's lightning has been without this game's, and the reverse
+    uint32_t saberLate = 0;  // states the host's saber has been in the air and this game's in the hand
+    bool saberFlown = false; // this game's has been in the air too in this throw of the host's
 };
 Applied g_Applied[2];
 uint32_t g_ApplyFrame = 0;
@@ -722,6 +725,139 @@ FollowStat g_Follow[2];
 
 } // namespace
 
+namespace {
+
+// A fighter's Force lightning and its thrown saber. The scripts let them go at one frame of the move, if the Force is
+// enough then: on the guest that frame may never come (the host's next move starts first) and the host's Force is
+// already spent, so that a lightning now and then stayed in the hand, or came where the host's had not. The host's
+// states say what is out (FighterState::effects); the guest's game is brought to the same (FollowEffects). What they
+// touch is still the host's to decide: the guest's fighters take no damage of their own.
+constexpr uint32_t kLightning = 0x1000; // the lightning network's object (0: none); +0x204 its target, +0x1E4 its look
+constexpr uint32_t kHands = 0x9E0;      // (vfunc +0x29C gives it) +0x1C the saber; saber +0x7F8 its throw (0: in the hand)
+constexpr uint8_t kEffectsKnown = 0x80, kBoltsOut = 0x01, kBoltsAtOther = 0x02, kSaberOut = 0x04;
+constexpr uint32_t kBoltsLookShift = 4; // 0 to 2
+constexpr uint32_t kEffectLate = 2, kEffectOver = 4; // states a difference is left to this game's own script
+static GAME_VA(kStartLightning, 0x002822B0); // thiscall (fighter: target's instance id, anchor, look, angle)
+static GAME_VA(kEndLightning, 0x00280DB0);   // thiscall (fighter)
+static GAME_VA(kThrowSaber, 0x00282230);     // thiscall (fighter: target's instance id, angle); nothing when thrown
+static GAME_VA(kHashName, 0x00222FA0);       // cdecl (out, text)
+using StartLightningFn = void(__fastcall*)(uint8_t*, void*, uint32_t, const void*, int, float);
+StartLightningFn g_StartLightning = nullptr;
+uint32_t g_BoltsMade = 0, g_BoltsEnded = 0, g_SabersThrown = 0;
+
+uint8_t ReadEffectsRaw(const uint8_t* fighter)
+{
+    // the players only: a mission's other characters are not all of a class that has these
+    if (!fighter || (fighter != game::GamePlayerSlot(0) && fighter != game::GamePlayerSlot(1)))
+        return 0;
+    __try {
+        uint8_t effects = kEffectsKnown;
+        if (const uint8_t* bolts = *reinterpret_cast<const uint8_t* const*>(fighter + kLightning)) {
+            effects |= kBoltsOut | uint8_t((*reinterpret_cast<const uint32_t*>(bolts + 0x1E4) & 3) << kBoltsLookShift);
+            const uint8_t* target = *reinterpret_cast<const uint8_t* const*>(bolts + 0x204);
+            if (target && (target == game::GamePlayerSlot(0) || target == game::GamePlayerSlot(1)))
+                effects |= kBoltsAtOther;
+        }
+        const uint8_t* hands = *reinterpret_cast<const uint8_t* const*>(fighter + kHands);
+        const uint8_t* saber = hands ? *reinterpret_cast<const uint8_t* const*>(hands + 0x1C) : nullptr;
+        const uint32_t* thrown = saber ? *reinterpret_cast<const uint32_t* const*>(saber + 0x7F8) : nullptr;
+        if (thrown && *thrown)
+            effects |= kSaberOut;
+        return effects;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+}
+
+bool StartLightningRaw(uint8_t* fighter, const uint8_t* target, int look)
+{
+    __try {
+        // the anchor, as the script's own (0x40BC80): the fighter's left wrist
+        struct {
+            uint32_t kind, owner, zero, bone;
+            float offset[4];
+            uint32_t rest[4];
+        } anchor = {};
+        const uint32_t* vtable = *reinterpret_cast<const uint32_t* const*>(fighter);
+        anchor.kind = 2;
+        anchor.owner = *reinterpret_cast<const uint32_t*(__fastcall*)(uint8_t*, void*)>(uintptr_t(vtable[0x5C / 4]))(
+            fighter, nullptr);
+        reinterpret_cast<void(__cdecl*)(uint32_t*, const char*)>(uintptr_t(kHashName))(&anchor.bone, "wrist_L_g");
+        reinterpret_cast<StartLightningFn>(uintptr_t(kStartLightning))(fighter, nullptr,
+            target ? *reinterpret_cast<const uint32_t*>(target + 4) : 0, &anchor, look, 0.0f);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+bool EndLightningRaw(uint8_t* fighter)
+{
+    __try {
+        reinterpret_cast<void(__fastcall*)(uint8_t*, void*)>(uintptr_t(kEndLightning))(fighter, nullptr);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+bool ThrowSaberRaw(uint8_t* fighter, const uint8_t* target)
+{
+    __try {
+        reinterpret_cast<void(__fastcall*)(uint8_t*, void*, uint32_t, float)>(uintptr_t(kThrowSaber))(fighter, nullptr,
+            target ? *reinterpret_cast<const uint32_t*>(target + 4) : 0, 0.0f);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+// The game's start of a lightning forgets the one still out: on a held fighter that one ends first (its script's own
+// start may come after the port's).
+void __fastcall StartLightningHook(uint8_t* fighter, void*, uint32_t target, const void* anchor, int look, float angle)
+{
+    if (!g_HeldPlayers.empty())
+        for (const Applied& a : g_Applied)
+            if (a.held && a.fighter == fighter)
+                EndLightningRaw(fighter);
+    g_StartLightning(fighter, nullptr, target, anchor, look, angle);
+}
+
+void FollowEffects(const char* who, Applied& a, const Applied& other, uint8_t* fighter, uint8_t host)
+{
+    const uint8_t here = ReadEffectsRaw(fighter);
+    if (!(host & kEffectsKnown) || !(here & kEffectsKnown))
+        return;
+    const bool hostBolts = (host & kBoltsOut) != 0, bolts = (here & kBoltsOut) != 0;
+    a.boltsLate = hostBolts && !bolts ? a.boltsLate + 1 : 0;
+    a.boltsOver = bolts && !hostBolts ? a.boltsOver + 1 : 0;
+    if (a.boltsLate > kEffectLate) {
+        StartLightningRaw(fighter, host & kBoltsAtOther ? other.fighter : nullptr, (host >> kBoltsLookShift) & 3);
+        a.boltsLate = 0;
+        if (++g_BoltsMade <= 40)
+            LOG_INFO("Online: %s's lightning let go as on the host's game", who);
+    } else if (a.boltsOver > kEffectOver) {
+        EndLightningRaw(fighter);
+        a.boltsOver = 0;
+        if (++g_BoltsEnded <= 40)
+            LOG_INFO("Online: %s's lightning ended as on the host's game", who);
+    }
+    const bool saberLate = (host & kSaberOut) && !(here & kSaberOut);
+    a.saberLate = saberLate ? a.saberLate + 1 : 0;
+    // (once a throw: this game's own may be back in the hand a little before the host's)
+    if (a.saberLate == kEffectLate + 1 && !a.saberFlown) {
+        ThrowSaberRaw(fighter, g_CoopApply ? nullptr : other.fighter);
+        if (++g_SabersThrown <= 40)
+            LOG_INFO("Online: %s's saber thrown as on the host's game", who);
+    }
+    if (!(host & kSaberOut))
+        a.saberFlown = false;
+    else if (here & kSaberOut)
+        a.saberFlown = true;
+}
+
+} // namespace
+
 bool CaptureFighter(const uint8_t* fighter, FighterState& out)
 {
     static_assert(Fields(kFields, std::size(kFields)) == kFighterFieldBytes, "kFighterFieldBytes is the fields' size");
@@ -734,6 +870,7 @@ bool CaptureFighter(const uint8_t* fighter, FighterState& out)
     std::memcpy(&out.starts, seq.state + 0x78, 4);
     std::memcpy(&out.ticks, seq.state + 0x68, 4);
     out.valid = 1;
+    out.effects = ReadEffectsRaw(fighter);
     return true;
 }
 
@@ -967,6 +1104,8 @@ void ApplyInto(const char* who, Applied& a, const Applied& other, uint8_t* fight
         }
     }
     ApplyHealth(who, a, fighter, s); // the host's (its hits, its death, the round's end)
+    if (hostTime && a.held)
+        FollowEffects(who, a, other, fighter, s.effects);
     if (s.seq < 0)
         return;
     const bool started = s.starts != a.starts; // the host started a sequence since
@@ -1177,6 +1316,20 @@ void MoveState(FighterState& s, const float delta[3], uint32_t ticks)
 
 void InstallSequenceHold()
 {
+    static const uint8_t kStartLightningBytes[] = { 0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0 };
+    g_StartLightning = reinterpret_cast<StartLightningFn>(uintptr_t(kStartLightning));
+    if (game::MatchesCode(kStartLightning, kStartLightningBytes, sizeof(kStartLightningBytes))) {
+        constexpr uint32_t kMoved = sizeof(kStartLightningBytes);
+        uint8_t* stub = AllocStub(kMoved + 5); // its first instructions, then the rest of it
+        std::memcpy(stub, reinterpret_cast<const void*>(uintptr_t(kStartLightning)), kMoved);
+        stub[kMoved] = 0xE9;
+        const int32_t rest = int32_t(kStartLightning + kMoved) - int32_t(uintptr_t(stub) + kMoved + 5);
+        std::memcpy(stub + kMoved + 1, &rest, 4);
+        g_StartLightning = reinterpret_cast<StartLightningFn>(stub);
+        PatchHook(kStartLightning, reinterpret_cast<const void*>(&StartLightningHook));
+    } else {
+        LOG_WARN("Online: Force lightning's start is not as expected; the guest's may be left in the air");
+    }
     g_HeldStates.clear();
     g_OwnStart = false;
     const uint32_t slot = kCharStateVtable + 7 * 4;

@@ -10,7 +10,6 @@
 #include <d3d9.h>
 
 #include <algorithm>
-#include <cctype>
 #include <cstring>
 #include <sstream>
 #include <vector>
@@ -132,9 +131,30 @@ bool Load()
     return true;
 }
 
+// A text's (UTF-8) characters as the sheets have them: Latin-1, capitals only (an accented small letter's capital is
+// 0x20 before it, as the plain ones'); '?' for a character outside it.
+std::string SheetText(const std::string& text)
+{
+    std::string out;
+    for (size_t i = 0; i < text.size(); ++i) {
+        unsigned c = static_cast<unsigned char>(text[i]);
+        if (c >= 0x80) {
+            const unsigned next = i + 1 < text.size() ? static_cast<unsigned char>(text[i + 1]) : 0;
+            const bool latin = (c == 0xC2 || c == 0xC3) && (next & 0xC0) == 0x80;
+            while (i + 1 < text.size() && (static_cast<unsigned char>(text[i + 1]) & 0xC0) == 0x80)
+                ++i;
+            c = latin ? (c & 3) << 6 | (next & 0x3F) : '?';
+        }
+        if ((c >= 'a' && c <= 'z') || (c >= 0xE0 && c <= 0xFE && c != 0xF7))
+            c -= 0x20;
+        out += char(c);
+    }
+    return out;
+}
+
 const Glyph* GlyphOf(char c)
 {
-    const unsigned char u = static_cast<unsigned char>(toupper(static_cast<unsigned char>(c)));
+    const unsigned char u = static_cast<unsigned char>(c);
     return g_Glyphs[u].present ? &g_Glyphs[u] : nullptr;
 }
 
@@ -157,7 +177,7 @@ float GameFontWidthOf(GameFont font, float height, const std::string& text)
         return 0;
     const float scale = height / g_LineHeight;
     float width = 0;
-    for (char c : text) {
+    for (char c : SheetText(text)) {
         const Glyph* g = GlyphOf(c);
         const Glyph* space = GlyphOf(' ');
         width += ((g ? g->x1 - g->x0 : space ? space->x1 - space->x0 : g_LineHeight / 3) + kGap) * scale;
@@ -179,11 +199,12 @@ bool GameFontTextOf(GameFont font, ImDrawList* draw, const ImVec2& at, float hei
         return false;
     const float scale = height / g_LineHeight;
     const ImTextureID id = reinterpret_cast<ImTextureID>(g_Texture);
+    const std::string characters = SheetText(text);
     for (int pass = shadow ? 0 : 1; pass < 2; ++pass) {
         const float offset = pass == 0 ? std::max(1.0f, height / 16) : 0;
         const ImU32 tint = pass == 0 ? IM_COL32(0, 0, 0, (colour >> 24) * 170 / 255) : colour;
         float x = at.x + offset;
-        for (char c : text) {
+        for (char c : characters) {
             const Glyph* g = GlyphOf(c);
             if (!g) {
                 const Glyph* space = GlyphOf(' ');
