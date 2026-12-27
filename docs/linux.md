@@ -1,84 +1,26 @@
 # Linux and handheld compatibility
 
 HighGround is a Windows program: the game's own code is 32-bit Windows-style machine code running inside it,
-on Direct3D 9. On Linux it runs through Proton (Steam's compatibility layer) or Wine. There are two ways:
+on Direct3D 9. No native Linux build exists, so there is no Linux download: the release's Windows `.zip` runs
+through Proton (Steam's compatibility layer) or Wine. There are two ways:
 
-- [the AppImage](#the-appimage): one file from the release, which sets Proton up by itself;
-- [through Steam](#through-steam), as a non-Steam game with the release's `.zip` (a community guide, tested on
-  several devices).
+- [with RecompLauncher](#with-recomplauncher), which sets the game up for you;
+- [through Steam](#through-steam), as a non-Steam game (a community guide, tested on several devices).
 
-## The AppImage
+## With RecompLauncher
 
-> New, and not yet tested on as many systems as the Steam way. If it does not start, please
-> [report it](#reporting-a-problem), and use Steam meanwhile.
+> Not tested yet on Linux. If it does not work, please [report it](#reporting-a-problem), and use Steam meanwhile.
 
-You need your own copy of the game as an `.iso` ([installing](install.md)), a 64-bit x86 Linux, and `python3`
-(every common distribution has it).
+On Linux, with its Proton option on, [RecompLauncher](https://recomplauncher.com/game/highground) installs the
+Windows `.zip` and runs it through Proton. Pick your `.iso` on its setup screen: the game files are installed the
+same way, and the settings are on the game's page, as [on Windows](install.md#recomplauncher).
 
-1. Download `HighGround-<version>-x86_64.AppImage` from the
-   [latest release](https://github.com/Mitoriii/HighGround/releases/latest).
-2. Make it executable: in your file manager, **Properties → Permissions → Allow executing as a program**, or
-   `chmod +x HighGround-*.AppImage`.
-3. Start it. **The first start takes a few minutes**, with nothing on screen for part of it: Proton and the
-   Steam runtime are downloaded (about a gigabyte, into `~/.local/share/umu`) and the game's Windows folder is
-   created. Starting it from a terminal shows what is happening.
-4. The [launcher](launcher.md) opens. Choose your `.iso` (your files are under the `Z:` drive, your home folder
-   at `Z:\home\<you>`) and press **Install**, then **Play**. Use the `.iso` itself rather than an archive:
-   unpacking archives relies on a Windows tool that Proton may not have. The shortcut boxes of the Install page
-   do nothing useful here; untick them.
+## Coming from the AppImage of 0.3.0
 
-If your system says it cannot mount the AppImage (no FUSE), run it with `--appimage-extract-and-run`.
-
-### Where things are
-
-| | |
-|---|---|
-| `~/.local/share/HighGround/game/` | `swrots.exe`, `core.dll`, and everything of the [folder layout](install.md#folder-layout): `GameData`, `saves`, `mods`, `settings.ini`, `logs`... |
-| `~/.local/share/HighGround/prefix/` | The Wine prefix (the game's "Windows") |
-| `~/.local/share/umu/` | Proton and the Steam runtime, shared with other programs that use umu |
-| `~/.local/share/applications/highground.desktop` | The entry in your applications menu, once the game is installed |
-
-The AppImage itself can be anywhere, and holds nothing of yours. To remove everything, delete it,
-`~/.local/share/HighGround` and the menu entry.
-
-### The icon and the menu entry
-
-The AppImage file shows HighGround's own icon, two crossed lightsabers. The game's icon is part of the game,
-so it is not in the AppImage: as on Windows, HighGround makes it from your own copy when the game is installed
-(`swrots.ico`, next to `swrots.exe`). From then on, the game's window has it, and your applications menu gets a
-**HighGround** entry with it, which starts the AppImage from where it is. Moved the AppImage? Start it once
-from its new place and the entry follows.
-
-### Options
-
-Arguments go to the program: `./HighGround-*.AppImage --play` starts the game without the launcher, and
-`--install ~/games/disc.iso` opens the launcher with that image chosen (a Linux path is fine).
-
-What runs the program is the first of these that is there: the command in `HIGHGROUND_RUNNER`; the
-[umu-launcher](https://github.com/Open-Wine-Components/umu-launcher) of your system (`umu-run`); the one
-inside the AppImage; `wine`. Environment variables choose otherwise:
-
-| | |
-|---|---|
-| `PROTONPATH=GE-Proton` | Use the latest Proton GE instead of UMU-Proton (or the path of a Proton you have) |
-| `HIGHGROUND_RUNNER=wine` | Use your system's Wine (it must run 32-bit programs), or any command: it is given `swrots.exe` and the arguments |
-| `HIGHGROUND_HOME=<folder>` | Another folder than `~/.local/share/HighGround` |
-| `WINEPREFIX=<folder>` | Another Wine prefix |
-| `HIGHGROUND_MENU=0` | Do not add HighGround to the applications menu |
-
-### Updating
-
-Download the new AppImage and start it: it replaces `swrots.exe` and `core.dll` in
-`~/.local/share/HighGround/game/`. The game files, saves, settings and mods stay. The launcher's
-**Check for update** tells when there is one.
-
-### How the AppImage is made
-
-`packaging/linux/build-appimage.sh <folder with swrots.exe and core.dll> <version>` builds it on Linux from a
-Windows build: the two files, `AppRun` (the script that copies them to your folder and starts them),
-and umu-launcher's `umu-run`. No Linux build of HighGround itself exists: it would be a different program, as
-the game's code needs a 32-bit x86 Windows process around it. `sh packaging/linux/test-apprun.sh` checks
-`AppRun` without Wine.
+Release 0.3.0 also had an AppImage; later releases do not. It kept everything in
+`~/.local/share/HighGround/game/`: `GameData`, `saves`, `mods`, `settings.ini` and `controls.ini`. Close the game
+and copy those into the folder that has your new `swrots.exe`. Once the new one works, delete the AppImage,
+`~/.local/share/HighGround` and `~/.local/share/applications/highground.desktop`.
 
 ## Through Steam
 
@@ -126,7 +68,5 @@ The game files, saves, settings and mods stay.
 
 ## Reporting a problem
 
-Include `logs/swrots.log` from the game's folder (with the AppImage, `~/.local/share/HighGround/game/logs/`).
-It records the Proton (Wine) version, the GPU, the sound output and the frame rate, so please say which way
-you used and which Proton too. If the AppImage does not get as far as the launcher, start it from a terminal
-with `UMU_LOG=debug` and include what it prints.
+Include `logs/swrots.log` from the game's folder. It records the Proton (Wine) version, the GPU, the sound output
+and the frame rate, so please say which way you used and which Proton too.
