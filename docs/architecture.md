@@ -123,8 +123,8 @@ Windows.
 
 ## Releases
 
-The port is written against the North American executable. The PAL release (France; Europe in English,
-Spanish and Italian: one executable, the same code) is a build of the same sources two days older,
+The port is written against the North American executable. The PAL release (France; Germany; Europe in
+English, Spanish and Italian: one executable, the same code) is a build of the same sources two days older,
 linked a little differently:
 
 - every section after `.text` starts 0xA0 bytes lower, with the same contents apart from pointers;
@@ -146,7 +146,7 @@ translated). At startup the MD5 picks the release (`src/game/release.h`), and:
   equivalent.
 
 The game is told the console's language (`[Game] Language` in `settings.ini`): French with the French
-disc, English otherwise. The console otherwise stays the North American one (NTSC, 60 Hz, 480p and 720p).
+disc, German with the German one, English otherwise. The console otherwise stays the North American one (NTSC, 60 Hz, 480p and 720p).
 
 ## Engine background
 

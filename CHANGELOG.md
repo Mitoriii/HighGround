@@ -5,6 +5,13 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ## [Unreleased]
 
+### The German game
+
+- **The German release is supported** (*Die Rache der Sith*, PAL): install it from its disc image like the others. The
+  game then speaks German by itself; the other languages' voices are not on that disc.
+- **The game's window has the disc's title:** *La Revanche des Sith* with the French disc, *Die Rache der Sith* with
+  the German one.
+
 ### RecompLauncher
 
 - **More of the game's settings on its RecompLauncher page:** the key bindings, the mouse sensitivity, the game's

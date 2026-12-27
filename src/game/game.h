@@ -2,7 +2,7 @@
 // Facts about the XBE this port runs: the retail NTSC release of
 // Star Wars: Episode III - Revenge of the Sith (LA-023, v5.0, XDK 5849).
 // Every address below is that exact binary's, which is why the runtime refuses
-// to start on anything with a different MD5. The PAL release (France, Europe)
+// to start on anything with a different MD5. The PAL release (France, Germany, Europe)
 // is the same code linked a little differently: its addresses are found from
 // these ones (game/release.h).
 
