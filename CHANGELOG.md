@@ -36,11 +36,18 @@ What changed in each release of HighGround, newest first. Downloads are on the
   the engine's debug displays, is `/cg_drawDebug 1`.
 - Closing the game's window during an online game no longer ends in a Windows error report.
 - No cheats online: a session's start turns them off, and `/helpusobi 1` answers "Cheats cannot be activated."
-- Online, a player on the North American disc and one on a PAL disc (France or Europe) can play together, each with their
+- Online, a player on the North American disc and one on a PAL disc (France, Germany or Europe) can play together, each with their
   own language. Both need the same version of HighGround.
 - Online, the guest sees every Force lightning of the host's, and scenery breaks there as on the host's game.
 - Public Rooms need a lobby server: its address goes in `settings.ini` (`Lobby=` under `[Online]`), and the
   server itself is in `lobby/`. Without one, a room is joined with its code.
+
+### The German game
+
+- **The German release is supported** (*Die Rache der Sith*, PAL): install it from its disc image like the others. The
+  game then speaks German by itself; the other languages' voices are not on that disc.
+- **The game's window has the disc's title:** *La Revanche des Sith* with the French disc, *Die Rache der Sith* with
+  the German one.
 
 ### RecompLauncher
 

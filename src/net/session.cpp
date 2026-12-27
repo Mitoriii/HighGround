@@ -446,7 +446,7 @@ uint64_t BuildHash()
 
 // The game's files by their names and sizes (and the small ones whole: the settings files); the mods' by their
 // contents. Computed once (a few seconds at most), on the network thread.
-// Whether a file of the disc may differ between two players: what the releases (North America, France, Europe) differ by,
+// Whether a file of the disc may differ between two players: what the releases (North America, France, Europe, Germany) differ by,
 // which changes nothing in a match. The executable (the port runs known ones only, the same code), the movies, the
 // voices and the music, the texts. Everything else is the same on every release: the characters, their animations, the
 // levels (docs/research/netplay.md, "Two releases").
@@ -2835,7 +2835,7 @@ void HandleLocked(const uint8_t* data, size_t size, const Endpoint& from)
                 reject(std::string("the host runs another build of the port (") + SWROTS_VERSION + ")");
                 return;
             }
-            if (m.release >= 3 || (!g_S.server && m.release != uint8_t(game::CurrentRelease()))) {
+            if (m.release > uint8_t(game::kLastRelease) || (!g_S.server && m.release != uint8_t(game::CurrentRelease()))) {
                 reject("the host's game files differ from yours (its lockstep mode takes the same release only)");
                 return;
             }

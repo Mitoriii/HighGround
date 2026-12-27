@@ -1531,8 +1531,9 @@ bool ReadWhole(const std::wstring& path, std::vector<uint8_t>& data)
 }
 
 // A dialogue file's name has the language's suffix (Dialogue\gen_dialogue_fra.rpx, gameinfo\strings\..._fra.str), none
-// in English; the French disc has only the French archives. The suffix of the files to use for `archive` (a path
-// without suffix or extension), in the mods or the game's data: the game's language's, else the one there is.
+// in English; the French and German discs have only their own language's archives. The suffix of the files to
+// use for `archive` (a path without suffix or extension), in the mods or the game's data: the game's language's, else
+// the one there is.
 std::wstring DialogueSuffix(const std::wstring& gameData, const std::wstring& archive)
 {
     const wchar_t* language = L"";

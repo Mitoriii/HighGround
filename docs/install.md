@@ -1,8 +1,8 @@
 # Installing
 
 You need your own copy of *Star Wars: Episode III - Revenge of the Sith* for the original Xbox: the
-North American release, or the PAL release (France, *La Revanche des Sith*; or Europe, in English, Spanish
-and Italian). This project contains no game files.
+North American release, or the PAL release (France, *La Revanche des Sith*; Germany, *Die Rache der
+Sith*; or Europe, in English, Spanish and Italian). This project contains no game files.
 
 1. Download the [latest release](https://github.com/Mitoriii/HighGround/releases/latest) and unpack it into a
    folder of your choice, e.g. `C:\Games\HighGround`. `swrots.exe` and `core.dll` are all the game needs.

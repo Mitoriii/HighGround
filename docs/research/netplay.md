@@ -356,7 +356,7 @@ What a start of the game from the dashboard needed under the scheduler, found on
 Result on one PC (two copies of the game, `netplay-online.bat`, random test inputs on both): 4,200 frames in lockstep,
 from the intro through the title into the menus, checked every frame, the same on both.
 
-**Two releases** (2026-12-27): a player on the North American disc and one on a PAL disc play together. The three
+**Two releases** (2026-12-27): a player on the North American disc and one on a PAL disc play together. The first three
 releases' files compared (971 files each): the PAKs, the levels, the characters, their animations, `cinematics\`,
 `interfc\` and `gameinfo\` are the same, but for 41 PAKs holding `cinematic_dialog.csv` (the times of a few subtitles of
 one movie; `res_null.pak` is 7 bytes longer on PAL for it, the others are padded to one size). What differs: `default.xbe`
@@ -367,7 +367,9 @@ sent hold no address of the executable (looked for in a duel's: flags and floats
 hashes, and a profile saved by one release is read by the others. The guest follows the host's starts in its own language
 (`language:` in their arguments picks the voices, which the other disc may not have). Lockstep mode
 (`[Online] Mode=lockstep`) compares the games' memory: it takes one release only. The port's build must be the same on
-both PCs, as before.
+both PCs, as before. The German disc (2026-12-28, compared with the French one: 971 files each) differs only in the same
+places: `default.xbe`, `Dialogue\*_ger.rpx`, the sound of 34 cinematics, four movies and `gameinfo\strings\`. The
+port's online texts stay in English there.
 
 **Joining from the start** (`--join <code>` or `--join=<code>`, the launcher's Online page; 2026-12-27): the first start
 leaves out the licence movies, then the game's own buttons lead to its main menu (Start at the title, A on New Game /

@@ -5,13 +5,14 @@
   "inputs": [
     {
       "id": "game",
-      "label": "Your Star Wars: Episode III - Revenge of the Sith Xbox disc image (.iso) or extracted folder, North American (USA) or PAL (France, Europe) release.",
-      "help": "An XISO, a full disc image, or the folder it was extracted to (with default.xbe). The North American release and the PAL release (France, or Europe in English, Spanish and Italian) are supported.",
+      "label": "Your Star Wars: Episode III - Revenge of the Sith Xbox disc image (.iso) or extracted folder, North American (USA) or PAL (France, Germany, Europe) release.",
+      "help": "An XISO, a full disc image, or the folder it was extracted to (with default.xbe). The North American release and the PAL release (France, Germany, or Europe in English, Spanish and Italian) are supported.",
       "formats": [{ "type": "file", "extensions": ["iso", "xiso"] }, { "type": "folder" }],
       "check": { "xdvdfs": "default.xbe", "file": "default.xbe" },
       "dumps": [
         { "name": "USA", "size": 7825162240, "crc32": "7af527e6" },
         { "name": "France", "size": 7825162240, "crc32": "38c15e50" },
+        { "name": "Germany", "size": 7825162240, "crc32": "95dc9d49" },
         { "name": "Europe (En, Es, It)", "size": 7825162240, "crc32": "665e76fe" }
       ]
     }
@@ -176,7 +177,7 @@
     },
     {
       "id": "language", "label": "Game language", "group": "Game",
-      "help": "Choose one your disc has. The European disc has English, Spanish and Italian.",
+      "help": "Choose one your disc has. The European disc has English, Spanish and Italian, the French and German ones only their own.",
       "choices": [
         { "label": "Automatic (the disc's)", "set": { "Game/Language": "Auto" } },
         { "label": "English", "set": { "Game/Language": "English" } },
