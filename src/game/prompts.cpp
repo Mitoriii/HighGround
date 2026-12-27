@@ -13,8 +13,9 @@
 // keyboard's it draws the key cap of the key bound to that button instead (a wider cap grows from the icon's right
 // side in a footer, from its middle elsewhere) and puts the caps in the tip table (the game's own back with the
 // controller). With a PlayStation controller (input::PlayStationPrompts) the same is done with that controller's
-// buttons: Cross, Circle, Square and Triangle drawn as round buttons with their symbols, L1, R1, L2, R2, L3, R3,
-// Options and Share as named caps; the d-pad's and the sticks' pictures stay the game's.
+// buttons: Cross, Circle, Square, Triangle, L1, R1, L2, R2, L3 and R3 are the PlayStation 2 game's own pictures
+// (ps2_buttons.inc), Options and Share, which it has none of, named caps; the d-pad's and the sticks' pictures stay
+// the game's.
 //
 // The caps are made the first time they are needed: drawn in the game's two looks (the menus': a black key with a
 // frosty blue rim, as the controller screen's trigger caps; the tips': a navy key, as the tips' trigger icons),
@@ -132,42 +133,6 @@ void Triangle(Image& img, float ax, float ay, float bx, float by, float cx, floa
                 }
             if (inside)
                 Blend(img.at(x, y), c, inside / 16.0f);
-        }
-}
-
-// A filled circle, a circle's line and a straight line with round ends (smoothed edges; pixel centres at .5).
-void Disc(Image& img, float cx, float cy, float r, Colour c)
-{
-    for (int y = 0; y < img.h; ++y)
-        for (int x = 0; x < img.w; ++x) {
-            const float coverage = std::clamp(r + 0.5f - std::hypot(x + 0.5f - cx, y + 0.5f - cy), 0.0f, 1.0f);
-            if (coverage > 0)
-                Blend(img.at(x, y), c, coverage);
-        }
-}
-
-void Ring(Image& img, float cx, float cy, float r, float thickness, Colour c)
-{
-    for (int y = 0; y < img.h; ++y)
-        for (int x = 0; x < img.w; ++x) {
-            const float d = std::fabs(std::hypot(x + 0.5f - cx, y + 0.5f - cy) - r);
-            const float coverage = std::clamp(thickness / 2 + 0.5f - d, 0.0f, 1.0f);
-            if (coverage > 0)
-                Blend(img.at(x, y), c, coverage);
-        }
-}
-
-void Segment(Image& img, float ax, float ay, float bx, float by, float thickness, Colour c)
-{
-    const float dx = bx - ax, dy = by - ay, length2 = dx * dx + dy * dy;
-    for (int y = 0; y < img.h; ++y)
-        for (int x = 0; x < img.w; ++x) {
-            const float px = x + 0.5f - ax, py = y + 0.5f - ay;
-            const float t = length2 > 0 ? std::clamp((px * dx + py * dy) / length2, 0.0f, 1.0f) : 0.0f;
-            const float d = std::hypot(px - t * dx, py - t * dy);
-            const float coverage = std::clamp(thickness / 2 + 0.5f - d, 0.0f, 1.0f);
-            if (coverage > 0)
-                Blend(img.at(x, y), c, coverage);
         }
 }
 
@@ -400,19 +365,19 @@ Image Label(const std::string& text, float scale)
 
 // --- The key caps ----------------------------------------------------------------------------------------------------
 enum class Look { Menu, Tip };
-enum class Kind { Text, Mouse, Arrows, Blank, Face };
+enum class Kind { Text, Mouse, Arrows, Blank, PlayStation };
 
 struct CapSpec {
     Look look = Look::Menu;
     Kind kind = Kind::Blank;
-    std::string text; // Text: the label; Arrows: the directions ("U", "D", "L", "R" in any mix); Face: a PlayStation
-                      // controller's face button ("cross", "circle", "square", "triangle")
+    std::string text; // Text: the label; Arrows: the directions ("U", "D", "L", "R" in any mix); PlayStation:
+                      // a button of that controller, by its name in kPs2Pictures ("cross", "l1")
     int mouse = 0;    // Mouse: the button lit (1-5), 0 none (movement)
     std::string Name() const
     {
         std::string n = look == Look::Menu ? "m_" : "t_";
         n += kind == Kind::Text ? "k" : kind == Kind::Mouse ? "mouse" : kind == Kind::Arrows ? "arrows" :
-             kind == Kind::Face ? "ps" : "blank";
+             kind == Kind::PlayStation ? "ps" : "blank";
         if (kind == Kind::Mouse)
             n += std::to_string(mouse);
         for (char c : text) // a file name: letters and digits as they are, the rest by number
@@ -452,44 +417,27 @@ Image Arrow(char direction, float cx, float cy, float size, Image img)
     return img;
 }
 
-// A PlayStation controller's face button: a dark round button with its symbol in the symbol's own colour (drawn
-// here: the port ships no picture).
-Image FaceButton(const std::string& symbol, Look look)
+// The PlayStation 2 game's button pictures.
+struct Ps2Picture {
+    const char* name;
+    const uint32_t* colours; // 0xRRGGBBAA
+    const uint8_t* pixels;   // 32 x 32
+};
+#include "game/ps2_buttons.inc"
+
+// A PlayStation controller's button. The PS2 pictures sit where the Xbox tips' do, in the top left; the menus' Xbox
+// buttons are centred, 3 px further right and down.
+Image PlayStationButton(const std::string& name, Look look)
 {
     Image img(32, 32);
-    const float c = 16.0f;
-    if (look == Look::Menu) {
-        Image glow(32, 32);
-        Disc(glow, c, c, 13.5f, Rgba(164, 198, 246, 190));
-        Over(img, Blurred(glow, 1), 0, 0);
-        Disc(img, c, c, 12.5f, Rgba(150, 180, 220));
-        Disc(img, c, c, 11.3f, Rgba(18, 20, 24));
-    } else {
-        Disc(img, c, c, 13.0f, Rgba(0, 4, 8, 230));
-        Disc(img, c, c, 12.2f, Rgba(70, 86, 128));
-        Disc(img, c, c, 11.0f, Rgba(4, 14, 52));
-    }
-    const float line = 2.2f;
-    if (symbol == "cross") {
-        const Colour blue = Rgba(124, 178, 232);
-        Segment(img, c - 5, c - 5, c + 5, c + 5, line, blue);
-        Segment(img, c + 5, c - 5, c - 5, c + 5, line, blue);
-    } else if (symbol == "circle") {
-        Ring(img, c, c, 5.8f, line, Rgba(255, 102, 102));
-    } else if (symbol == "square") {
-        const Colour pink = Rgba(255, 138, 226);
-        const float h = 5.0f;
-        Segment(img, c - h, c - h, c + h, c - h, line, pink);
-        Segment(img, c + h, c - h, c + h, c + h, line, pink);
-        Segment(img, c + h, c + h, c - h, c + h, line, pink);
-        Segment(img, c - h, c + h, c - h, c - h, line, pink);
-    } else { // triangle
-        const Colour green = Rgba(64, 226, 160);
-        const float top = c - 6.6f, bottom = c + 4.4f, half = 6.3f;
-        Segment(img, c, top, c + half, bottom, line, green);
-        Segment(img, c + half, bottom, c - half, bottom, line, green);
-        Segment(img, c - half, bottom, c, top, line, green);
-    }
+    const int shift = look == Look::Menu ? 3 : 0;
+    for (const Ps2Picture& picture : kPs2Pictures)
+        if (name == picture.name)
+            for (int y = 0; y + shift < 32; ++y)
+                for (int x = 0; x + shift < 32; ++x) {
+                    const uint32_t c = picture.colours[picture.pixels[y * 32 + x]];
+                    img.at(x + shift, y + shift) = Rgba(c >> 24, (c >> 16) & 255, (c >> 8) & 255, c & 255);
+                }
     return img;
 }
 
@@ -497,8 +445,8 @@ Image MakeCap(const CapSpec& spec)
 {
     if (spec.kind == Kind::Blank)
         return Image(32, 32);
-    if (spec.kind == Kind::Face)
-        return FaceButton(spec.text, spec.look);
+    if (spec.kind == Kind::PlayStation)
+        return PlayStationButton(spec.text, spec.look);
     if (spec.kind == Kind::Mouse) { // a mouse with the bound button lit
         Image img(32, 32);
         const Colour body = spec.look == Look::Menu ? Rgba(16, 18, 20) : Rgba(0, 12, 57);
@@ -833,8 +781,8 @@ bool SpecFor(int icon, CapSpec& spec)
 // L2 and R2); false: the icon's own (the d-pad and the sticks, drawn without a name).
 bool PlayStationSpecFor(int icon, CapSpec& spec)
 {
-    const auto face = [&](Look look, const char* symbol) {
-        spec = { look, Kind::Face, symbol };
+    const auto button = [&](Look look, const char* name) {
+        spec = { look, Kind::PlayStation, name };
         return true;
     };
     const auto named = [&](const char* name) {
@@ -842,25 +790,25 @@ bool PlayStationSpecFor(int icon, CapSpec& spec)
         return true;
     };
     switch (icon) {
-    case MenuA: return face(Look::Menu, "cross");
-    case MenuB: return face(Look::Menu, "circle");
-    case MenuX: return face(Look::Menu, "square");
-    case MenuY: return face(Look::Menu, "triangle");
+    case MenuA: return button(Look::Menu, "cross");
+    case MenuB: return button(Look::Menu, "circle");
+    case MenuX: return button(Look::Menu, "square");
+    case MenuY: return button(Look::Menu, "triangle");
     default: break;
     }
     switch (icon - TipFirst) {
-    case 0: return face(Look::Tip, "cross");
-    case 1: return face(Look::Tip, "circle");
-    case 2: return face(Look::Tip, "square");
-    case 3: return face(Look::Tip, "triangle");
-    case 4: return named("R1");
-    case 5: return named("L1");
-    case 6: return named("L2");
-    case 7: return named("R2");
+    case 0: return button(Look::Tip, "cross");
+    case 1: return button(Look::Tip, "circle");
+    case 2: return button(Look::Tip, "square");
+    case 3: return button(Look::Tip, "triangle");
+    case 4: return button(Look::Tip, "r1");
+    case 5: return button(Look::Tip, "l1");
+    case 6: return button(Look::Tip, "l2");
+    case 7: return button(Look::Tip, "r2");
     case 8: return named("OPTIONS");
     case 9: return named("SHARE");
-    case 10: return named("L3");
-    case 11: return named("R3");
+    case 10: return button(Look::Tip, "l3");
+    case 11: return button(Look::Tip, "r3");
     default: return false;
     }
 }

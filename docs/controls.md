@@ -69,7 +69,8 @@ device you used last: after a key or the mouse they show the keys bound above, a
 style and font (mouse buttons as a mouse with that button lit, the arrow keys as arrows); after a controller
 button or stick, the controller's own: the game's Xbox buttons with an Xbox controller, and with a PlayStation
 controller (DualShock 4, DualSense) its buttons: Cross, Circle, Square and Triangle, L1, R1, L2, R2, L3, R3, Options
-and Share (the d-pad and the sticks keep the game's pictures). Tips that tell you to "pull" a trigger say "press" with the keyboard and with a
+and Share (the d-pad and the sticks keep the game's pictures). The PlayStation buttons are the PlayStation 2
+game's own pictures, except Options and Share, which it has none of. Tips that tell you to "pull" a trigger say "press" with the keyboard and with a
 PlayStation controller (the game's own PlayStation 2 wording). `[Controls] ButtonPrompts` in settings.ini (`Auto`,
 `Keyboard`, `Controller`, `PlayStation`, `Xbox`) fixes one look: `PlayStation` is for a PlayStation controller that
 Windows sees as an Xbox one (Steam Input, DS4Windows), which cannot be told apart. The caps are made from your bindings when first shown (kept in `cache\prompts`).

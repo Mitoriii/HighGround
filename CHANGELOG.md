@@ -49,6 +49,11 @@ What changed in each release of HighGround, newest first. Downloads are on the
 - **The console's commands work in every mission.** In some, such as the Jedi Temple duel with Serra Keto, the game
   was taken to be in a cutscene all along, and `/npc`, `/god` and others were refused.
 
+### Controls
+
+- **The PlayStation 2 game's own button pictures** with a PlayStation controller: Cross, Circle, Square, Triangle,
+  L1, R1, L2, R2, L3 and R3 in the menus, the tips and the HUD, instead of drawn ones.
+
 ### Graphics
 
 - **A boss's bars in one piece in true widescreen.** With the player's experience bar long enough (Anakin against
