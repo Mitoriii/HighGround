@@ -1015,12 +1015,12 @@ static void PresentFrame()
     }
     g_Device->StretchRect(source, nullptr, g_SwapChainBuffer, &dest, D3DTEXF_LINEAR);
     // an overlay (with the menu closed) is part of the picture, screenshots too; the menu is not
-    const bool menu = debug::MenuOpen();
+    const bool menu = debug::MenuShown();
     if (!menu && debug::OverlayShown())
         DrawMenu();
     SavePendingScreenshot(g_SwapChainBuffer);
     TapFrame(g_SwapChainBuffer);
-    if (debug::MenuOpen())
+    if (menu)
         DrawMenu();
     SavePendingScreenshot(g_SwapChainBuffer, true);
     HRESULT presented = g_WindowChain->Present(nullptr, nullptr, nullptr, nullptr, 0);

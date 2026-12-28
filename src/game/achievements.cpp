@@ -16,6 +16,11 @@
 //    A saved game loaded from the menus (0x24C6F0 called at 0x24D611) replaces the profile: what it already has
 //    is told as had before, not as earned now.
 //  - A duel: the round's state ([0x7EB964] +0x240); its winner is the fighter still standing when the round ends.
+//    The match's: the launch settings' rounds won (+0x84 player 1, +0x88 player 2) over half its rounds (+0x7C), the
+//    game's own test for its end (0x2DFE80 in the PAL executable).
+//  - A two-player mission completed: as a bonus mission, with the launch settings' +0x8E (v_challengeMissionMode). The
+//    game starts its menus with it at 1 only once the mission is completed (0 when it is lost or quit). Online the
+//    guest starts the menus with the host's own launch, so both PCs have it.
 
 #include "game/achievements.h"
 
@@ -77,6 +82,8 @@ std::string g_LastMap;       // the last level started that is not the shell (lo
 bool g_CoopMap = false;       // this start runs one of the two-player bonus missions
 bool g_ChallengeMode = false; // and it was started from the menus, for two players
 bool g_CoopTold = false, g_DuelTold = false;
+bool g_CoopOnline = false;    // the last two-player mission played was played online (kept until the menus are back)
+bool g_MatchOpen = false;     // this start's duel was seen without a winner yet
 int g_RoundState = -1;
 
 // What the profile shows, for telling a change from what was there.
@@ -152,12 +159,19 @@ void __fastcall MissionUnlocksHook(uint8_t* screen, void*)
 
 void ShellStarted()
 {
-    bool cleared = false;
+    bool cleared = false, coopCleared = false;
     __try {
         const uint8_t* settings = *reinterpret_cast<const uint8_t* const*>(uintptr_t(kLaunchSettings));
         cleared = settings && settings[0x8D] == 1;
+        coopCleared = settings && settings[0x8E] == 1;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
     }
+    if (coopCleared) {
+        LOG_INFO("Achievements: a two-player mission was completed%s", g_CoopOnline ? " online" : "");
+        if (g_CoopOnline)
+            Event("online_coop_cleared");
+    }
+    g_CoopOnline = false; // told once for this mission
     if (!cleared)
         return;
     for (int i = 0; i < kBonusCount; ++i) {
@@ -297,9 +311,63 @@ std::string ChosenFighter(int slot)
     return text;
 }
 
+// The match's winner by the game's own count: 0 player 1, 1 player 2, -1 none yet.
+int MatchWinner()
+{
+    __try {
+        const uint8_t* settings = *reinterpret_cast<const uint8_t* const*>(uintptr_t(kLaunchSettings));
+        if (!settings)
+            return -1;
+        const int half = *reinterpret_cast<const int*>(settings + 0x7C) / 2;
+        const int first = *reinterpret_cast<const int*>(settings + 0x84);
+        const int second = *reinterpret_cast<const int*>(settings + 0x88);
+        return first > half ? 0 : second > half ? 1 : -1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return -1;
+    }
+}
+
+// Whether a duel's player (0, 1) is this PC's: online the host is player 1, the guest player 2; else both are.
+bool PlayedHere(int player)
+{
+    return !net::OnlineActive() || net::OnlineStatus().host == (player == 0);
+}
+
+// Whether a duel's two fighters are both played (the launch settings' controllers +0x20 and +0x24: -1 the computer).
+bool TwoPlayers()
+{
+    __try {
+        const uint8_t* settings = *reinterpret_cast<const uint8_t* const*>(uintptr_t(kLaunchSettings));
+        return settings && *reinterpret_cast<const int*>(settings + 0x20) >= 0 &&
+            *reinterpret_cast<const int*>(settings + 0x24) >= 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+// The match won: online by this PC's player (a match the other player leaves has no winner), on one PC by either of
+// its two players (not against the computer).
+void MatchFrame(int state)
+{
+    const int winner = MatchWinner();
+    if (state == 4 && winner < 0)
+        g_MatchOpen = true;
+    if (!g_MatchOpen || winner < 0)
+        return;
+    g_MatchOpen = false; // told once for this match
+    const bool online = net::OnlineActive();
+    LOG_INFO("Achievements: player %d won the match%s", winner + 1, online ? " online" : "");
+    if (online && PlayedHere(winner))
+        Event("online_duel_won");
+    else if (!online && TwoPlayers())
+        Event("local_duel_won");
+}
+
 void DuelFrame()
 {
     const int state = DuelRoundState();
+    if (state >= 0)
+        MatchFrame(state);
     if (state == 4 && !g_DuelTold) {
         g_DuelTold = true;
         Event("duel_played");
@@ -309,8 +377,7 @@ void DuelFrame()
         if (first != second) {
             const std::string winner = ChosenFighter(first ? 0 : 1);
             LOG_INFO("Achievements: player %d (%s) won a duel's round", first ? 1 : 2, winner.c_str());
-            const bool own = !kernel::SchedActive() || net::OnlineStatus().host == first; // online: this PC's player
-            if (own && _stricmp(winner.c_str(), "IYoda") == 0)
+            if (PlayedHere(first ? 0 : 1) && _stricmp(winner.c_str(), "IYoda") == 0)
                 Event("duel_won_yoda");
         }
     }
@@ -319,7 +386,10 @@ void DuelFrame()
 
 void CoopFrame()
 {
-    if (g_CoopTold || !g_CoopMap || !PlayerInLevel())
+    if (!g_CoopMap || !PlayerInLevel())
+        return;
+    g_CoopOnline = net::OnlineActive();
+    if (g_CoopTold)
         return;
     if (!g_ChallengeMode) {
         // the game's own flag for it (v_challengeMissionMode)
@@ -368,9 +438,11 @@ void InstallAchievements(const std::wstring& saves)
     g_CoopMap = false;
     g_CoopTold = false;
     g_DuelTold = false;
+    g_MatchOpen = false;
     g_RoundState = -1;
     if (!map.empty() && map != "m_ep3_shell") {
         g_LastMap = map;
+        g_CoopOnline = false;
         WritePrivateProfileStringW(L"Session", L"LastMap", std::wstring(map.begin(), map.end()).c_str(), g_IniFile.c_str());
         for (const char* mission : kCoopMissions)
             g_CoopMap = g_CoopMap || map == mission;

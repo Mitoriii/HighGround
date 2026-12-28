@@ -193,7 +193,7 @@ void Chat(const ImGuiViewport* vp, float u, bool level, bool mission)
 {
     constexpr ImU32 kOne = IM_COL32(255, 196, 90, 255), kTwo = IM_COL32(255, 125, 110, 255); // the players' 1 and 2
     const size_t kRowsMost = level ? 5 : 3; // (above the menus' own titles)
-    if (MenuOpen()) // the console is over that corner, with the messages in it
+    if (MenuShown()) // the console is over that corner, with the messages in it
         return;
     struct Row {
         std::string name, text; // the name on a message's first row
