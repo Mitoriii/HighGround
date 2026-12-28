@@ -294,7 +294,6 @@ def scripts(s):
 def start(folder, name, commands, buttons, play_from, shots, more=None):
     env = dict(os.environ, SWROTS_BACKGROUND="1", SWROTS_NO_AUDIO="1", SWROTS_NO_DIALOGS="1", SWROTS_TEST_NOMOVIES="1",
                SWROTS_ONLINE_STUN="0", SWROTS_ONLINE_UPNP="0", SWROTS_ONLINE_LOBBY="http://127.0.0.1:9",
-               SWROTS_ONLINE_LATEST="0",
                SWROTS_INSTANCE=name, SWROTS_COMMANDS=commands, SWROTS_TEST_BUTTONS=buttons,
                SWROTS_TEST_INPUT=f"{play_from}:level", SWROTS_ONLINE_TRACE=str(shots))
     env.update(more or {})

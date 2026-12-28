@@ -47,7 +47,6 @@ const Translation kItalian[] = {
     { "Paste", "Incolla" },
     { "Choose your save to join the room", "Scegli il tuo salvataggio per entrare nella stanza" },
     { "Create a save in the game first to play online.", "Per giocare online, crea prima un salvataggio nel gioco." },
-    { "An update is available. Install it to play online.", "È disponibile un aggiornamento. Installalo per giocare online." },
     { "Done", "Accetta" },
     { "Enter your Name", "Inserisci il tuo nome" },
     { "Enter the Room Name", "Inserisci il nome stanza" },
