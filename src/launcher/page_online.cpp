@@ -253,7 +253,7 @@ void Cell(const std::string& text, ImU32 tint)
 
 void Rooms(const std::vector<net::PublicRoom>& rooms, bool ready, float height)
 {
-    if (!ImGui::BeginTable("rooms", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY,
+    if (!ImGui::BeginTable("rooms", 7, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY,
             ImVec2(0, height)))
         return;
     ImGui::TableSetupScrollFreeze(0, 1);
@@ -261,6 +261,7 @@ void Rooms(const std::vector<net::PublicRoom>& rooms, bool ready, float height)
     ImGui::TableSetupColumn(T("Host"), ImGuiTableColumnFlags_WidthStretch, 1.0f);
     ImGui::TableSetupColumn(T("Mode"), ImGuiTableColumnFlags_WidthFixed);
     ImGui::TableSetupColumn(T("Players"), ImGuiTableColumnFlags_WidthFixed);
+    ImGui::TableSetupColumn(T("Version"), ImGuiTableColumnFlags_WidthFixed);
     ImGui::TableSetupColumn(T("Code"), ImGuiTableColumnFlags_WidthFixed);
     ImGui::TableSetupColumn("##actions", ImGuiTableColumnFlags_WidthFixed);
     ImGui::TableHeadersRow();
@@ -268,6 +269,7 @@ void Rooms(const std::vector<net::PublicRoom>& rooms, bool ready, float height)
     const float pad = ImGui::GetStyle().FramePadding.x * 2.0f;
     const float joinWidth = std::max(ImGui::CalcTextSize(T("Join")).x, ImGui::CalcTextSize(T("Full")).x) + pad;
     const float copyWidth = std::max(ImGui::CalcTextSize(T("Copy code")).x, ImGui::CalcTextSize(T("Copied")).x) + pad;
+    const std::string mine = net::GameVersion();
     for (const net::PublicRoom& room : rooms) {
         const bool full = room.players >= room.slots;
         const ImU32 tint = full ? colour::kMuted : colour::kText;
@@ -277,6 +279,11 @@ void Rooms(const std::vector<net::PublicRoom>& rooms, bool ready, float height)
         Cell(Shown(room.host, 16), tint);
         Cell(room.mode == "VERSUS" ? T("Versus") : room.mode == "COOPERATIVE" ? T("Cooperative") : Shown(room.mode, 16), tint);
         Cell(std::to_string(std::clamp(room.players, 0, 9)) + "/" + std::to_string(std::clamp(room.slots, 0, 9)), tint);
+        // the host's version of HighGround: another than this one's is refused by the host
+        const bool differs = !room.version.empty() && room.version != mine;
+        Cell(room.version.empty() ? "-" : Shown(room.version, 24), differs && !full ? colour::kBad : tint);
+        if (differs && ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", Tf("You have version {0}. Both players need the same version.", { mine }).c_str());
         Cell(ShownCode(room.code), tint);
         ImGui::TableNextColumn();
         ImGui::BeginDisabled(full || !ready);

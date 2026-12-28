@@ -21,9 +21,9 @@ launcher. Without the game files there is nothing to play, so the launcher opens
 
 ## Online
 
-The public rooms open right now, with their host, mode, players and room code. The list is the game's own (Online >
-Public Rooms: the lobby at `Lobby=` under `[Online]` in `settings.ini`, or the project's); it refreshes every few
-seconds while the page is shown.
+The public rooms open right now, with their host, mode, players, the host's version of HighGround and room code. The
+list is the game's own (Online > Public Rooms: the lobby at `Lobby=` under `[Online]` in `settings.ini`, or the
+project's); it refreshes every few seconds while the page is shown.
 
 - **Join** starts the game and takes you into the room: it passes the title, loads your save, and joins from the main
   menu. With several saves the launcher first asks which one to use (each with its name and when it was last saved).
@@ -33,7 +33,8 @@ seconds while the page is shown.
 - **Join with a room code** is for a room that is not public: type or paste the code its host gave you.
 
 A friend sees your room but cannot join it? A VPN on the host's PC can keep players outside its network out: turn it off,
-then open the room again (its code is made anew). Both PCs also need the same version of HighGround.
+then open the room again (its code is made anew). Both PCs also need the same version of HighGround: a room
+whose version is in red has another than yours.
 
 `swrots.exe --join=<room code>` does the same without the launcher (a shortcut, a script). With several saves the game
 then stops at their list, for you to choose; `--save=<folder>` chooses one, by its folder's name in
@@ -80,7 +81,8 @@ English otherwise. The menu at the foot of the sidebar changes it at any time, a
 Language=French   ; English, French, Italian, German or Spanish; without this line, the language of Windows
 ```
 
-This is the launcher's language only. The game's own language is a [setting](settings.md) (**Game language**),
+This is the launcher's language only. The game's own language is a [setting](settings.md) (**Game language**, shown with the
+European disc),
 and what a mod says about itself is shown as its author wrote it.
 
 ## Version and updates

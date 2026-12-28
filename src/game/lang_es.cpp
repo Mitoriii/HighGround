@@ -89,6 +89,8 @@ const Translation kSpanish[] = {
     { "Versus duels.", "Duelos." },
     { "The host picks the mission.", "El anfitrión elige la misión." },
     { "Arena: {0}.", "Arena: {0}." },
+    { "Host's version: {0}.", "Versión del anfitrión: {0}." },
+    { "Host's version: {0}. Yours: {1}.", "Versión del anfitrión: {0}. La tuya: {1}." },
     { "Connection", "Conexión" },
     { "Status", "Estado" },
     { "You", "Tú" },

@@ -227,6 +227,10 @@ brought sabers 3 and 4 back at his hidden wrists: sabers floating. The port send
 activating a Grievous (vfunc +0x2AC, thiscall `(event, float delay)`, as the game's script call does):
 `SettleActivated` in `src/game/characters.cpp`.
 
+His colours in Versus come from the duel's table (0x650C98, by slot and player, whoever he fights): blue as player 1,
+red as player 2. The port gives the players' Grievous one green and one blue saber in each pair of arms, checked every
+frame (`ApplyGrievousColors`); player 2's stay red when both are Grievous.
+
 ## Changing the player live
 
 Reloading the body in place does not work: re-running the body load's mesh part on the live player

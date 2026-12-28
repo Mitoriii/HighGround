@@ -5,6 +5,22 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ## [Unreleased]
 
+### Characters
+
+- **General Grievous's lightsabers are green and blue, as in the film,** when you play him in Versus or in his bonus
+  mission. In a duel between two Grievous, player 2 keeps red ones, so that you can tell them apart. Based on work by
+  philippberk3l-ops.
+
+### Online play
+
+- **See the host's version before you join:** the public rooms show it, in the game and in the launcher, and point out
+  one that is not yours. A host on 0.4.2 or earlier shows none.
+
+### Settings
+
+- **Game language is simpler.** HighGround's launcher shows it only with the European disc, the only one with
+  voices in several languages (English, Italian, Spanish). RecompLauncher offers the same choices.
+
 ### Fixes
 
 - **The HUD stays whole in wide-screen late in the story,** in the Jedi Temple missions for example. Once Anakin's

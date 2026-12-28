@@ -37,6 +37,7 @@ bool g_OutcomeIsError = false;
 std::vector<std::wstring> g_OutcomeLog;
 
 std::string g_Release; // the installed game's release, read once
+bool g_European = false; // it is the European one, the only one with voices in several languages
 bool g_ReleaseRead = false;
 
 void StartInstall()
@@ -200,11 +201,14 @@ void ReadRelease()
     if (!g_ReleaseRead) {
         g_ReleaseRead = true;
         g_Release.clear();
+        g_European = false;
         XbeFile xbe;
         std::string error;
         game::Release release;
-        if (xbe.Load(g_Ui.gameData + L"\\default.xbe", error) && game::FindRelease(xbe.Md5Hex(), &release))
+        if (xbe.Load(g_Ui.gameData + L"\\default.xbe", error) && game::FindRelease(xbe.Md5Hex(), &release)) {
             g_Release = game::ReleaseName(release);
+            g_European = release == game::Release::Europe;
+        }
     }
 }
 
@@ -313,6 +317,12 @@ bool PlayPageReady()
         return false;
     ReadRelease();
     return !g_Release.empty();
+}
+
+bool GameHasLanguages()
+{
+    ReadRelease();
+    return g_European;
 }
 
 void PlayPageStop()
