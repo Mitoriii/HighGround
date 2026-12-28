@@ -222,10 +222,46 @@ void __fastcall HudControllerMissing(uint8_t* hud, void*, uint32_t missing, cons
         hud, missing, ports);
 }
 
+// The controllers are read by a timer (its callback 0x211F0 calls 0x20D10) into samples the game takes at each frame:
+// at most 60 of 32 bytes in a device (+0x20), their count after them (+0x7A0). The timer stops at 60 by a count of its
+// own (+0x14C of the devices' manager), not by the device's (0x212D0, thiscall, no arguments). When the two differ
+// while no frame is drawn (a level loading for a second or more), the 61st sample is written over the device's count,
+// and the next one far outside its memory: a crash. A full device takes no more samples now.
+static GAME_VA(kReadController, 0x000212D0);
+static GAME_VA(kReadControllerRest, 0x000212D5);
+constexpr uint8_t kReadControllerBytes[] = { 0x83, 0xEC, 0x20, 0x56, 0x57, 0x8B, 0xF9, 0x8B, 0x87, 0xA0, 0x07, 0x00, 0x00 };
+constexpr uint32_t kSampleCount = 0x7A0, kMostSamples = 60;
+using ReadControllerFn = void(__fastcall*)(uint8_t*, void*);
+ReadControllerFn g_ReadController = nullptr; // its first instructions, then the rest of it
+
+void __fastcall ReadControllerGuard(uint8_t* device, void*)
+{
+    if (*reinterpret_cast<const uint32_t*>(device + kSampleCount) < kMostSamples) {
+        g_ReadController(device, nullptr);
+        return;
+    }
+    static bool logged = false;
+    if (!logged)
+        LOG_INFO("Game fix: a controller's samples are full; the next ones are left out");
+    logged = true;
+}
+
 } // namespace
 
 void InstallGameFixes()
 {
+    if (MatchesCode(kReadController, kReadControllerBytes, sizeof(kReadControllerBytes))) {
+        // (its first 5 bytes are whole instructions that do not depend on their place)
+        uint8_t* stub = AllocStub(10);
+        std::memcpy(stub, kReadControllerBytes, 5);
+        stub[5] = 0xE9;
+        const int32_t rest = int32_t(kReadControllerRest) - int32_t(uintptr_t(stub) + 10);
+        std::memcpy(stub + 6, &rest, 4);
+        g_ReadController = reinterpret_cast<ReadControllerFn>(stub);
+        PatchHook(kReadController, reinterpret_cast<const void*>(&ReadControllerGuard));
+    } else {
+        LOG_WARN("Game fix: controller reading does not match; not patched");
+    }
     if (*reinterpret_cast<const uint32_t*>(uintptr_t(kHudControllerSlot)) == kHudControllerMissing) {
         const uint32_t handler = uint32_t(reinterpret_cast<uintptr_t>(&HudControllerMissing));
         PatchBytes(kHudControllerSlot, &handler, 4);

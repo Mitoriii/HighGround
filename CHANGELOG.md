@@ -21,6 +21,11 @@ has them all):
 - **With the cheats, `/map` starts any mission or arena** (`/dir maps` lists them), and `/thereisnospoon` slows time down for a
   few seconds.
 
+### Fixes
+
+- **A rare crash while a mission loads** should be gone: the game could store more of the controller's movements than it has
+  room for.
+
 ## [0.4.0] - 2026-12-28
 
 Play online with a friend, the German version of the game, surround sound, story movies you can skip, the
