@@ -80,7 +80,8 @@ English otherwise. The menu at the foot of the sidebar changes it at any time, a
 Language=French   ; English, French, Italian, German or Spanish; without this line, the language of Windows
 ```
 
-This is the launcher's language only. The game's own language is a [setting](settings.md) (**Game language**),
+This is the launcher's language only. The game's own language is a [setting](settings.md) (**Game language**, shown with the
+European disc),
 and what a mod says about itself is shown as its author wrote it.
 
 ## Version and updates

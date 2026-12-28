@@ -77,6 +77,7 @@ void PlayPage();
 bool PlayPageBusy();  // an installation or removal is running
 void PlayPageStop();  // asks it to stop (an installation is cancelled; a removal finishes)
 bool PlayPageReady(); // the game is installed, a release the port supports
+bool GameHasLanguages(); // the installed game has several languages (the European release: English, Spanish, Italian)
 void OnlinePage();
 void SettingsPage();
 void ControlsPage();

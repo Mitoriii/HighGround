@@ -202,16 +202,28 @@ void GameSettings()
             changed = true;
         }
 
-        Row(N_("Game language"), N_("The language the game is told the console uses. Choose one your disc has."));
-        static const char* const kLanguages[] = { "Auto", "English", "French", "German", "Italian", "Spanish" };
-        static const char* const kLanguageNames[] = { N_("Automatic (the disc's)"), N_("English"), N_("French"), N_("German"), N_("Italian"), N_("Spanish") };
-        int language = 0;
-        for (int i = 0; i < 6; ++i)
-            if (s.language == kLanguages[i])
-                language = i;
-        if (Choice("##gamelanguage", &language, kLanguageNames, 6)) {
-            s.language = kLanguages[language];
-            changed = true;
+        // Only the European disc has voices in several languages (English unless another is chosen). With another there is
+        // nothing to choose, unless settings.ini already names a language: then the disc's own can be put back.
+        if (GameHasLanguages()) {
+            Row(N_("Game language"), N_("The language of the voices and the texts."));
+            static const char* const kLanguages[] = { "Auto", "Italian", "Spanish" };
+            static const char* const kLanguageNames[] = { N_("English"), N_("Italian"), N_("Spanish") };
+            int language = s.language == "Italian" ? 1 : s.language == "Spanish" ? 2 : 0;
+            if (Choice("##gamelanguage", &language, kLanguageNames, 3)) {
+                s.language = kLanguages[language];
+                changed = true;
+            }
+        } else if (s.language != "Auto") {
+            Row(N_("Game language"), N_("The voices may be missing in this language."));
+            const char* names[] = { N_("English"), N_("Your disc's language") };
+            for (const char* name : { N_("French"), N_("German"), N_("Italian"), N_("Spanish") })
+                if (s.language == name)
+                    names[0] = name;
+            int language = 0;
+            if (Choice("##gamelanguage", &language, names, 2)) {
+                s.language = "Auto";
+                changed = true;
+            }
         }
 
         Row(N_("Button prompts"), N_("The buttons shown on screen: the device used last (a PlayStation controller shows its own), or always one of them."));
