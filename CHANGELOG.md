@@ -5,6 +5,9 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ## [Unreleased]
 
+- **Three new achievements in RecompLauncher**: complete a cooperative mission online, win a duel online, and win a
+  duel between two players on one PC.
+
 ## [0.4.0] - 2026-12-28
 
 Play online with a friend, the German version of the game, surround sound, story movies you can skip, the
