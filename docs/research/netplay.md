@@ -443,6 +443,12 @@ submenu (`SaveNeeded`, game/onlinemenu.cpp). Host Game, Join Game and Public Roo
 the submenu is open; `--join` and `/connect` show the same popup at the main menu. The console's test commands `online
 host` and `online join` do not ask.
 
+It also needs the latest release (`UpdateNeeded`): the same rows, `--join` and `/connect` show the popup when GitHub's
+latest release (launcher/update.cpp) is newer than this version. It is asked in the background as the cursor comes to the
+Online row, again after an hour; a room to join at the start waits up to 4 s for it. No answer: online play opens. A
+development build counts as the release it comes after. `SWROTS_ONLINE_LATEST=9.9.9` (tests) shows the popup without
+asking, `0` turns the check off.
+
 A VPN on the host's PC (2026-12-27, two PCs of one home that could not join): the address the traffic leaves by was the
 VPN's, for the local half of the code too, so the guest called a wrong address on both. `LocalAddress` now takes the
 network card or Wi-Fi that has a router; the public half stays the VPN's (the port's traffic does not go round a VPN), UPnP
