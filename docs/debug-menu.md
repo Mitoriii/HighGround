@@ -5,8 +5,8 @@ add to a mission's pause menu.
 
 ## Console
 
-Press **Shift + ²** (the key left of 1: `²` on a French keyboard, `~` on a US one) in game to bring the console
-down over the top half of the picture, as in Jedi Outcast; **²** alone, the same keys or **Esc** send it back. While it is
+Press **Shift + ²** (the key left of 1: `²` on a French keyboard, `~` on a US one) in game to slide the console
+down over the top half of the picture, as in Jedi Outcast; **²** alone, the same keys or **Esc** slide it back up. While it is
 open the game gets no keyboard or mouse input.
 
 - A command starts with a slash: `/help`.
