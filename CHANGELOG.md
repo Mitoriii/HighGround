@@ -22,7 +22,6 @@ What changed in each release of HighGround, newest first. Downloads are on the
 - Online, two PCs of the same home find each other with a VPN on, and the messages of a failed connection are
   plainer.
 - Online, a player's name has 10 characters at most; a longer one is cut.
-- Online, Yoda's full body shows on the fighters' select screen (it was a striped rectangle).
 - **An Online page in the launcher** lists the public rooms. **Join** starts the game and takes you into the room by itself,
   **Copy code** puts the room's code on the clipboard, and a field joins a room by its code.
   `swrots.exe --join=<room code>` does it from a shortcut. With several saves, the launcher asks which one to use.
@@ -104,6 +103,8 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 - **A boss's bars in one piece in true widescreen.** With the player's experience bar long enough (Anakin against
   Serra, for one), the end of the frame around the boss's bars was drawn apart from it, near the middle of the screen.
+- **Yoda's picture on the Versus select screen after a fresh install.** Green stripes were shown in place of his full
+  body: the folder his picture is written to was never created.
 
 ### Mods
 
