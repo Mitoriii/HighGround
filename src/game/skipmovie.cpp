@@ -19,7 +19,9 @@
 // picture, without a screen or an owner:
 //   - +0x08 its item (one of the port's, without children: the popup only counts them here), +0x18 focused, +0x19 shown;
 //   - +0x84 opening, +0x85 closing, +0x78 the time since, +0x80 how far it is open; +0xB0 the highlighted answer
-//     (1 Yes), +0xAC the time since it changed; +0xB8 1: it does not close when a controller is removed;
+//     (1 Yes), +0xAC the time since it changed;
+//   - +0xB8 1: it closes by itself when player 1's controller is not the one at +0xA8 any more, which only a menu's opening
+//     sets (0x2E7000): 0 here; +0xA4 who is told that it closed, set there too: null here;
 //   - slot 2 (a frame's time) moves it, slot 3 draws it, slot 23 closes it. Its events (slot 4) are left alone, for
 //     their sounds need the menus: the port reads the buttons and sets the answer.
 // Its drawing asks the shell (0x7F637C) for the menus' colours and to draw pictures (vtable 0x5DAE50, slots 0x2F4 and
@@ -79,7 +81,8 @@ static GAME_VA(kPopupSetTitle, 0x002E8B80);   // thiscall (text, its length firs
 static GAME_VA(kPopupSetMessage, 0x002E99E0); // the same
 constexpr uint32_t kStartSlot = 0x00, kFrameSlot = 0x08, kDrawSlot = 0x0C, kCloseSlot = 0x5C;
 constexpr uint32_t kItem = 0x08, kFocused = 0x18, kShown = 0x19, kTime = 0x78, kOpenness = 0x80, kOpening = 0x84,
-                   kClosing = 0x85, kAnswerTime = 0xAC, kAnswer = 0xB0, kKeepOpen = 0xB8;
+                   kClosing = 0x85, kOwner = 0xA4, kAnswerTime = 0xAC, kAnswer = 0xB0,
+                   kWatchesController = 0xB8;
 constexpr uint32_t kPictures[] = { 0x9C, 0xA0, 0xBC, 0xC0, 0xC4, 0xC8 }; // the pictures' handles
 static GAME_VA(kClear, 0x005049C0); // D3DDevice_Clear, stdcall (rectangles, them, what, colour, depth, stencil)
 constexpr uint32_t kClearDepth = 1;
@@ -149,6 +152,8 @@ bool MakePopup()
     if (!g_Popup)
         return false;
     *reinterpret_cast<uint8_t**>(g_Popup + kItem) = g_Item;
+    // (what the memory held until then)
+    *reinterpret_cast<uint8_t**>(g_Popup + kOwner) = nullptr;
     Slot<void(__fastcall*)(uint8_t*, void*)>(g_Popup, kStartSlot)(g_Popup, nullptr);
     for (uint32_t picture : kPictures)
         if (!*reinterpret_cast<void**>(g_Popup + picture)) {
@@ -186,7 +191,7 @@ bool OpenPopup()
     g_Popup[kShown] = 0;
     g_Popup[kFocused] = 1;
     g_Popup[kAnswer] = 0; // No first, as the game's popups open
-    g_Popup[kKeepOpen] = 1;
+    g_Popup[kWatchesController] = 0;
     g_PopupFrame = GetTickCount64();
     return true;
 }
