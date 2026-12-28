@@ -194,12 +194,9 @@
     },
     {
       "id": "language", "label": "Game language", "group": "Game",
-      "help": "Choose one your disc has. The European disc has English, Spanish and Italian, the French and German ones only their own.",
+      "help": "Only for the European disc, which has three languages. With any other disc, leave it on Automatic.",
       "choices": [
-        { "label": "Automatic (the disc's)", "set": { "Game/Language": "Auto" } },
-        { "label": "English", "set": { "Game/Language": "English" } },
-        { "label": "French", "set": { "Game/Language": "French" } },
-        { "label": "German", "set": { "Game/Language": "German" } },
+        { "label": "Automatic", "set": { "Game/Language": "Auto" } },
         { "label": "Italian", "set": { "Game/Language": "Italian" } },
         { "label": "Spanish", "set": { "Game/Language": "Spanish" } }
       ],
