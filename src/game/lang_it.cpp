@@ -90,7 +90,6 @@ const Translation kItalian[] = {
     { "The host picks the mission.", "L'host sceglie la missione." },
     { "Arena: {0}.", "Arena: {0}." },
     { "Host's version: {0}.", "Versione dell'host: {0}." },
-    { "Host's version: {0}. Yours: {1}.", "Versione dell'host: {0}. La tua: {1}." },
     { "Connection", "Connessione" },
     { "Status", "Stato" },
     { "You", "Tu" },

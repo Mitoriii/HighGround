@@ -283,7 +283,7 @@ void Rooms(const std::vector<net::PublicRoom>& rooms, bool ready, float height)
         const bool differs = !room.version.empty() && room.version != mine;
         Cell(room.version.empty() ? "-" : Shown(room.version, 24), differs && !full ? colour::kBad : tint);
         if (differs && ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", Tf("You have version {0}. Both players need the same version.", { mine }).c_str());
+            ImGui::SetTooltip("%s", T("Both players need the same version."));
         Cell(ShownCode(room.code), tint);
         ImGui::TableNextColumn();
         ImGui::BeginDisabled(full || !ready);

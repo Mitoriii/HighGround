@@ -1080,10 +1080,10 @@ std::string FitText(std::string text, float width, float scale)
     return text + "...";
 }
 
-// A line under a screen's rows (`line` 0 or 1), after its `rows` rows.
-void HelpLine(uint8_t* handler, int rows, int line, const std::string& text, uint32_t colour = kTextBlue)
+// A line under a screen's rows (`line` 0 or 1; less than 1: closer to the first), after its `rows` rows.
+void HelpLine(uint8_t* handler, int rows, float line, const std::string& text, uint32_t colour = kTextBlue)
 {
-    MenuTextAt(handler, kLabelColumn, 138.0f + kRowStep * float(rows) + 8.0f + 20.0f * float(line),
+    MenuTextAt(handler, kLabelColumn, 138.0f + kRowStep * float(rows) + 8.0f + 20.0f * line,
         FitText(text, kRightEdge - kLabelColumn, kHelpScale), colour, kHelpScale);
 }
 
@@ -1152,15 +1152,6 @@ std::string RoomHelp(const net::PublicRoom& r)
     return std::string(T("Versus duels.")) + " " + Tf("Arena: {0}.", { r.arena }); // (an arena played)
 }
 
-// The host's version of HighGround, and this PC's when it is another (the host refuses it then).
-std::string RoomVersion(const net::PublicRoom& r, bool& differs)
-{
-    const std::string mine = net::GameVersion();
-    differs = !r.version.empty() && r.version != mine;
-    return r.version.empty() ? std::string() : differs ? Tf("Host's version: {0}. Yours: {1}.", { r.version, mine }) :
-        Tf("Host's version: {0}.", { r.version });
-}
-
 void PublicHeader(uint8_t* handler)
 {
     float x, y;
@@ -1207,10 +1198,9 @@ void PublicRow(uint8_t* handler, int row, bool focused)
     }
     if (focused) {
         HelpLine(handler, 1 + kPubRows, 0, RoomHelp(*r));
-        bool differs;
-        const std::string version = RoomVersion(*r, differs);
-        if (!version.empty())
-            HelpLine(handler, 1 + kPubRows, 1, version, differs ? kTextWhite : kTextBlue);
+        if (!r->version.empty()) // the host's version of HighGround, in white when it is another than this one's
+            HelpLine(handler, 1 + kPubRows, 0.7f, // (clear of the footer's edge, under eight rows)
+                Tf("Host's version: {0}.", { r->version }), r->version != net::GameVersion() ? kTextWhite : kTextBlue);
     }
 }
 
