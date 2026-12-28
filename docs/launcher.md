@@ -88,13 +88,9 @@ and what a mod says about itself is shown as its author wrote it.
 ## Version and updates
 
 The version is at the foot of the menu. **Check for update** asks GitHub for the project's latest release and
-compares; when there is a newer one, the button opens its page. The launcher checks and downloads nothing unless you
+compares; when there is a newer one, the button opens its page. Nothing is checked or downloaded unless you
 press it. Started from [RecompLauncher](install.md#recomplauncher), which installs the updates itself, the launcher
 says so instead of showing the button.
-
-Online play needs the latest release. When there is a newer one, the game says so on its **Online** menu, which stays
-closed until you update. The game asks GitHub only when the cursor is on **Online**, or when you join a room from the
-launcher or a link. Without an answer, online play opens as usual.
 
 ## Mods
 

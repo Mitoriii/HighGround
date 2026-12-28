@@ -46,7 +46,6 @@
 #include "game/versus.h"
 #include "input/controls.h"
 #include "kernel/kernel.h"
-#include "launcher/update.h"
 #include "net/lobby.h"
 #include "net/session.h"
 #include "net/transport.h"
@@ -2941,31 +2940,12 @@ bool SaveNeeded(uint8_t* handler)
     return true;
 }
 
-// Online play also needs the latest release (a host refuses another version than its own): GitHub is asked as the cursor
-// comes to the Online row. Without an answer (no connection, GitHub out of reach) nothing is held back.
-constexpr const char* kUpdateFirst = N_("An update is available. Install it to play online.");
-constexpr ULONGLONG kUpdateWaitMs = 4000; // a join asked at the start waits that long for the answer
-
-// The same choice with an update out: the message (true: nothing is to open).
-bool UpdateNeeded(uint8_t* handler)
-{
-    if (!Idle(net::OnlineStatus()))
-        return false;
-    launcher::WantLatestRelease();
-    if (launcher::LatestReleaseState() != launcher::Update::Newer)
-        return false;
-    LOG_INFO("Online menu: an update is out: nothing opened");
-    HandlerSound(handler, kChosenSound);
-    ShowNotice(handler, T(kUpdateFirst));
-    return true;
-}
-
 char __fastcall MainButtonEvent(uint8_t* handler, void*, int event, int value)
 {
     if (NoticeTakes(event, value)) // the main menu's rows: a notice over it closes first
         return 1;
-    // the Online row without the latest release or a saved game: its submenu stays closed
-    if (event == kChosen && ItemKey(handler) == MenuKey(kRowName) && (UpdateNeeded(handler) || SaveNeeded(handler)))
+    // the Online row without a saved game: its submenu stays closed
+    if (event == kChosen && ItemKey(handler) == MenuKey(kRowName) && SaveNeeded(handler))
         return 1;
     return reinterpret_cast<ItemEventFn>(uintptr_t(g_PrevMainButtonEvent))(handler, nullptr, event, value);
 }
@@ -2978,9 +2958,9 @@ char __fastcall SwitchEvent(uint8_t* handler, void*, int event, int value)
     // when it is left), after what each needs first.
     if (event == kChosen) {
         const uint32_t key = ItemKey(handler);
-        // (the Online row asks already: here for GitHub's answer come since, or a saved game deleted)
+        // (the Online row asks for a saved game already: here for one deleted since the submenu opened)
         if ((key == MenuKey("mmonlinehost") || key == MenuKey("mmonlinejoin") || key == MenuKey("mmonlinepublic")) &&
-            (UpdateNeeded(handler) || SaveNeeded(handler)))
+            SaveNeeded(handler))
             return 1;
         if (key == MenuKey("mmonlinehost")) {
             LOG_INFO("Online menu: Host Game's settings");
@@ -3032,17 +3012,8 @@ void StartJoinAtMenu(uint8_t* handler)
             g_StartMenuAt = now;
         if (now - g_StartMenuAt < 1000)
             return;
-        launcher::WantLatestRelease();
-        const launcher::Update update = launcher::LatestReleaseState();
-        if (update == launcher::Update::Asking && now - g_StartMenuAt < kUpdateWaitMs)
-            return;
         const std::string code = g_StartJoin;
         EndStartJoin();
-        if (update == launcher::Update::Newer) {
-            LOG_INFO("Online menu: an update is out: the room is not joined");
-            ShowNotice(handler, T(kUpdateFirst));
-            return;
-        }
         if (!SaveCount()) {
             LOG_INFO("Online menu: no saved game: the room is not joined");
             ShowNotice(handler, T(kSaveFirst));
@@ -3079,8 +3050,6 @@ char __fastcall MainButtonDraw(uint8_t* handler, void*, uint32_t value)
         (LastShellScreen() == MenuKey(kScreenNames[kOnline]) || LastShellScreen() == 0);
     if (onlineRow)
         g_MainMenuAt = GetTickCount64();
-    if (onlineRow && Focused(handler))
-        launcher::WantLatestRelease();
     if ((g_StartJoinWatch || !g_StartJoin.empty()) && onlineRow)
         StartJoinAtMenu(handler);
     if (g_LostPopup && onlineRow) {
