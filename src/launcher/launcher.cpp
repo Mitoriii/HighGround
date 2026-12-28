@@ -26,6 +26,7 @@
 #include "launcher/lang.h"
 #include "launcher/net.h"
 #include "launcher/ui.h"
+#include "launcher/update.h"
 #include "version.h"
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
@@ -385,34 +386,13 @@ void LoadFonts()
 
 // --- Updates ------------------------------------------------------------------------------------------------
 
-// The latest release on GitHub, asked for by the "Check for update" button.
-const wchar_t* const kLatestRelease = L"https://api.github.com/repos/Mitoriii/HighGround/releases/latest";
+// The latest release, asked for by the "Check for update" button (launcher/update.h), and its page.
 const wchar_t* const kReleasesPage = L"https://github.com/Mitoriii/HighGround/releases/latest";
 
-enum class Update { NotAsked, Asking, Same, Newer, Other, None, Failed };
 std::atomic<Update> g_Update = Update::NotAsked;
 std::string g_LatestTag; // written by the worker before g_Update leaves Asking
 std::thread g_UpdateWorker;
 Transfer g_UpdateTransfer;
-
-// "v1.2.3" or "1.2-4-gabcdef" as numbers; false for a build without a release tag (a bare commit).
-bool VersionNumbers(const char* text, int numbers[3])
-{
-    if (*text == 'v' || *text == 'V')
-        ++text;
-    numbers[0] = numbers[1] = numbers[2] = 0;
-    int count = 0;
-    while (count < 3 && *text >= '0' && *text <= '9') {
-        char* end = nullptr;
-        numbers[count++] = int(std::strtol(text, &end, 10));
-        text = end;
-        if (count < 3 && *text == '.' && text[1] >= '0' && text[1] <= '9')
-            ++text;
-        else
-            break;
-    }
-    return count >= 2 && (*text == 0 || *text == '-' || *text == '+');
-}
 
 void AskForUpdate()
 {
@@ -422,29 +402,8 @@ void AskForUpdate()
     g_UpdateTransfer.cancel = false;
     g_UpdateTransfer.status = 0;
     g_UpdateWorker = std::thread([] {
-        std::vector<uint8_t> body;
-        std::wstring error;
-        Update result = Update::Failed;
         std::string tag;
-        if (Download(kLatestRelease, body, 1 << 20, &g_UpdateTransfer, error)) {
-            Json json;
-            std::string problem;
-            if (ParseJson(std::string(body.begin(), body.end()), json, problem))
-                tag = json.Text("tag_name");
-            // Only what a tag is made of is shown.
-            const bool plain = !tag.empty() && tag.size() <= 40 &&
-                tag.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_+") == std::string::npos;
-            int latest[3] = {}, mine[3] = {};
-            if (!plain)
-                tag.clear();
-            else if (!VersionNumbers(tag.c_str(), latest) || !VersionNumbers(SWROTS_VERSION, mine))
-                result = Update::Other;
-            else
-                result = std::lexicographical_compare(mine, mine + 3, latest, latest + 3) ? Update::Newer : Update::Same;
-        } else if (g_UpdateTransfer.status == 404) {
-            result = Update::None; // the project has no release yet
-        }
-        LOG_INFO("Update check: this is %s, the latest release is %s", SWROTS_VERSION, tag.empty() ? "unknown" : tag.c_str());
+        const Update result = AskLatestRelease(tag, &g_UpdateTransfer);
         g_LatestTag = tag;
         g_Update = result;
     });

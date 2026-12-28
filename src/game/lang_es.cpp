@@ -47,6 +47,7 @@ const Translation kSpanish[] = {
     { "Paste", "Pegar" },
     { "Choose your save to join the room", "Elige tu partida guardada para unirte a la sala" },
     { "Create a save in the game first to play online.", "Para jugar en línea, crea antes una partida guardada en el juego." },
+    { "An update is available. Install it to play online.", "Hay una actualización disponible. Instálala para jugar en línea." },
     { "Done", "Hecho" },
     { "Enter your Name", "Introducir tu nombre" },
     { "Enter the Room Name", "Introducir nombre de la sala" },
