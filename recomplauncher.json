@@ -176,6 +176,15 @@
       "defaults": { "Display/DrawFps": "0" }
     },
     {
+      "id": "draw_timer", "label": "Show the mission's time", "group": "Game",
+      "help": "The mission's time in the top right corner, without the pauses.",
+      "choices": [
+        { "label": "Off", "set": { "Display/DrawTimer": "0" } },
+        { "label": "On", "set": { "Display/DrawTimer": "1" } }
+      ],
+      "defaults": { "Display/DrawTimer": "0" }
+    },
+    {
       "id": "language", "label": "Game language", "group": "Game",
       "help": "Choose one your disc has. The European disc has English, Spanish and Italian, the French and German ones only their own.",
       "choices": [

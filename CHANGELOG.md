@@ -5,23 +5,33 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-28
+
+Join a room from a web link, new console commands, keys that run a command, three new achievements, and a fix for a
+rare crash.
+
+**Playing online? Both players need this version:** 0.4.0 and 0.4.1 cannot play together.
+
 ### Online play
 
-- **Without a save, Online does not open:** the main menu says at once to create a save in the game first, instead of
-  showing the online menu and refusing each of its entries.
-- **Join a room from a web link:** a link such as `highground://join/<room code>` opens the launcher, which asks before it
-  takes you into the room. Start the launcher once with the game installed, so that Windows knows these links.
-- **The console slides** down when it opens and back up when it closes, as in Jedi Outcast.
+- **Join a room from a link,** on a web page or in a Discord message (`highground://join/<room code>`). The launcher opens
+  and asks before it takes you into the room. Open the launcher once with the game installed, so that Windows knows
+  these links.
+- **Online asks for a save right away:** without one, the main menu tells you to create a save in the game first,
+  instead of opening the online menu and refusing each of its entries.
 
 ### Achievements
 
-- **Three new achievements in RecompLauncher**: complete a cooperative mission online, win a duel online, and win a
-  duel between two players on one PC.
+- **Three new achievements in RecompLauncher:** complete a cooperative mission online, win a duel online, and win a
+  duel between two players on one PC. They show once RecompLauncher has the game's new list.
+- **Judge Me by My Size, Do You?** no longer counts online for the player who lost the round.
 
 ### Console
 
-Commands of Jedi Outcast and Jedi Academy ([the console's page](https://github.com/Mitoriii/HighGround/blob/main/docs/debug-menu.md#console)
-has them all):
+- **The console slides** down when it opens and back up when it closes, as in Jedi Outcast.
+
+New commands from Jedi Outcast and Jedi Academy
+([the console's page](https://github.com/Mitoriii/HighGround/blob/main/docs/debug-menu.md#console) has them all):
 
 - **`/bind` makes a key run a command,** for example `/bind F6 say Well played!`; `/unbind` and `/bindlist` go with it.
 - **`/exec` runs a file of commands,** and `autoexec.cfg`, next to `swrots.exe`, is run each time the game starts.
