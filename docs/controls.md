@@ -78,6 +78,13 @@ they are under the objectives. `/cg_draw2D 0` does not hide them. `/say <message
 
 `Chat=` in `controls.ini`, or the launcher's Controls page, changes the key (a keyboard key, not a mouse button).
 
+## Picking a Force target
+
+The right stick does not lock the camera on an enemy: it picks who your Force powers go to. Push it, during a fight,
+towards an enemy as you see them on the screen. The enemy best placed that way gets a **blue glow**, and your
+Force powers go to them. Keep pushing, or push another way, to change; the choice lasts about 5 seconds after you let go,
+or until the enemy dies, goes too far away or leaves the screen. Nothing is picked during a cutscene.
+
 ## Button prompts
 
 The buttons the game shows (menu footers, tips, the HUD's prompts, the pause screen's combat chart) follow the
