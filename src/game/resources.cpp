@@ -446,7 +446,7 @@ void WriteGeneratedFile(const std::string& lowerName, const std::vector<uint8_t>
     std::wstring path = g_GeneratedDir + L"\\";
     for (char c : lowerName)
         path += wchar_t(static_cast<unsigned char>(c));
-    for (size_t i = g_GeneratedDir.size() + 1; (i = path.find(L'\\', i)) != std::wstring::npos; ++i)
+    for (size_t i = g_GeneratedDir.size(); (i = path.find(L'\\', i)) != std::wstring::npos; ++i)
         CreateDirectoryW(path.substr(0, i).c_str(), nullptr);
     HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     DWORD written = 0;
