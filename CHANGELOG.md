@@ -7,6 +7,7 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 - **Join a room from a web link:** a link such as `highground://join/<room code>` opens the launcher, which asks before it
   takes you into the room. Start the launcher once with the game installed, so that Windows knows these links.
+- **The console slides** down when it opens and back up when it closes, as in Jedi Outcast.
 
 ## [0.4.0] - 2026-12-28
 

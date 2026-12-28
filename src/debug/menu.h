@@ -16,6 +16,8 @@ namespace swrots::debug {
 
 // Whether it is open: it then has the keyboard and the mouse.
 bool MenuOpen();
+// Game thread: whether it is in the picture, open or still sliding back up.
+bool MenuShown();
 // Closes the console (any thread): what a command shows is in the game (/connect).
 void CloseConsole();
 // True when something is drawn over the game's picture with the menu closed (online play's notices):

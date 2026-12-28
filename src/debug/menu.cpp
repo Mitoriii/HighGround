@@ -43,6 +43,7 @@ bool g_SwallowChar = false; // window thread: the character the console's key ty
 std::atomic<bool> g_ConsoleOpen = false;
 constexpr UINT kConsoleScanCode = 0x29;
 float g_ConsoleDrop = 0.0f; // game thread: how far it has come down (0-1)
+constexpr float kConsoleSlideSeconds = 0.25f;
 int g_Scale = 0;            // the overlay's whole-number scale (UpdateScale)
 bool g_Ready = false;       // ImGui backends initialized (game thread)
 bool g_JustOpened = false;  // game thread: focus the console input
@@ -220,17 +221,27 @@ void DrawSuggestions(const ImVec2& at, float width, float scale)
     }
 }
 
-// The console, as Jedi Outcast's: it comes down over the top half of the picture, the lines above, the
-// input line under them, a coloured line closing it.
-void BuildConsole()
+// Moves the console towards its place, open or closed; turned round halfway, it goes back from where it is.
+void SlideConsole(bool open)
+{
+    // ImGui's time since its last frame: when nothing was drawn before the console opened, that is all the time
+    // since then, which would bring it down at once.
+    const float step = std::min(ImGui::GetIO().DeltaTime, 0.05f) / kConsoleSlideSeconds;
+    g_ConsoleDrop = std::clamp(g_ConsoleDrop + (open ? step : -step), 0.0f, 1.0f);
+}
+
+// The console, as Jedi Outcast's: it slides down over the top half of the picture, the lines above, the
+// input line under them, a coloured line closing it, and slides back up once closed (`open` false: it then
+// takes no input, the game has it back).
+void BuildConsole(bool open)
 {
     UpdateLog();
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
-    g_ConsoleDrop = std::min(1.0f, g_ConsoleDrop + ImGui::GetIO().DeltaTime * 5.0f);
     const float scale = float(std::max(1, g_Scale));
-    const float height = std::floor(viewport->WorkSize.y * 0.5f * g_ConsoleDrop);
-    ImGui::SetNextWindowPos(viewport->WorkPos);
-    ImGui::SetNextWindowSize(ImVec2(viewport->WorkSize.x, std::max(height, ImGui::GetFrameHeight() * 2.0f)));
+    const float height = std::max(std::floor(viewport->WorkSize.y * 0.5f), ImGui::GetFrameHeight() * 2.0f);
+    const float eased = g_ConsoleDrop * g_ConsoleDrop * (3.0f - 2.0f * g_ConsoleDrop); // starts and stops gently
+    ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x, viewport->WorkPos.y - std::floor(height * (1.0f - eased))));
+    ImGui::SetNextWindowSize(ImVec2(viewport->WorkSize.x, height));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f * scale, 4.0f * scale));
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
@@ -239,7 +250,7 @@ void BuildConsole()
     ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
     if (ImGui::Begin("##console", nullptr,
             ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-                ImGuiWindowFlags_NoBringToFrontOnFocus)) {
+                ImGuiWindowFlags_NoBringToFrontOnFocus | (open ? 0 : ImGuiWindowFlags_NoInputs))) {
         const float line = ImGui::GetFrameHeightWithSpacing();
         if (ImGui::BeginChild("log", ImVec2(0, -line - 3.0f * scale), ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar)) {
             ImGuiListClipper clipper;
@@ -273,7 +284,7 @@ void BuildConsole()
         ImGui::SameLine(0, 2.0f * scale);
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - versionWidth - 12.0f * scale);
         // The console keeps the keyboard.
-        if (g_JustOpened || !ImGui::IsAnyItemActive())
+        if (open && (g_JustOpened || !ImGui::IsAnyItemActive()))
             ImGui::SetKeyboardFocusHere();
         if (ImGui::InputText("##input", g_Input, sizeof(g_Input),
                 ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackHistory |
@@ -394,6 +405,7 @@ void UpdateScale()
 } // namespace
 
 bool MenuOpen() { return g_ConsoleOpen; }
+bool MenuShown() { return g_ConsoleOpen || g_ConsoleDrop > 0.0f; }
 void CloseConsole() { g_ConsoleOpen = false; }
 
 bool MenuWindowMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, LRESULT* result)
@@ -477,24 +489,30 @@ bool OverlayShown()
 
 void RenderMenu()
 {
-    if (!g_ConsoleOpen)
-        g_ConsoleDrop = 0.0f;
     // With the menu and the console closed, only for the overlay: no window of ImGui's own is made then, so it takes
     // no input (the window's messages are queued only while one of them is open).
-    if (!g_Ready || (!MenuOpen() && !OverlayShown()))
+    if (!g_Ready || (!MenuShown() && !OverlayShown()))
         return;
     if (g_OpenedSinceLastFrame.exchange(false)) {
         g_JustOpened = true;
         ImGui::GetIO().ClearInputKeys(); // keys released while the console was closed
     }
+    const bool open = g_ConsoleOpen;
 
     std::vector<QueuedMessage> messages;
     {
         std::lock_guard<std::mutex> lock(g_MessageLock);
         messages.swap(g_Messages);
     }
-    for (const QueuedMessage& m : messages)
-        ImGui_ImplWin32_WndProcHandler(m.hwnd, m.msg, m.wParam, m.lParam);
+    if (open) {
+        for (const QueuedMessage& m : messages)
+            ImGui_ImplWin32_WndProcHandler(m.hwnd, m.msg, m.wParam, m.lParam);
+    } else {
+        // closed, it hears of no key being released: one still held would repeat while it slides up
+        ImGui::GetIO().ClearEventsQueue();
+        ImGui::GetIO().ClearInputKeys();
+        ImGui::GetIO().ClearInputMouse();
+    }
 
     UpdateScale();
     ImGui_ImplDX9_NewFrame();
@@ -504,8 +522,9 @@ void RenderMenu()
         io.DisplaySize = PictureSize();
     ImGui::NewFrame();
     DrawOnlineHud();
-    if (g_ConsoleOpen)
-        BuildConsole();
+    SlideConsole(open);
+    if (g_ConsoleDrop > 0.0f)
+        BuildConsole(open);
     g_JustOpened = false;
     ImGui::Render();
     ImGui_ImplDX9_RenderDrawData(ImGui::GetDrawData());
