@@ -1631,7 +1631,8 @@ void ShowRoomNotice(uint8_t* handler, const char* popupName = "DefaultPopup")
 // The room's footer: Ready's prompt (X: the room's screen has it after Select, ReadyPrompt) says what X does now
 // (Ready, or Not Ready once ready): its text item pointed at the port's text, as the title. X itself is read from
 // the pad as the room is drawn (a press, not a hold): Ready or not, once both games are in the room.
-constexpr int kReadySound = 0x0B, kRefusedSound = 0x10, kSoundSlotAll = 11; // the shell's sounds (the handlers' slot 11)
+constexpr int kChosenSound = 1, kReadySound = 0x0B, kRefusedSound = 0x10; // the shell's sounds
+constexpr int kSoundSlotAll = 11; // the handlers' slot that plays them
 // X's presses on a screen whose footer has it, read as the screen is drawn (one already held as it comes is not one).
 struct XButton {
     ULONGLONG seenAt = 0;
@@ -2877,13 +2878,6 @@ static GAME_VA(kMainButtonDraw, 0x002CC550);
 uint32_t g_PrevSwitchEvent = kSwitchEvent, g_PrevMainButtonDraw = kMainButtonDraw; // the slots as they were
 uint32_t g_PrevMainButtonEvent = 0;
 
-char __fastcall MainButtonEvent(uint8_t* handler, void*, int event, int value)
-{
-    if (NoticeTakes(event, value)) // the main menu's rows: a notice over it closes first
-        return 1;
-    return reinterpret_cast<ItemEventFn>(uintptr_t(g_PrevMainButtonEvent))(handler, nullptr, event, value);
-}
-
 uint32_t ItemKey(uint8_t* handler)
 {
     const uint8_t* item = handler ? *reinterpret_cast<uint8_t* const*>(handler + 8) : nullptr;
@@ -2931,6 +2925,27 @@ int SaveCount()
     return g_StartSave.empty() ? int(ListSavedGames(kernel::SaveDrivePath()).size()) : 1;
 }
 
+// A choice of the main menu's that leads to online play, without a saved game: the message (true: nothing is to open).
+bool SaveNeeded(uint8_t* handler)
+{
+    if (!Idle(net::OnlineStatus()) || SaveCount())
+        return false;
+    LOG_INFO("Online menu: no saved game: nothing opened");
+    HandlerSound(handler, kChosenSound);
+    ShowNotice(handler, T(kSaveFirst));
+    return true;
+}
+
+char __fastcall MainButtonEvent(uint8_t* handler, void*, int event, int value)
+{
+    if (NoticeTakes(event, value)) // the main menu's rows: a notice over it closes first
+        return 1;
+    // the Online row without a saved game: its submenu stays closed
+    if (event == kChosen && ItemKey(handler) == MenuKey(kRowName) && SaveNeeded(handler))
+        return 1;
+    return reinterpret_cast<ItemEventFn>(uintptr_t(g_PrevMainButtonEvent))(handler, nullptr, event, value);
+}
+
 char __fastcall SwitchEvent(uint8_t* handler, void*, int event, int value)
 {
     if (NoticeTakes(event, value))
@@ -2939,12 +2954,10 @@ char __fastcall SwitchEvent(uint8_t* handler, void*, int event, int value)
     // when it is left), after what each needs first.
     if (event == kChosen) {
         const uint32_t key = ItemKey(handler);
+        // (the Online row asks for a saved game already: here for one deleted since the submenu opened)
         if ((key == MenuKey("mmonlinehost") || key == MenuKey("mmonlinejoin") || key == MenuKey("mmonlinepublic")) &&
-            Idle(net::OnlineStatus()) && !SaveCount()) {
-            LOG_INFO("Online menu: no saved game: nothing opened");
-            ShowNotice(handler, T(kSaveFirst));
+            SaveNeeded(handler))
             return 1;
-        }
         if (key == MenuKey("mmonlinehost")) {
             LOG_INFO("Online menu: Host Game's settings");
             OpenHostForm();

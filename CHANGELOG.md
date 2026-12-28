@@ -5,6 +5,11 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ## [Unreleased]
 
+### Online play
+
+- **Without a save, Online does not open:** the main menu says at once to create a save in the game first, instead of
+  showing the online menu and refusing each of its entries.
+
 ## [0.4.0] - 2026-12-28
 
 Play online with a friend, the German version of the game, surround sound, story movies you can skip, the
