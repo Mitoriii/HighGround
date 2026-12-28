@@ -78,6 +78,9 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ### Graphics
 
+- **The enemy picked with the right stick glows blue again.** The game puts a blue glow around the enemy the right
+  stick chose for your Force powers, and it was never drawn: the choice was made, but nothing showed it. See
+  [Picking a Force target](https://github.com/Mitoriii/HighGround/blob/main/docs/controls.md#picking-a-force-target).
 - **A boss's bars in one piece in true widescreen.** With the player's experience bar long enough (Anakin against
   Serra, for one), the end of the frame around the boss's bars was drawn apart from it, near the middle of the screen.
 - **Yoda's picture on the Versus select screen after a fresh install.** Green stripes were shown in place of his full

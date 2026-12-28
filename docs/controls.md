@@ -65,6 +65,13 @@ title (under New Game and Load Game). Both ask first, in the game's own Yes/No p
 To skip one of the story's movies, press Start, A or Enter. The first time a mission's movie plays, the game asks first:
 left or right to choose, A or Enter to confirm, B to go on watching.
 
+## Picking a Force target
+
+The right stick does not lock the camera on an enemy: it picks who your Force powers go to. Push it, during a fight,
+towards an enemy as you see them on the screen. The enemy best placed that way gets a **blue glow**, and your
+Force powers go to them. Keep pushing, or push another way, to change; the choice lasts about 5 seconds after you let go,
+or until the enemy dies, goes too far away or leaves the screen. Nothing is picked during a cutscene.
+
 ## Button prompts
 
 The buttons the game shows (menu footers, tips, the HUD's prompts, the pause screen's combat chart) follow the
