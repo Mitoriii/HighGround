@@ -39,6 +39,7 @@
 #include "game/frontend.h"
 #include "game/onlinemenu.h"
 #include "game/menus.h"
+#include "game/controllerscreen.h"
 #include "game/prompts.h"
 #include "game/pausemenu.h"
 #include "game/quitmenu.h"
@@ -204,10 +205,13 @@ static void StartGame(const void* launchData)
     game::InstallAnimationAliases();
     game::InstallCharacters();
     game::InstallMenus();
-    // The keyboard's button prompts load their own pictures through the game (its allocations and file reads): not in
-    // a netplay match, where the game must run the same on both PCs (one may play with the keyboard, the other not).
-    if (!kernel::SchedActive())
+    // The button prompts and the Controller screen load their own pictures through the game (its allocations and file
+    // reads): not in a netplay match, where the game must run the same on both PCs (one may play with the keyboard, the
+    // other not).
+    if (!kernel::SchedActive()) {
         game::InstallPrompts(cache);
+        game::InstallControllerScreen();
+    }
     game::InstallCustomMaps(mods);
     game::InstallDevMap(g_Boot.paths.gameData, mods);
     game::InstallFrontEnd();

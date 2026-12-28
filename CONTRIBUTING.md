@@ -8,7 +8,8 @@ way around the code and the game.
 - **No game content in the repository.** Never commit files from the game disc, extracted assets,
   dumps, or code copied or decompiled from the game's executable. Addresses, offsets, structure
   layouts and descriptions of how the game works are fine: they are facts about the executable,
-  not its content. Tools that work on the user's own copy of the game are fine too.
+  not its content. Tools that work on the user's own copy of the game are fine too. The one exception,
+  the maintainer's decision, is the PlayStation 2 game's fourteen button pictures (`src/game/ps2_buttons.inc`).
 - **Facts come from the game's own executable.** When naming or describing something, trust what the
   executable itself says (its strings, class names returned by `GetTypeName`, source paths, config
   keys) over guesses and old notes. Names borrowed from related games (Indiana Jones and the

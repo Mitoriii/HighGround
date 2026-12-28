@@ -49,6 +49,7 @@ are part of Windows. They are not included in this repository or its releases.
 ## The game
 
 *Star Wars: Episode III - Revenge of the Sith* is (c) Lucasfilm Entertainment Company Ltd. and was
-developed by The Collective and published by LucasArts. No part of the game is included in this
-project. Star Wars and related names are trademarks of Lucasfilm Ltd. This project is not affiliated
+developed by The Collective and published by LucasArts. The only part of the game included in this
+project is fourteen 32x32 button pictures from its PlayStation 2 version (`src/game/ps2_buttons.inc`), shown with a
+PlayStation controller; they remain their owners' and are not covered by this project's licence. Star Wars and related names are trademarks of Lucasfilm Ltd. This project is not affiliated
 with or endorsed by them.
