@@ -25,6 +25,8 @@ struct Ui {
     bool play = false;    // start the game and close
     std::string join;     // with it: the room to join (its code's 15 characters), empty for a plain start
     std::wstring save;    // and the saved game to join it with (its folder's name), when there are several
+    bool link = false;    // a room's web link was opened: the Online page asks about it when nothing else is asked
+    std::string linkCode; // its room code, empty when the link is not a right one
     bool closing = false; // the window was asked to close
     bool locked = false;  // an installation is running: no other page until it ends
 };

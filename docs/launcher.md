@@ -39,6 +39,18 @@ then open the room again (its code is made anew). Both PCs also need the same ve
 then stops at their list, for you to choose; `--save=<folder>` chooses one, by its folder's name in
 `saves\UDATA\4c410017` (12 letters and digits).
 
+### Room links
+
+A web page or a Discord message can link to a room: `highground://join/<room code>`, the code's 15 characters in capitals,
+without the dashes. The link opens the launcher (or the one already open), which shows the code and asks; **Join** then
+does the same as on the page. It never joins by itself. If the game is already open, close it first. A link that is
+anything else than a room code is refused.
+
+Windows learns to open these links with your `swrots.exe` when its launcher starts with the game installed, or when it
+installs the game (for your Windows account only: `HKEY_CURRENT_USER\Software\Classes\highground`). With several copies of
+HighGround, the last launcher started opens them. **Uninstall** removes this. If you only ever start the game with
+`--play`, or from RecompLauncher, open the launcher once.
+
 ## Settings
 
 Everything in [`settings.ini`](settings.md) (window, picture, graphics, frame rate, the game's language, button

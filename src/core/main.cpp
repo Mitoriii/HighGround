@@ -14,6 +14,7 @@
 #include "core/crash.h"
 #include "core/icon.h"
 #include "core/install.h"
+#include "core/joinlink.h"
 #include "launcher/launcher.h"
 #include "core/log.h"
 #include "core/patch.h"
@@ -274,11 +275,19 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
     std::wstring joinCode;
     // The saved game to join it with: `--save=<its folder's name>` (the launcher asks when there are several).
     std::wstring joinSave;
+    // A room's web link, `--link <link>` (core/joinlink.h): always to the launcher, which asks the player first. The link
+    // comes from the web and could hold quotes that make more arguments of it: with --link, nothing else on the command
+    // line counts, and a link that is not exactly one argument is a wrong one.
+    bool link = false;
+    std::string linkCode;
     bool prepare = false, play = false;
     {
         int argc = 0;
         LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-        for (int i = 1; argv && i < argc; ++i) {
+        link = argv && argc > 1 && wcscmp(argv[1], L"--link") == 0;
+        if (link && argc == 3)
+            linkCode = LinkRoomCode(argv[2]);
+        for (int i = 1; argv && !link && i < argc; ++i) {
             if (wcscmp(argv[i], L"--install") == 0 && i + 1 < argc)
                 installImage = argv[++i];
             else if (wcsncmp(argv[i], L"--install=", 10) == 0)
@@ -296,6 +305,8 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
         }
         LocalFree(argv);
     }
+    if (link && GiveLinkToLauncher(linkCode)) // already open: it asks there
+        ExitProcess(0);
     // `--prepare`: the first-run setup without a window or questions, for launchers (RecompLauncher's setup
     // step): installs GameData\ from the image and exits, without starting the game. Its own log, so the
     // game's swrots.log and swrots.previous.log are kept.
@@ -312,7 +323,7 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
     bool console = GetPrivateProfileIntW(L"Debug", L"Console", 0, ini.c_str()) != 0;
     const std::wstring logDir = exeDir + L"\\logs";
     CreateDirectoryW(logDir.c_str(), nullptr);
-    const bool relaunch = wcsstr(GetCommandLineW(), L"--relaunch") != nullptr;
+    const bool relaunch = !link && wcsstr(GetCommandLineW(), L"--relaunch") != nullptr;
     const std::wstring gameData = exeDir + L"\\GameData";
 
     // The launcher first (Play / Install, Settings, Mods), unless the game is asked for directly:
@@ -327,7 +338,9 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
         input::LoadControls(exeDir + L"\\controls.ini");
         std::string join;
         std::wstring save;
-        if (!RunLauncher(exeDir, installImage, join, save))
+        if (GameInstalled(gameData))
+            RegisterJoinLinks();
+        if (!RunLauncher(exeDir, installImage, link ? &linkCode : nullptr, join, save))
             ExitProcess(0);
         LogFlush();
         wchar_t exe[MAX_PATH];
@@ -358,12 +371,9 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
     wchar_t instance[64] = {};
     GetEnvironmentVariableW(L"SWROTS_INSTANCE", instance, 64);
     {
-        std::wstring key = exeDir;
-        for (wchar_t& c : key)
-            c = c == L'\\' || c == L':' ? L'_' : wchar_t(towlower(c));
-        for (int n = 1; n <= 8; ++n) {
+        for (int n = 1; n <= kMostGames; ++n) {
             const std::wstring name = instance[0] ? std::wstring(instance) : (n == 1 ? std::wstring() : std::to_wstring(n));
-            HANDLE mutex = CreateMutexW(nullptr, TRUE, (L"Local\\HighGround-" + key + L"-" + name).c_str());
+            HANDLE mutex = CreateMutexW(nullptr, TRUE, GameMutexName(exeDir, name).c_str());
             const bool taken = mutex && GetLastError() == ERROR_ALREADY_EXISTS;
             if (!taken || instance[0]) { // kept for the process's life
                 if (!instance[0] && !name.empty()) {
