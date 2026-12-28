@@ -43,6 +43,7 @@
 #include "game/prompts.h"
 #include "game/pausemenu.h"
 #include "game/quitmenu.h"
+#include "game/skipmovie.h"
 #include "game/game.h"
 #include "game/resources.h"
 #include "game/roster.h"
@@ -216,6 +217,7 @@ static void StartGame(const void* launchData)
     game::InstallDevMap(g_Boot.paths.gameData, mods);
     game::InstallFrontEnd();
     game::InstallQuitMenu();
+    game::InstallSkipMovie();
     game::InstallCharactersScreen();
     game::InstallPauseMenu(&debug::CharactersMenuOffered);
     game::InstallAchievements(g_Boot.paths.saves);

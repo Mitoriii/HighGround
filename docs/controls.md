@@ -63,6 +63,10 @@ quits).
 To quit without the keyboard, the main menu has **Quit Game** under Features, and so does the screen after the
 title (under New Game and Load Game). Both ask first, in the game's own Yes/No popup.
 
+To skip one of the story's movies, press Start, A or Enter. The first time a mission's movie plays, the game asks first:
+left or right to choose, A or Enter to confirm, B to go on watching. Online, it does not ask: the
+game's own rule stays, the same for both players.
+
 ## Online chat
 
 With the other player there (in the room, on the select screens, in a duel or a mission), **Y** opens a line in the top

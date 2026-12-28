@@ -326,7 +326,7 @@ class Checker:
                 return True
             tu = (s + 4 + struct.unpack_from("<i", self.um, s)[0]) & 0xFFFFFFFF
             tp = (ts + 4 + struct.unpack_from("<i", self.pm, ts)[0]) & 0xFFFFFFFF
-            if self.text[0] <= tu < self.text[1] and self.map(tu) == tp:
+            if 0x10000 <= tu < IMAGE_END and self.map(tu) == tp:  # the libraries' sections too
                 return True
         return False
 
