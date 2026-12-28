@@ -46,6 +46,14 @@
   },
   "settings": [
     {
+      "id": "play_opens", "label": "Play opens", "group": "Start", "in": "args",
+      "help": "HighGround's launcher has the mods and online play. Press Play there to start the game.",
+      "choices": [
+        { "label": "The game", "args": [] },
+        { "label": "HighGround's launcher", "args": ["--launcher"] }
+      ]
+    },
+    {
       "id": "window", "label": "Window", "group": "Display",
       "help": "Fullscreen is a borderless window covering the main monitor.",
       "choices": [

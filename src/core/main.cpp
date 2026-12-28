@@ -280,7 +280,7 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
     // line counts, and a link that is not exactly one argument is a wrong one.
     bool link = false;
     std::string linkCode;
-    bool prepare = false, play = false;
+    bool prepare = false, play = false, launcher = false;
     {
         int argc = 0;
         LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
@@ -296,6 +296,8 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
                 prepare = true;
             else if (wcscmp(argv[i], L"--play") == 0)
                 play = true;
+            else if (wcscmp(argv[i], L"--launcher") == 0)
+                launcher = true;
             else if (wcscmp(argv[i], L"--join") == 0 && i + 1 < argc)
                 joinCode = argv[++i];
             else if (wcsncmp(argv[i], L"--join=", 7) == 0)
@@ -328,10 +330,11 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
 
     // The launcher first (Play / Install, Settings, Mods), unless the game is asked for directly:
     // `swrots.exe --play` (shortcuts that skip the launcher, Steam, other launchers), or the game restarting
-    // itself. Without the game's files, --play has nothing to start: the launcher installs them. The game
+    // itself. Without the game's files, --play has nothing to start: the launcher installs them. `--launcher`
+    // opens it even with --play (RecompLauncher adds it after --play when the player chose so). The game
     // then runs in a process of its own, so the launcher leaves nothing in its address space; the
     // launcher keeps its own log, so the game's last two (a crash report) are untouched.
-    if (!relaunch && ((!play && joinCode.empty()) || !GameInstalled(gameData))) {
+    if (!relaunch && (launcher || (!play && joinCode.empty()) || !GameInstalled(gameData))) {
         LogInit((logDir + L"\\launcher.log").c_str(), console);
         LOG_INFO("HighGround %s launcher", SWROTS_VERSION);
         LoadSettings(ini);

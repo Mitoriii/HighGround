@@ -5,6 +5,11 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ## [Unreleased]
 
+### RecompLauncher
+
+- **Choose what Play opens:** the game, as before, or HighGround's own launcher with its mods and online play. The
+  setting is **Play opens**, on the game's page in RecompLauncher.
+
 ## [0.4.1] - 2026-12-28
 
 Join a room from a web link, new console commands, keys that run a command, three new achievements, and a fix for a
