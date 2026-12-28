@@ -1152,6 +1152,15 @@ std::string RoomHelp(const net::PublicRoom& r)
     return std::string(T("Versus duels.")) + " " + Tf("Arena: {0}.", { r.arena }); // (an arena played)
 }
 
+// The host's version of HighGround, and this PC's when it is another (the host refuses it then).
+std::string RoomVersion(const net::PublicRoom& r, bool& differs)
+{
+    const std::string mine = net::GameVersion();
+    differs = !r.version.empty() && r.version != mine;
+    return r.version.empty() ? std::string() : differs ? Tf("Host's version: {0}. Yours: {1}.", { r.version, mine }) :
+        Tf("Host's version: {0}.", { r.version });
+}
+
 void PublicHeader(uint8_t* handler)
 {
     float x, y;
@@ -1196,8 +1205,13 @@ void PublicRow(uint8_t* handler, int row, bool focused)
         MenuTextAt(handler, kPubColumns[i], y + kCellDown, FitText(cells[i], width, kCellScale), full ? kTextGrey :
             focused ? kTextFocus : i == 0 ? kTextWhite : kTextBlue, kCellScale);
     }
-    if (focused)
+    if (focused) {
         HelpLine(handler, 1 + kPubRows, 0, RoomHelp(*r));
+        bool differs;
+        const std::string version = RoomVersion(*r, differs);
+        if (!version.empty())
+            HelpLine(handler, 1 + kPubRows, 1, version, differs ? kTextWhite : kTextBlue);
+    }
 }
 
 // The room code: larger than the other values, for a player who reads it out.

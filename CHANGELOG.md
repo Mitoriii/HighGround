@@ -5,6 +5,11 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ## [Unreleased]
 
+### Online play
+
+- **See the host's version before you join:** the public rooms show it, in the game and in the launcher, and point out
+  one that is not yours. A host on 0.4.2 or earlier shows none.
+
 ### Settings
 
 - **Game language is simpler.** HighGround's launcher shows it only with the European disc, the only one with
