@@ -538,6 +538,8 @@ const Translation kFrench[] = {
     { "This room code is not right.", "Ce code de salon est incorrect." },
     { "The host's game shows it (Ctrl+V pastes).", "Le jeu de l'hôte l'affiche (Ctrl+V pour coller)." },
     { "Choose your save", "Choisissez votre sauvegarde" },
+    { "Create a save in the game first to play online.",
+      "Créez d'abord une sauvegarde dans le jeu pour jouer en ligne." },
     { "Which save do you want to use to join the room?",
       "Quelle sauvegarde voulez-vous utiliser pour rejoindre le salon ?" },
 };

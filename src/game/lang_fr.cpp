@@ -46,7 +46,7 @@ const Translation kFrench[] = {
     { "Not ready", "Pas prêt" },
     { "Paste", "Coller" },
     { "Choose your save to join the room", "Choisissez votre sauvegarde pour rejoindre le salon" },
-    { "Create your save to join the room", "Créez votre sauvegarde pour rejoindre le salon" },
+    { "Create a save in the game first to play online.", "Créez d'abord une sauvegarde dans le jeu pour jouer en ligne." },
     { "Done", "Terminé" },
     { "Enter your Name", "Entrer votre nom" },
     { "Enter the Room Name", "Entrer le nom du salon" },

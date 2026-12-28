@@ -528,6 +528,8 @@ const Translation kItalian[] = {
     { "This room code is not right.", "Questo codice stanza non è corretto." },
     { "The host's game shows it (Ctrl+V pastes).", "Lo mostra il gioco dell'host (Ctrl+V incolla)." },
     { "Choose your save", "Scegli il tuo salvataggio" },
+    { "Create a save in the game first to play online.",
+      "Per giocare online, crea prima un salvataggio nel gioco." },
     { "Which save do you want to use to join the room?",
       "Quale salvataggio vuoi usare per entrare nella stanza?" },
 };

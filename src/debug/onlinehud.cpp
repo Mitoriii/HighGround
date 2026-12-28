@@ -38,9 +38,11 @@ ImDrawList* g_Draw = nullptr;
 
 std::string Upper(std::string t)
 {
-    for (char& c : t)
-        if (c >= 'a' && c <= 'z')
-            c = char(c - 'a' + 'A');
+    for (size_t i = 0; i < t.size(); ++i) {
+        const uint8_t c = uint8_t(t[i]), before = i ? uint8_t(t[i - 1]) : uint8_t(0);
+        if ((c >= 'a' && c <= 'z') || (before == 0xC3 && c >= 0xA0 && c <= 0xBE && c != 0xB7)) // (UTF-8: a grave to thorn)
+            t[i] = char(c - 0x20);
+    }
     return t;
 }
 

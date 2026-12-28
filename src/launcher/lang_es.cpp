@@ -526,6 +526,8 @@ const Translation kSpanish[] = {
     { "This room code is not right.", "Este código de sala no es correcto." },
     { "The host's game shows it (Ctrl+V pastes).", "Lo muestra el juego del anfitrión (Ctrl+V pega)." },
     { "Choose your save", "Elige tu partida guardada" },
+    { "Create a save in the game first to play online.",
+      "Para jugar en línea, crea antes una partida guardada en el juego." },
     { "Which save do you want to use to join the room?",
       "¿Con qué partida guardada quieres unirte a la sala?" },
 };

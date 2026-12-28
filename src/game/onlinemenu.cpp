@@ -2921,6 +2921,16 @@ void __fastcall PopupNo(uint8_t* handler, void*)
     reinterpret_cast<void(__fastcall*)(uint8_t*, void*)>(uintptr_t(kControlNo))(handler, nullptr);
 }
 
+// Online play needs a saved game: the message in its place.
+constexpr const char* kSaveFirst = N_("Create a save in the game first to play online.");
+std::wstring g_StartSave;           // the saved game chosen for it (empty: none)
+const char* g_StartHint = nullptr;  // the player's own choice is waited for
+
+int SaveCount()
+{
+    return g_StartSave.empty() ? int(ListSavedGames(kernel::SaveDrivePath()).size()) : 1;
+}
+
 char __fastcall SwitchEvent(uint8_t* handler, void*, int event, int value)
 {
     if (NoticeTakes(event, value))
@@ -2929,6 +2939,12 @@ char __fastcall SwitchEvent(uint8_t* handler, void*, int event, int value)
     // when it is left), after what each needs first.
     if (event == kChosen) {
         const uint32_t key = ItemKey(handler);
+        if ((key == MenuKey("mmonlinehost") || key == MenuKey("mmonlinejoin") || key == MenuKey("mmonlinepublic")) &&
+            Idle(net::OnlineStatus()) && !SaveCount()) {
+            LOG_INFO("Online menu: no saved game: nothing opened");
+            ShowNotice(handler, T(kSaveFirst));
+            return 1;
+        }
         if (key == MenuKey("mmonlinehost")) {
             LOG_INFO("Online menu: Host Game's settings");
             OpenHostForm();
@@ -2961,14 +2977,6 @@ uint32_t g_StartPressScreen = 0;
 ULONGLONG g_StartPressAt = 0, g_StartMenuAt = 0;
 ULONGLONG g_MainMenuAt = 0;         // the main menu last drawn
 
-std::wstring g_StartSave;           // the saved game chosen for it (empty: none)
-const char* g_StartHint = nullptr;  // the player's own choice is waited for
-
-int SaveCount()
-{
-    return g_StartSave.empty() ? int(ListSavedGames(kernel::SaveDrivePath()).size()) : 1;
-}
-
 // The join is asked, or given up: the player's saved games are all there again.
 void EndStartJoin()
 {
@@ -2989,6 +2997,11 @@ void StartJoinAtMenu(uint8_t* handler)
             return;
         const std::string code = g_StartJoin;
         EndStartJoin();
+        if (!SaveCount()) {
+            LOG_INFO("Online menu: no saved game: the room is not joined");
+            ShowNotice(handler, T(kSaveFirst));
+            return;
+        }
         net::Endpoint a, b;
         if (!net::ReadRoomCode(code, 0, a, b)) {
             LOG_INFO("Online menu: the room code to join at the start is not right");
@@ -3142,7 +3155,7 @@ void OnlineJoinAtStartFrame()
         const int saves = SaveCount();
         if (saves == 0 || (saves > 1 && screen == kSaveListScreen)) {
             LOG_INFO("Online menu: %d saves: the player's own choice, the room after it", saves);
-            g_StartHint = saves ? N_("Choose your save to join the room") : N_("Create your save to join the room");
+            g_StartHint = saves ? N_("Choose your save to join the room") : kSaveFirst;
             g_StartPresses = 2;
             return;
         }

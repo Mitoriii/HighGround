@@ -26,6 +26,7 @@ What changed in each release of HighGround, newest first. Downloads are on the
 - **An Online page in the launcher** lists the public rooms. **Join** starts the game and takes you into the room by itself,
   **Copy code** puts the room's code on the clipboard, and a field joins a room by its code.
   `swrots.exe --join=<room code>` does it from a shortcut. With several saves, the launcher asks which one to use.
+- Online play needs a save: without one, the launcher's Online page and the game's Online menu say to create it first.
 - Online, a player without a name in the settings has the name of the profile loaded, not of the last one saved.
 - `/cg_drawPing 1` shows the ping during online play (now hidden by default), and `/cg_lagometer 1` a graph of how good
   the connection is. Both are kept in `settings.ini`.

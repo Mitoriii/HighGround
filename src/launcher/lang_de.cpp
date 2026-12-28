@@ -529,6 +529,8 @@ const Translation kGerman[] = {
     { "This room code is not right.", "Dieser Raumcode stimmt nicht." },
     { "The host's game shows it (Ctrl+V pastes).", "Das Spiel des Hosts zeigt ihn (Strg+V fügt ein)." },
     { "Choose your save", "Wähle deinen Spielstand" },
+    { "Create a save in the game first to play online.",
+      "Erstelle zuerst einen Spielstand im Spiel, um online zu spielen." },
     { "Which save do you want to use to join the room?",
       "Mit welchem Spielstand möchtest du dem Raum beitreten?" },
 };

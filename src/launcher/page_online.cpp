@@ -73,10 +73,24 @@ void JoinWith(const std::string& plainCode, const std::wstring& save)
     LOG_INFO("Launcher: joining the room %s%s", g_Ui.join.c_str(), save.empty() ? "" : " with the chosen saved game");
 }
 
+// Whether there is a saved game (looked for once a second): online play needs one.
+bool HasSave()
+{
+    static ULONGLONG at = 0;
+    static bool has = false;
+    if (!at || GetTickCount64() - at > 1000) {
+        has = !ListSavedGames(g_Ui.exeDir + L"\\saves").empty();
+        at = GetTickCount64();
+    }
+    return has;
+}
+
 // With several saved games, the player chooses first (SaveDialog); the only one is loaded by itself.
 void Join(const std::string& code)
 {
     g_Saves = ListSavedGames(g_Ui.exeDir + L"\\saves");
+    if (g_Saves.empty()) // (the buttons are off then: its last one deleted just now)
+        return;
     if (g_Saves.size() > 1)
         g_AskFor = PlainCode(code);
     else
@@ -88,6 +102,13 @@ std::string Utf8(const std::wstring& text)
     std::string out(size_t(WideCharToMultiByte(CP_UTF8, 0, text.data(), int(text.size()), nullptr, 0, nullptr, nullptr)), 0);
     WideCharToMultiByte(CP_UTF8, 0, text.data(), int(text.size()), out.data(), int(out.size()), nullptr, nullptr);
     return out;
+}
+
+// As the game's font shows it.
+std::wstring Capitals(std::wstring name)
+{
+    CharUpperBuffW(name.data(), DWORD(name.size()));
+    return name;
 }
 
 // When it was last saved, as Windows writes a date and a time.
@@ -131,7 +152,7 @@ void SaveDialog()
                 ImGui::SetItemDefaultFocus();
             const ImVec2 low = ImGui::GetItemRectMin(), high = ImGui::GetItemRectMax();
             const float y = low.y + (row - ImGui::GetTextLineHeight()) * 0.5f;
-            const std::string name = save.name.empty() ? "?" : Utf8(save.name), when = SavedAt(save.written);
+            const std::string name = save.name.empty() ? "?" : Utf8(Capitals(save.name)), when = SavedAt(save.written);
             ImDrawList* draw = ImGui::GetWindowDrawList();
             draw->AddText(ImVec2(low.x + S(14), y), colour::kText, name.c_str());
             draw->AddText(ImVec2(high.x - S(14) - ImGui::CalcTextSize(when.c_str()).x, y), colour::kMuted, when.c_str());
@@ -217,12 +238,13 @@ void OnlinePage()
     std::stable_partition(rooms.begin(), rooms.end(), [](const net::PublicRoom& r) { return r.players < r.slots; });
     if (rooms.size() > kMostRooms)
         rooms.resize(kMostRooms);
-    const bool ready = PlayPageReady();
+    const bool installed = PlayPageReady(), ready = installed && HasSave();
 
     PageTitle(T("Online"), T("The public rooms open right now. Join starts the game and takes you into the room."));
     if (!ready) {
         ImGui::PushStyleColor(ImGuiCol_Text, colour::kBad);
-        ImGui::TextWrapped("%s", T("Install the game first (the Install page): then you can join a room."));
+        ImGui::TextWrapped("%s", installed ? T("Create a save in the game first to play online.") :
+            T("Install the game first (the Install page): then you can join a room."));
         ImGui::PopStyleColor();
     }
     const bool searching = status.rfind("SEARCHING", 0) == 0;

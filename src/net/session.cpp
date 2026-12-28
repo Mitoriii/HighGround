@@ -830,6 +830,10 @@ std::string LocalPlayerNameNow()
     std::string name = CleanName(text);
     if (name.empty()) {
         name = CleanName(ProfileName());
+        if (name.empty()) { // (a profile without a name that can be shown)
+            const std::vector<SavedGame> saves = ListSavedGames(kernel::SaveDrivePath());
+            name = saves.empty() ? std::string() : CleanName(saves.front().name);
+        }
     }
     return name.empty() ? "NONAME" : name;
 }

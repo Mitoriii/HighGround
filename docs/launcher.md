@@ -27,9 +27,8 @@ seconds while the page is shown.
 
 - **Join** starts the game and takes you into the room: it passes the title, loads your save, and joins from the main
   menu. With several saves the launcher first asks which one to use (each with its name and when it was last saved).
-  Without a save the game stops at New Game / Load Game and says that you need one: the room is joined once you are at
-  the main menu. A room that is gone or does not answer is said there. A room that
-  has its two players is grey.
+  Without a save, the page says to create one in the game first, and Join is off. A room that is gone or does not
+  answer is said in the game. A room that has its two players is grey.
 - **Copy code** puts the room's code on the clipboard, to send to a friend.
 - **Join with a room code** is for a room that is not public: type or paste the code its host gave you.
 
