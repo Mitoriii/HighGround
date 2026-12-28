@@ -90,6 +90,8 @@ const Translation kFrench[] = {
     { "Versus duels.", "Duels en Versus." },
     { "The host picks the mission.", "L'hôte choisit la mission." },
     { "Arena: {0}.", "Arène : {0}." },
+    { "Host's version: {0}.", "Version de l'hôte : {0}." },
+    { "Host's version: {0}. Yours: {1}.", "Version de l'hôte : {0}. La vôtre : {1}." },
     { "Connection", "Connexion" },
     { "Status", "État" },
     { "You", "Vous" },
