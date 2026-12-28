@@ -21,6 +21,7 @@
 #include "game/charscreen.h"
 #include "game/session.h"
 #include "game/menus.h"
+#include "game/skipmovie.h"
 #include "game/widescreen.h"
 #include "xapi/xapi.h"
 
@@ -800,6 +801,8 @@ static Placement Decide(const SurfaceMap& map, const ScreenBounds& b)
     }
     if (BelowMovieDraw(map, b))
         return Placement::BelowMovie;
+    if (game::SkipMovieBands() && (b.minX <= 1.0f || b.maxX >= width - 1.0f))
+        return Placement::Stretch;
     if (LoadingScreen())
         return Placement::Centre; // its band is still noted (ContinuedSides), to know the next frame is it too
     if (b.minX <= 1.0f && b.maxX >= width - 1.0f) {

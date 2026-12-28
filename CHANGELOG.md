@@ -12,6 +12,12 @@ What changed in each release of HighGround, newest first. Downloads are on the
 - **The game's window has the disc's title:** *La Revanche des Sith* with the French disc, *Die Rache der Sith* with
   the German one.
 
+### Cutscenes
+
+- **The story's movies can be skipped the first time too,** the opening one of a new game included. Start, A or
+  Enter pauses the movie and asks whether to skip it, in the game's own pop-up. Movies the game already let you skip
+  are skipped at once, as before.
+
 ### RecompLauncher
 
 - **More of the game's settings on its RecompLauncher page:** the key bindings, the mouse sensitivity, the game's
