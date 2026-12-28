@@ -5,10 +5,17 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-28
+
+A small update for players who start HighGround from RecompLauncher.
+
+**Playing online? Both players need this version:** it cannot play with 0.4.1 or earlier.
+
 ### RecompLauncher
 
 - **Choose what Play opens:** the game, as before, or HighGround's own launcher with its mods and online play. The
-  setting is **Play opens**, on the game's page in RecompLauncher.
+  setting is **Play opens**, on the game's page in RecompLauncher. It is new: if it does not work for you, please
+  [tell us](https://github.com/Mitoriii/HighGround/issues).
 
 ## [0.4.1] - 2026-12-28
 
