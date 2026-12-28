@@ -5,6 +5,12 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ## [Unreleased]
 
+### Fixes
+
+- **The HUD stays whole in wide-screen late in the story,** in the Jedi Temple missions for example. Once Anakin's
+  experience bar was long enough, it left his portrait and went to the right of the screen, sometimes with his health.
+  A boss's health bar could also be taken to the left.
+
 ## [0.4.2] - 2026-12-28
 
 A small update for players who start HighGround from RecompLauncher.

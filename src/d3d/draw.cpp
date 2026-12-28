@@ -191,6 +191,8 @@ constexpr float kHudReach = 0.75f;
 // A HUD piece this close to a side (a fraction of the frame's width: the HUD's own margin is about 36 pixels) holds
 // its group at that side: the player's portrait at the left, a boss's at the right.
 constexpr float kHudSide = 0.1f;
+// A HUD piece at least this long (a fraction of the frame's width) passes under other pieces: a bar across the screen.
+constexpr float kHudLong = 0.5f;
 // HUD pieces this close (Xbox pixels) belong to one group.
 constexpr float kHudGap = 6.0f;
 // In the front end an opaque picture across the width and at least this much of the height (the background
@@ -428,7 +430,8 @@ static Placement SideOf(const HudBox& b, float width)
 //  2. an element inside another (a label in its panel, a bar in its frame) is part of it: of the smallest, when it
 //     is inside several;
 //  3. elements that overlap or touch go together, those that share most of their surface first, then those drawn
-//     nearest one another;
+//     nearest one another; a long one (kHudLong) that passes under others is no surer a tie than touching, however
+//     much of them it covers (the player's long experience bar lies under most of a boss's health bar);
 //  4. what is still apart joins the group whose box it meets, the one drawn nearest first.
 // Groups holding different sides are never joined (held: an element within kHudSide of the side; both sides for one
 // reaching across the frame), so a tie that would join them is passed over. The HUD of two characters facing each
@@ -505,9 +508,11 @@ static void GroupHudPieces()
         bool within;  // one inside the other
         float weight; // the outer one's surface (smallest first), or minus the share of the smaller one's they share
         size_t apart;
+        size_t inner; // within: the one inside
     };
     std::vector<Tie> ties;
     std::vector<bool> part(elements.size()); // inside another: holds no side of its own
+    std::vector<float> smallest(elements.size(), 1e30f); // the surface of the smallest one each is inside
     for (size_t a = 0; a < elements.size(); ++a) {
         for (size_t b = a + 1; b < elements.size(); ++b) {
             const HudBox &x = elements[a].box, &y = elements[b].box;
@@ -516,14 +521,21 @@ static void GroupHudPieces()
             const size_t apart = drawnApart(elements[a].pieces, elements[b].pieces);
             const float ax = area(x), ay = area(y);
             if (inside(x, y) || inside(y, x)) {
-                part[inside(x, y) && (ax < ay || !inside(y, x)) ? a : b] = true;
-                ties.push_back({ a, b, true, std::max(ax, ay), apart });
+                const size_t inner = inside(x, y) && (ax < ay || !inside(y, x)) ? a : b;
+                part[inner] = true;
+                smallest[inner] = std::min(smallest[inner], std::max(ax, ay));
+                ties.push_back({ a, b, true, std::max(ax, ay), apart, inner });
                 continue;
             }
             const HudBox both = { std::max(x.x0, y.x0), std::min(x.x1, y.x1), std::max(x.y0, y.y0), std::min(x.y1, y.y1) };
-            ties.push_back({ a, b, false, -area(both) / std::max(std::min(ax, ay), 1.0f), apart });
+            const bool passesUnder = std::max(x.x1 - x.x0, y.x1 - y.x0) >= kWidth * kHudLong;
+            const float share = passesUnder ? 0.0f : area(both) / std::max(std::min(ax, ay), 1.0f);
+            ties.push_back({ a, b, false, -share, apart, 0 });
         }
     }
+    // Inside several: only the smallest counts (and those as small: a frame and its shadow). The end of a boss's health
+    // bar can also be inside the player's long bar, and would tie the two together.
+    std::erase_if(ties, [&](const Tie& t) { return t.within && t.weight > smallest[t.inner] * 1.01f; });
     std::stable_sort(ties.begin(), ties.end(), [](const Tie& a, const Tie& b) {
         if (a.within != b.within)
             return a.within;
@@ -535,6 +547,23 @@ static void GroupHudPieces()
         elements[e].group = e;
         groups.push_back({ b, !part[e] && b.x0 <= kWidth * kHudSide, !part[e] && b.x1 >= kWidth * (1.0f - kHudSide),
             elements[e].pieces });
+    }
+    // An element that starts in the left part of the frame, touching one held at the left, and only its end is near
+    // the right side belongs to the left: the player's experience bar late in the game. Its end is drawn with 76
+    // pixels of nothing after it, so it counts as near the right side while what is seen stops far from it.
+    std::vector<size_t> fromLeft;
+    for (size_t e = 0; e < elements.size(); ++e) {
+        if (!groups[e].right || groups[e].left || elements[e].box.x0 > kWidth * kHudEdge)
+            continue;
+        for (size_t o = 0; o < elements.size(); ++o)
+            if (groups[o].left && !groups[o].right && touch(elements[e].box, elements[o].box)) {
+                fromLeft.push_back(e);
+                break;
+            }
+    }
+    for (size_t e : fromLeft) {
+        groups[e].left = true;
+        groups[e].right = false;
     }
     // The sides held: 0 none, 1 left, 2 right, 3 both (reaching across). Held sides that differ are never joined
     // (left and right, or one side and both); none goes with anything. A group joined to another is left empty.
