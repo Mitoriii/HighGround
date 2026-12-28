@@ -12,6 +12,7 @@
 
 #include "core/log.h"
 #include "net/session.h"
+#include "version.h"
 
 namespace swrots::net {
 
@@ -19,6 +20,7 @@ namespace {
 
 // The project's lobby (lobby/, on Cloudflare's free Workers plan); [Online] Lobby in settings.ini overrides it.
 constexpr const wchar_t* kDefaultLobby = L"https://highground-lobby.highground.workers.dev";
+constexpr size_t kVersionMax = 24; // as the lobby cuts it
 constexpr auto kAnnounceEvery = std::chrono::seconds(30);
 constexpr auto kListEvery = std::chrono::seconds(5);
 constexpr auto kListWanted = std::chrono::seconds(2);
@@ -131,6 +133,16 @@ std::vector<std::string> Split(const std::string& line, char by)
     return parts;
 }
 
+// A text from the network: its printable characters, cut.
+std::string Clean(const std::string& text, size_t most)
+{
+    std::string out;
+    for (const char c : text)
+        if (c >= 32 && c < 127 && out.size() < most)
+            out += c;
+    return out;
+}
+
 // A room code as the lobby keeps it: its 15 characters, without the dashes the game shows.
 std::string PlainCode(const std::string& code)
 {
@@ -156,7 +168,7 @@ std::string Announcement(std::string& code)
     const std::string mode = s.room.mode == 1 ? "COOPERATIVE" : "VERSUS";
     return "{\"code\":" + Json(code) + ",\"name\":" + Json(name) + ",\"host\":" + Json(s.localName) + ",\"mode\":" +
         Json(mode) + ",\"arena\":" + Json(arena) + ",\"players\":" + std::to_string(s.guestHere ? 2 : 1) + ",\"version\":" +
-        std::to_string(OnlineProtocol()) + "}";
+        std::to_string(OnlineProtocol()) + ",\"game\":" + Json(GameVersion()) + "}";
 }
 
 void Run()
@@ -233,9 +245,9 @@ void Run()
                     r.players = atoi(f[4].c_str());
                     r.slots = atoi(f[5].c_str());
                     if (f.size() > 6)
-                        for (const char c : f[6]) // (from the network: cut as every player's name)
-                            if (c >= 32 && c < 127 && r.host.size() < size_t(kPlayerNameMax))
-                                r.host += c;
+                        r.host = Clean(f[6], size_t(kPlayerNameMax)); // (cut as every player's name)
+                    if (f.size() > 7)
+                        r.version = Clean(f[7], kVersionMax);
                     if (r.code != code) // not this PC's own room
                         rooms.push_back(r);
                 }
@@ -249,6 +261,11 @@ void Run()
 }
 
 } // namespace
+
+std::string GameVersion()
+{
+    return std::string(SWROTS_VERSION).substr(0, kVersionMax);
+}
 
 void StartLobby()
 {

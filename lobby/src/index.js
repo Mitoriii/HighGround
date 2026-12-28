@@ -47,7 +47,7 @@ function escapeHtml(text) {
 export class Lobby {
   constructor(state, env) {
     this.storage = state.storage;
-    this.rooms = new Map(); // code -> { code, name, mode, arena, players, slots, version, address, seen }
+    this.rooms = new Map(); // code -> { code, name, mode, arena, players, slots, version, game, address, seen }
     state.blockConcurrencyWhile(async () => {
       const stored = await this.storage.list({ prefix: "room:" });
       for (const room of stored.values())
@@ -106,7 +106,8 @@ export class Lobby {
         arena: clean(body.arena, 24),
         players,
         slots: 2,
-        version: Math.max(0, Number(body.version) | 0),
+        version: Math.max(0, Number(body.version) | 0), // the online protocol
+        game: clean(body.game, 24), // the host's version of HighGround (0.4.2 and earlier do not say it)
         address,
         seen: Date.now(),
       };
@@ -128,7 +129,7 @@ export class Lobby {
     if (request.method === "GET" && url.pathname === "/rooms.txt") {
       const version = Number(url.searchParams.get("version")) | 0;
       const lines = this.list(version).map((r) =>
-        [r.code, r.name, r.mode, r.arena, r.players, r.slots, r.host || ""].join("\t"));
+        [r.code, r.name, r.mode, r.arena, r.players, r.slots, r.host || "", r.game || ""].join("\t"));
       return new Response(lines.join("\n"), { headers: { ...headers, "Content-Type": "text/plain; charset=utf-8" } });
     }
 
@@ -141,7 +142,7 @@ export class Lobby {
     if (request.method === "GET" && url.pathname === "/") {
       const rows = this.list(0)
         .map((r) => `<tr><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.host || "")}</td><td>${r.players}/${r.slots}</td><td>${escapeHtml(r.mode)}</td>` +
-          `<td>${escapeHtml(r.arena)}</td></tr>`)
+          `<td>${escapeHtml(r.arena)}</td><td>${escapeHtml(r.game || "-")}</td></tr>`)
         .join("");
       const page = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>HighGround Rooms</title>
@@ -150,9 +151,9 @@ export class Lobby {
 h1{font-size:20px}table{border-collapse:collapse;width:100%;max-width:720px}
 td,th{padding:8px 12px;border-bottom:1px solid #30363d;text-align:left}th{color:#8b949e;font-weight:600}</style>
 </head><body><h1>HighGround public rooms</h1>
-<table><tr><th>Room</th><th>Host</th><th>Players</th><th>Mode</th><th>Arena</th></tr>${rows ||
-        '<tr><td colspan="5">No public room right now.</td></tr>'}</table>
-<p style="color:#8b949e">Join from the game: Online &gt; Public Rooms.</p></body></html>`;
+<table><tr><th>Room</th><th>Host</th><th>Players</th><th>Mode</th><th>Arena</th><th>Version</th></tr>${rows ||
+        '<tr><td colspan="6">No public room right now.</td></tr>'}</table>
+<p style="color:#8b949e">Join from the game: Online &gt; Public Rooms. You need the same version as the host.</p></body></html>`;
       return new Response(page, { headers: { ...headers, "Content-Type": "text/html; charset=utf-8" } });
     }
 
