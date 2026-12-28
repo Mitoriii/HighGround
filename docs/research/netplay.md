@@ -438,6 +438,11 @@ once; a game that stops answering is given up after 10 s. The port's notices are
 shows them (the popup gives the focus back to that row's item and calls its owner's slot 8 or 9 as it closes: the main
 menu's slot 8 starts a new game), and while one is up the port's rows hand it the events they get.
 
+Online play needs a saved game. Without one, A on the main menu's Online row shows the game's popup in place of the
+submenu (`SaveNeeded`, game/onlinemenu.cpp). Host Game, Join Game and Public Rooms ask again, for a save deleted while
+the submenu is open; `--join` and `/connect` show the same popup at the main menu. The console's test commands `online
+host` and `online join` do not ask.
+
 A VPN on the host's PC (2026-12-27, two PCs of one home that could not join): the address the traffic leaves by was the
 VPN's, for the local half of the code too, so the guest called a wrong address on both. `LocalAddress` now takes the
 network card or Wi-Fi that has a router; the public half stays the VPN's (the port's traffic does not go round a VPN), UPnP
