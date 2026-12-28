@@ -1,6 +1,7 @@
 // The launcher's Online page: the public rooms (the game's own lobby client, net/lobby.h: its thread asks for the
 // list, only while this page is shown), each with Join and Copy code, and a field to join with a room code. Join
 // starts the game with that code (`swrots.exe --play --join=<code>`).
+// A room's web link (core/joinlink.h) is asked about here, then joined the same way.
 // The rooms' names, hosts and codes come from the network: shown as plain text, cut, never as a format.
 
 #include <windows.h>
@@ -8,6 +9,7 @@
 #include <algorithm>
 #include <cfloat>
 
+#include "core/joinlink.h"
 #include "core/log.h"
 #include "core/saves.h"
 #include "launcher/lang.h"
@@ -170,6 +172,76 @@ void SaveDialog()
     ImGui::EndPopup();
 }
 
+std::string g_LinkCode; // the room of the link being asked about, empty when the link is a wrong one
+
+// Whether the game is already running (looked for once a second): it cannot be sent into another room.
+bool Running()
+{
+    static ULONGLONG at = 0;
+    static bool running = false;
+    if (!at || GetTickCount64() - at > 1000) {
+        running = GameRunning(g_Ui.exeDir);
+        at = GetTickCount64();
+    }
+    return running;
+}
+
+// A web link never joins by itself: any page can open one, and joining tells the host this PC's address.
+void LinkDialog(bool installed)
+{
+    const bool open = ImGui::IsPopupOpen("###joinlink");
+    if (g_Ui.link && (open || !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup))) {
+        g_Ui.link = false;
+        net::NetworkInit(); // (a code for the same home network is read with this PC's own address)
+        g_LinkCode = GoodCode(g_Ui.linkCode) ? g_Ui.linkCode : std::string();
+        LOG_INFO("Launcher: a room link was opened (%s)", g_LinkCode.empty() ? "not a right one" : g_LinkCode.c_str());
+        if (!open)
+            ImGui::OpenPopup("###joinlink");
+    }
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(S(480), 0));
+    const bool good = !g_LinkCode.empty();
+    if (!ImGui::BeginPopupModal(Label(good ? "Join this room?" : "Room link", "joinlink").c_str(), nullptr,
+            ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoResize))
+        return;
+    const char* problem = nullptr;
+    if (!good)
+        problem = T("This link does not work. Ask for a new one.");
+    else if (!installed)
+        problem = T("Install the game first (the Install page): then you can join a room.");
+    else if (Running())
+        problem = T("The game is already open. Close it, then press Join.");
+    else if (!HasSave())
+        problem = T("Create a save in the game first to play online.");
+    if (good) {
+        ImGui::TextWrapped("%s", T("You opened a link to this room:"));
+        ImGui::PushFont(g_Ui.title);
+        ImGui::TextUnformatted(ShownCode(g_LinkCode).c_str());
+        ImGui::PopFont();
+        MutedText(T("Join only if you trust where the link comes from."));
+    }
+    if (problem) {
+        ImGui::PushStyleColor(ImGuiCol_Text, colour::kBad);
+        ImGui::TextWrapped("%s", problem);
+        ImGui::PopStyleColor();
+    }
+    ImGui::Dummy(ImVec2(0, S(4)));
+    if (good) {
+        ImGui::BeginDisabled(problem != nullptr);
+        if (AccentButton(Label("Join", "joinlinkbutton").c_str(), ImVec2(S(150), 0))) {
+            ImGui::CloseCurrentPopup();
+            Join(g_LinkCode);
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+    }
+    if (ImGui::Button(T("Cancel"), ImVec2(S(150), 0)) || CancelPressed())
+        ImGui::CloseCurrentPopup();
+    ImGui::SetItemDefaultFocus(); // (not Join: the window may come up while the player is typing)
+    ImGui::EndPopup();
+}
+
 void Cell(const std::string& text, ImU32 tint)
 {
     ImGui::TableNextColumn();
@@ -309,6 +381,7 @@ void OnlinePage()
         ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(colour::kBad), "%s", T("This room code is not right."));
     else
         MutedText(T("The host's game shows it (Ctrl+V pastes)."));
+    LinkDialog(installed);
     SaveDialog();
 }
 

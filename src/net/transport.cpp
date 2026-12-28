@@ -502,4 +502,9 @@ bool ReadRoomCode(const std::string& code, uint16_t defaultPort, Endpoint& publi
     return publicAddress.Valid() || localAddress.Valid();
 }
 
+bool PlainRoomCode(const std::string& code)
+{
+    return code.size() == kCodeChars && code.find_first_not_of(kAlphabet) == std::string::npos;
+}
+
 } // namespace swrots::net

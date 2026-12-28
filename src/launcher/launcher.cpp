@@ -18,6 +18,7 @@
 #include "backends/imgui_impl_dx9.h"
 #include "backends/imgui_impl_win32.h"
 #include "core/install.h"
+#include "core/joinlink.h"
 #include "core/log.h"
 #include "imgui.h"
 #include "launcher/hilt_png.h"
@@ -567,6 +568,9 @@ void Footer()
 
 void Frame()
 {
+    // A room's link is asked about on the Online page, once no other dialog or installation is in the way.
+    if (g_Ui.link && !g_Ui.locked && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup))
+        g_Ui.page = 1;
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->Pos);
     ImGui::SetNextWindowSize(viewport->Size);
@@ -623,6 +627,17 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         if ((wParam & 0xFFF0) == SC_KEYMENU) // no menu on Alt: the keys are the pages'
             return 0;
         break;
+    case WM_COPYDATA: { // a room's link opened while the launcher is (core/joinlink.h)
+        std::string code;
+        if (g_Ui.play || g_Ui.closing || !ReadGivenLink(reinterpret_cast<const COPYDATASTRUCT*>(lParam), code))
+            return FALSE;
+        g_Ui.link = true;
+        g_Ui.linkCode = code;
+        if (IsIconic(hwnd))
+            ShowWindow(hwnd, SW_RESTORE);
+        SetForegroundWindow(hwnd);
+        return TRUE;
+    }
     case WM_CLOSE:
         g_Ui.closing = true; // the loop ends once nothing is running
         return 0;
@@ -670,14 +685,16 @@ void SetWindowIcon()
 
 namespace swrots {
 
-bool RunLauncher(const std::wstring& exeDir, const std::wstring& installImage, std::string& join,
-    std::wstring& save)
+bool RunLauncher(const std::wstring& exeDir, const std::wstring& installImage, const std::string* linkCode,
+    std::string& join, std::wstring& save)
 {
     using namespace launcher;
     g_Ui.exeDir = exeDir;
     g_Ui.gameData = exeDir + L"\\GameData";
     g_Ui.ini = exeDir + L"\\settings.ini";
     g_Ui.installImage = installImage;
+    g_Ui.link = linkCode != nullptr;
+    g_Ui.linkCode = linkCode ? *linkCode : std::string();
     LoadLanguage(g_Ui.ini);
 
     WNDCLASSEXW wc = { sizeof(wc) };

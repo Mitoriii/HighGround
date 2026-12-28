@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "core/icon.h"
+#include "core/joinlink.h"
 #include "core/log.h"
 #include "core/xbe.h"
 #include "game/game.h"
@@ -762,6 +763,7 @@ void UninstallGame(const std::wstring& exeDir, const UninstallOptions& options, 
         options.shortcuts, options.saves, options.settings, options.mods, options.logs);
     if (options.logs)
         LogClose(); // its own file is in the logs folder
+    RemoveJoinLinks(); // (registered again by the next installation)
     for (const Item& item : items) {
         if (!item.chosen)
             continue;

@@ -63,5 +63,8 @@ bool StunPublicAddress(UdpSocket& socket, const Endpoint& server, Endpoint& out,
 // `defaultPort`.
 std::string MakeRoomCode(const Endpoint& publicAddress, const Endpoint& localAddress);
 bool ReadRoomCode(const std::string& code, uint16_t defaultPort, Endpoint& publicAddress, Endpoint& localAddress);
+// Whether it is written as MakeRoomCode does, without the dashes: 15 characters of the codes' own, nothing else (a code
+// from a web link). ReadRoomCode still says whether it is a right one.
+bool PlainRoomCode(const std::string& code);
 
 } // namespace swrots::net
