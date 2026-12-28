@@ -5,6 +5,13 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ## [Unreleased]
 
+### The German game
+
+- **The German release is supported** (*Die Rache der Sith*, PAL): install it from its disc image like the others. The
+  game then speaks German by itself; the other languages' voices are not on that disc.
+- **The game's window has the disc's title:** *La Revanche des Sith* with the French disc, *Die Rache der Sith* with
+  the German one.
+
 ### RecompLauncher
 
 - **More of the game's settings on its RecompLauncher page:** the key bindings, the mouse sensitivity, the game's
@@ -14,6 +21,12 @@ What changed in each release of HighGround, newest first. Downloads are on the
 - **Updates are left to RecompLauncher** when the game is started from it: HighGround's own launcher then has no
   **Check for update**, and does not tick the Start menu shortcut.
 - **The Windows download says so in its name:** `HighGround-<version>-Windows-x64.zip`.
+
+### Linux
+
+- **No more AppImage.** It only ran the Windows program through Proton, which RecompLauncher does not accept as a Linux
+  download. Linux and the Steam Deck use the Windows `.zip` through Proton, with RecompLauncher or Steam. If you
+  used the AppImage, see [how to keep your saves](https://github.com/Mitoriii/HighGround/blob/main/docs/linux.md#coming-from-the-appimage-of-030).
 
 ### Console
 
@@ -61,6 +74,8 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 - **A boss's bars in one piece in true widescreen.** With the player's experience bar long enough (Anakin against
   Serra, for one), the end of the frame around the boss's bars was drawn apart from it, near the middle of the screen.
+- **Yoda's picture on the Versus select screen after a fresh install.** Green stripes were shown in place of his full
+  body: the folder his picture is written to was never created.
 
 ### Mods
 

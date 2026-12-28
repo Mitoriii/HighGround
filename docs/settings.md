@@ -30,9 +30,9 @@ Surround=1          ; 1: surround sound when Windows is set to 5.1 or 7.1 (see b
 
 [Game]
 FpsLimit=30         ; 30 like the original; 60 is experimental
-Language=Auto       ; the language the game is told the console uses: Auto (French with the French disc, English
-                    ; otherwise), English, French, German, Italian, Spanish. Choose one your disc has (the European
-                    ; disc: English, Spanish, Italian)
+Language=Auto       ; the language the game is told the console uses: Auto (French with the French disc, German
+                    ; with the German one, English otherwise), English, French, German, Italian,
+                    ; Spanish. Choose one your disc has (the European disc: English, Spanish, Italian)
 
 [Controls]
 ButtonPrompts=Auto  ; the buttons shown on screen: Auto (the keyboard's keys or the controller's buttons, whichever

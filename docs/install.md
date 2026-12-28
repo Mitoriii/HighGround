@@ -1,8 +1,9 @@
 # Installing
 
 You need your own copy of *Star Wars: Episode III - Revenge of the Sith* for the original Xbox: the
-North American release, or the PAL release (France, *La Revanche des Sith*; or Europe, in English, Spanish
-and Italian). This project contains no game files, only fourteen small button pictures.
+North American release, or the PAL release (France, *La Revanche des Sith*; Germany, *Die Rache der
+Sith*; or Europe, in English, Spanish and Italian). This project contains no game files, only fourteen small
+button pictures.
 
 1. Download the [latest release](https://github.com/Mitoriii/HighGround/releases/latest) and unpack it into a
    folder of your choice, e.g. `C:\Games\HighGround`. `swrots.exe` and `core.dll` are all the game needs.
@@ -71,7 +72,7 @@ HighGround's launcher, when started from it, has no **Check for update** and doe
   driver draws them in the wrong place. On a laptop that also has an NVIDIA or AMD graphics card, let the game
   use it: Windows Settings → System → Display → Graphics → add `swrots.exe` → **High performance**. Otherwise,
   update the Intel graphics driver.
-- **On Linux, a Steam Deck or a handheld**: use the release's `.AppImage`, or Steam: see
+- **On Linux, a Steam Deck or a handheld**: the same download runs through Proton: see
   [Linux, Steam Deck and handhelds](linux.md).
 - **Anything else**: [report it](https://github.com/Mitoriii/HighGround/issues/new/choose) with
   `logs\swrots.log`; it records your system, graphics card and frame rate.

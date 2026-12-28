@@ -26,8 +26,8 @@ relied on (its kernel, Direct3D, audio and controllers) are replaced by native W
 3. Press **Play**. The launcher's **Settings** and **Controls** pages hold the game's settings and key
    bindings, and its **Mods** page installs mods.
 
-More: [installing](docs/install.md) and [the launcher](docs/launcher.md). On Linux or a Steam Deck, the release's
-`.AppImage` runs the same program through Proton: see [Linux and Steam Deck](docs/linux.md).
+More: [installing](docs/install.md) and [the launcher](docs/launcher.md). On Linux or a Steam Deck, the
+same download runs through Proton: see [Linux and Steam Deck](docs/linux.md).
 
 ## Requirements
 
@@ -41,6 +41,7 @@ More: [installing](docs/install.md) and [the launcher](docs/launcher.md). On Lin
   |---|---|
   | North America (USA) | `6460ef37862de3af364a0563a0a18c4e` |
   | France (PAL), *La Revanche des Sith* | `84ae8a86018f3ab4a1b5756b238cefd2` |
+  | Germany (PAL), *Die Rache der Sith* | `b1dc4943303fcd521b236dad01e432c1` |
   | Europe (PAL: English, Spanish, Italian) | `a48f65aa84a9848030b8644e1fd35b89` |
 
 ## Features
@@ -121,7 +122,7 @@ Keys can be rebound, and the mouse sensitivity and walk speed changed, on the la
 |---|---|
 | [Installing](docs/install.md) | Setup, the folder layout, uninstalling |
 | [The launcher](docs/launcher.md) | Play / Install, Settings, Controls, and the mod manager |
-| [Linux and Steam Deck](docs/linux.md) | The AppImage, and playing through Steam's Proton (community guide) |
+| [Linux and Steam Deck](docs/linux.md) | Playing through Proton, with RecompLauncher or Steam (community guide) |
 | [Settings](docs/settings.md) | Window, graphics, frame rate, developer options |
 | [Controls](docs/controls.md) | Keyboard, mouse and controllers |
 | [Console and Characters menu](docs/debug-menu.md) | The console, its cheats, the game's variables and debug displays |
@@ -138,7 +139,7 @@ See the [issue tracker](../../issues) for the current list.
 **General**
 
 - 60 fps (`FpsLimit=60`) is experimental: some of the game's logic is timed for 30 fps.
-- The PAL releases (France, Europe) are newer to the port than the North American one: please report anything that
+- The PAL releases (France, Germany, Europe) are newer to the port than the North American one: please report anything that
   works on one and not the other.
 - Some messages still refer to the Xbox and its controller.
 - On Intel integrated graphics (e.g. Iris Xe), lightsaber blades can show away from their hilts. If the laptop also

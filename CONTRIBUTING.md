@@ -114,13 +114,12 @@ Read [how it works](docs/architecture.md) first. In short:
 | `src/input/` | Controllers, keyboard and mouse |
 | `src/game/` | Facts about this one executable (`game.h`), mod loading, developer options, game-bug guards |
 | `src/debug/` | The console, the Characters menu and the bridge to the game's console |
-| `packaging/linux/` | The AppImage: the script that starts the Windows program through Proton or Wine, and its build |
 | `tools/` | Symbol reconstruction, engine variable extraction (run on your own copy of the game) |
 | `docs/` | Player, modder and research documentation |
 
 Every game address lives in `src/game/game.h` or next to the code that patches it, with a comment on
 what is there. Addresses are the North American executable's (MD5 `6460ef37862de3af364a0563a0a18c4e`);
-the port also runs the PAL one (France, Europe), whose addresses are found from them at startup
+the port also runs the PAL one (France, Germany, Europe), whose addresses are found from them at startup
 ([releases](docs/architecture.md#releases)). So:
 
 - declare an address with `GAME_VA(kName, 0x...)` (an array: `uint32_t kNames[] = { ... };
@@ -168,9 +167,9 @@ the Emperor's Tomb. Crash reports name game functions from it. It is never commi
    `git tag X.Y.Z` then `git push origin X.Y.Z`.
 
 The *Build* action then builds the tag and publishes the release: a `.zip` with `swrots.exe`, `core.dll`, the
-licences and the read-me, and the version's section of the changelog as its notes; then the `.AppImage` made
-from that build ([Linux](docs/linux.md#how-the-appimage-is-made)). The launcher's **Check for
-update** compares with that release. A tag that is not on `main` is refused.
+licences and the read-me, and the version's section of the changelog as its notes. The launcher's **Check for update** compares
+with that release. There is no Linux download: HighGround has no native Linux build, and RecompLauncher asks for
+none that runs the Windows program through Proton. A tag that is not on `main` is refused.
 
 ## Where help is needed
 

@@ -15,13 +15,13 @@
 #include "core/log.h"
 #include "core/settings.h"
 #include "debug/menu.h"
+#include "game/release.h"
 #include "input/controls.h"
 
 namespace swrots {
 
 namespace {
 
-const wchar_t* kTitle = L"Star Wars: Episode III - Revenge of the Sith";
 const wchar_t* kAppUserModelId = L"HighGround.Game";
 const wchar_t* kFrameClass = L"SWROTSWindow";
 const wchar_t* kGameClass = L"SWROTSGame";
@@ -53,7 +53,7 @@ void SetRelaunchProperties(HWND hwnd)
     };
     set(PKEY_AppUserModel_ID, kAppUserModelId);
     set(PKEY_AppUserModel_RelaunchCommand, L"\"" + std::wstring(exe) + L"\"");
-    set(PKEY_AppUserModel_RelaunchDisplayNameResource, kTitle);
+    set(PKEY_AppUserModel_RelaunchDisplayNameResource, game::GameTitle());
     if (GetFileAttributesW(icon.c_str()) != INVALID_FILE_ATTRIBUTES)
         set(PKEY_AppUserModel_RelaunchIconResource, icon + L",0");
     store->Commit();
@@ -293,13 +293,13 @@ HWND CreateMainWindow(const XbeFile& xbe)
         MONITORINFO mi = { sizeof(mi) };
         GetMonitorInfoW(monitor, &mi);
         const RECT& m = mi.rcMonitor;
-        g_Frame = CreateWindowExW(0, kFrameClass, kTitle, WS_POPUP | WS_CLIPCHILDREN, m.left, m.top, m.right - m.left,
+        g_Frame = CreateWindowExW(0, kFrameClass, game::GameTitle(), WS_POPUP | WS_CLIPCHILDREN, m.left, m.top, m.right - m.left,
             m.bottom - m.top, nullptr, nullptr, wc.hInstance, nullptr);
     } else {
         const DWORD style = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
         RECT r = { 0, 0, s.width, s.height };
         AdjustWindowRect(&r, style, FALSE);
-        g_Frame = CreateWindowExW(0, kFrameClass, kTitle, style, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left,
+        g_Frame = CreateWindowExW(0, kFrameClass, game::GameTitle(), style, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left,
             r.bottom - r.top, nullptr, nullptr, wc.hInstance, nullptr);
     }
     if (!g_Frame)
