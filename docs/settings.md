@@ -109,7 +109,7 @@ An optional `[Debug]` section in `settings.ini`:
 
 | Key | Effect |
 |---|---|
-| `DebugDisplays=1` | Lets the engine draw its debug displays: the fps counter (`fps=true` in `mods\vars_xbox.cfg`), the frame profiler and the memory display. The console's `/debugdisplays` and `/cg_drawFPS` do it while playing |
+| `DebugDisplays=1` | Lets the engine draw its debug displays: the fps counter (`fps=true` in `mods\vars_xbox.cfg`), the frame profiler and the memory display. The console's `/debugdisplays` and `/cg_drawDebug` do it while playing |
 | `AutoRestart=0` | Character changes (the Characters menu, `/playermodel`) wait for the next level start instead of restarting the running mission |
 | `OptionalMoves=0` | Levels load only the moves their own characters use, as on the Xbox (the default). `OptionalMoves=1`, or turning the console's cheats on, makes every level load its characters' optional moves (the duel moves among them: blocks against a lightsaber, the clashes that lead to a saber lock, some specials), so a character played or spawned where the level does not expect it has its whole move set. About 2 MiB more memory |
 | `FlightRecorder=1` | Keeps the last 3 seconds of frames; Ctrl+Shift+F10 saves them to `flight\` |

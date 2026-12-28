@@ -46,10 +46,18 @@ same download runs through Proton: see [Linux and Steam Deck](docs/linux.md).
 
 ## Features
 
-### Display and controls
+### Online play
+
+- **Versus and the Cooperative missions with a friend**, over the Internet or a local network, without an account:
+  **Online** in the main menu, or the launcher's [Online page](docs/launcher.md#online). Join with a room code or from
+  the list of public rooms, and chat with the other player. New in 0.4.0: reports are welcome.
+- **Players with different discs can play together**, each in their own language.
+
+### Display, sound and controls
 
 - **Any window size or fullscreen**, higher internal resolution, anisotropic filtering, and a sharp picture on
   high-DPI displays.
+- **Surround sound** (5.1 or 7.1) when Windows is set to it.
 - **Widescreen**: the game's own 16:9, or true widescreen at any shape (21:9, 32:9; experimental).
 - **Keyboard and mouse**, Xbox and PlayStation controllers (DualShock 4, DualSense) with rumble. The button
   prompts follow what you use: your keys, the Xbox buttons or the PlayStation ones.
@@ -182,8 +190,6 @@ work, never the game's own files.
 
 ## Roadmap
 
-- **Online play**, in progress: Versus and the game's own two-player Cooperative missions, over the Internet or a
-  local network, with room codes and a list of public rooms.
 - Proper 60 fps and higher (the engine has fixed-step simulation to build on).
 - An in-game settings menu, keyboard as its own player for versus modes.
 - Nintendo Switch controllers, with their own button prompts.

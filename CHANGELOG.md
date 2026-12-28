@@ -5,49 +5,40 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ## [Unreleased]
 
-### Online play (in progress)
+## [0.4.0] - 2026-12-28
 
-- An **Online** entry in the main menu, between Multi Player and Settings: Host Game, Join Game (with the host's
-  room code), Public Rooms and Online Settings. Versus and the game's own Cooperative missions for two, over the
-  Internet or a local network, without an account. The design and where the work stands are in
-  `docs/research/netplay.md`.
-- Host Game sets the room up first (name, public or private, mode, arena, rounds, time limit, rematch, each explained),
-  then Create Room opens it; the settings are kept for the next time. Public Rooms is a table (room, host, mode,
-  players), the open rooms first, with a Refresh button and a scroll past eight rooms.
-- Online play's screens, popups and notices are in French, Italian and Spanish too, with the game's language
-  (`[Game] Language`, or the disc's); in English otherwise.
-- Online, the players' names and a duel's clock are drawn by the game itself, in the pause menu's font and white.
-- Online, "Back to the room", "Connection Problem" and the lines about the save to join with are in the game's own
-  typeface too.
-- Online, the Restart and Quit vote's texts are the game's own too, as the menus' descriptions; a copied room code shows
-  "Copied" in its place for two seconds.
-- Online, two PCs of the same home find each other with a VPN on, and the messages of a failed connection are
-  plainer.
-- Online, a player's name has 10 characters at most; a longer one is cut.
-- **An Online page in the launcher** lists the public rooms. **Join** starts the game and takes you into the room by itself,
-  **Copy code** puts the room's code on the clipboard, and a field joins a room by its code.
-  `swrots.exe --join=<room code>` does it from a shortcut. With several saves, the launcher asks which one to use.
-- Online play needs a save: without one, the launcher's Online page and the game's Online menu say to create it first.
-- Online, a player without a name in the settings has the name of the profile loaded, not of the last one saved.
-- `/cg_drawPing 1` shows the ping during online play (now hidden by default), and `/cg_lagometer 1` a graph of how good
-  the connection is. Both are kept in `settings.ini`.
-- **Online chat.** **Y** opens a line, Enter sends it, Escape gives it up; `/say` in the console does it too. Messages show
-  in the top left corner for 8 seconds, with the menus' "back" sound, and stay in the console. The key is `Chat` in `controls.ini` and the launcher.
-- `/connect <room code>` joins a room from the console, and `/disconnect` leaves it.
-- `/cg_drawFPS 1` shows the frames per second alone, as the ping, and is kept in `settings.ini`. What it showed before,
-  the engine's debug displays, is `/cg_drawDebug 1`.
-- Closing the game's window during an online game no longer ends in a Windows error report.
-- No cheats online: a session's start turns them off, and `/helpusobi 1` answers "Cheats cannot be activated."
-- Online, a player on the North American disc and one on a PAL disc (France, Germany or Europe) can play together, each with their
-  own language. Both need the same version of HighGround.
-- Online, the guest sees every Force lightning of the host's, and scenery breaks there as on the host's game.
-- Public Rooms need a lobby server: its address goes in `settings.ini` (`Lobby=` under `[Online]`), and the
-  server itself is in `lobby/`. Without one, a room is joined with its code.
+Play online with a friend, the German version of the game, surround sound, story movies you can skip, the
+PlayStation's own button pictures, and a Characters menu in the pause menu.
+
+**Good to know before you update**
+
+- **Online play is brand new.** It has been played between two PCs in the same home, not yet between two homes over the
+  Internet. If something goes wrong, please [tell us](https://github.com/Mitoriii/HighGround/issues). Both players need
+  this version.
+- **Surround sound** has not been heard on real 5.1 or 7.1 speakers yet: your reports are welcome.
+- **On Linux and the Steam Deck**, download the Windows `.zip`: there is no AppImage any more
+  ([how to keep your saves](https://github.com/Mitoriii/HighGround/blob/main/docs/linux.md#coming-from-the-appimage-of-030)).
+
+### Online play
+
+- **Play Versus and the two-player Cooperative missions with a friend**, over the Internet or a local network, without an
+  account. It is under **Online** in the main menu. You need a save: create one in the game first.
+- **Host a game** and choose the mode, the arena, the rounds and the time limit; your choices are kept for the next
+  time. The room is public, or private with a code to give to your friend.
+- **Join a game** with its code, or pick one in the list of public rooms.
+- **From the launcher too:** its new **Online** page lists the public rooms. **Join** starts the game and takes you
+  straight into the room.
+- **Chat** with the other player: **Y** on the keyboard, then Enter to send. The key can be changed in the launcher.
+- **Different discs play together:** North American, French, German and European, each player in their own language.
+- In English, French, Italian and Spanish. Mods and cheats are off during online play.
+- In the console: `/connect <room code>`, `/disconnect`, `/say`, and `/cg_drawPing 1` and `/cg_lagometer 1` to see how
+  good the connection is. See
+  [the launcher's Online page](https://github.com/Mitoriii/HighGround/blob/main/docs/launcher.md#online).
 
 ### The German game
 
-- **The German release is supported** (*Die Rache der Sith*, PAL): install it from its disc image like the others. The
-  game then speaks German by itself; the other languages' voices are not on that disc.
+- **The German version is supported** (*Die Rache der Sith*): install it from its disc image like the others. The
+  game then speaks German by itself.
 - **The game's window has the disc's title:** *La Revanche des Sith* with the French disc, *Die Rache der Sith* with
   the German one.
 
@@ -67,16 +58,12 @@ What changed in each release of HighGround, newest first. Downloads are on the
   **Check for update**, and does not tick the Start menu shortcut.
 - **The Windows download says so in its name:** `HighGround-<version>-Windows-x64.zip`.
 
-### Linux
-
-- **No more AppImage.** It only ran the Windows program through Proton, which RecompLauncher does not accept as a Linux
-  download. Linux and the Steam Deck use the Windows `.zip` through Proton, with RecompLauncher or Steam. If you
-  used the AppImage, see [how to keep your saves](https://github.com/Mitoriii/HighGround/blob/main/docs/linux.md#coming-from-the-appimage-of-030).
-
 ### Console
 
 - **`/cg_draw2D` and `/cg_drawFPS` work anywhere,** without the cheats: in a mission, in Versus, in a cutscene
   and in the menus. They do not make achievements unranked.
+- **`/cg_drawFPS 1` shows the frames per second alone,** and is remembered. The engine's own debug displays, which it
+  showed before, are now `/cg_drawDebug 1`.
 
 ### Characters menu
 

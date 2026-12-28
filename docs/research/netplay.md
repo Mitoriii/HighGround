@@ -1,7 +1,7 @@
 # Netplay: playing Versus and co-op online
 
-Work in progress on the `feature/online` branch. This page is the design, the decisions taken, and where
-the work stands. Nothing here is playable yet: phase 1 (below) is a developer tool.
+Online play is in the releases since 0.4.0. This page is its design, the decisions taken, and notes kept from the
+work as it went: the parts below that speak of a phase to come were written before it was finished.
 
 ## Goals and rules
 
