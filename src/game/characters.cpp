@@ -538,6 +538,41 @@ void SettleGrievous(uint8_t* character)
         (*reinterpret_cast<void* const* const*>(character))[kSendScriptEvent / 4])(character, nullptr, "SetTwoArms", 0.0f);
 }
 
+// Grievous's sabers as in the film: green and blue, one of each in both pairs of arms (slots: right hand, left hand,
+// then the second pair's). Versus gives him blue ones as player 1 and red ones as player 2, whoever he fights
+// (0x650C98); a mission leaves them his class's. Kept as they are: player 2's when both are Grievous (red tells the two
+// apart), a custom character's on his moves, the colour chosen with /sabercolor, and a mission's power-up colour
+// (saber +0x800 while it lasts).
+void ApplyGrievousColors()
+{
+    static constexpr float kGreen[3] = { 0.0f, 1.0f, 0.0f };
+    static constexpr float kBlue[3] = { 0.0f, 0.0f, 1.0f };
+    constexpr uint32_t kSaberPoweredUp = 0x800;
+    const auto isGrievous = [](const uint8_t* c) {
+        return c && *reinterpret_cast<const uint32_t*>(c) == kGrievousVtable && !CustomCharacterOf(c);
+    };
+    uint8_t* const first = GamePlayerSlot(0) ? GamePlayerSlot(0) : PlayerObject();
+    uint8_t* const second = isGrievous(first) ? nullptr : GamePlayerSlot(1);
+    for (uint8_t* fighter : { first, second }) {
+        if (!isGrievous(fighter) || (g_SaberColorSet && fighter == g_Player))
+            continue;
+        const bool ownColour = *reinterpret_cast<const float* const*>(fighter + kCharacterSaberColor) != nullptr;
+        for (int i = 0; i < kWeaponSlots; ++i) {
+            uint8_t* weapon = *reinterpret_cast<uint8_t**>(fighter + kCharacterWeapons + i * 0x20);
+            if (!weapon || (!ownColour && weapon[kSaberPoweredUp]))
+                continue;
+            const uint32_t vtable = *reinterpret_cast<uint32_t*>(weapon);
+            if (std::find(std::begin(kSaberVtables), std::end(kSaberVtables), vtable) == std::end(kSaberVtables))
+                continue;
+            const float* colour = i == 0 || i == 3 ? kGreen : kBlue;
+            if (std::memcmp(weapon + kSaberColor, colour, sizeof(kGreen)) == 0)
+                continue;
+            reinterpret_cast<void(__fastcall*)(uint8_t*, void*, const float*)>(
+                reinterpret_cast<void* const*>(uintptr_t(vtable))[kSaberSetColor / 4])(weapon, nullptr, colour);
+        }
+    }
+}
+
 bool PlaceCharacter(uint8_t* object, const float* m, const char* name, std::string& error)
 {
     const bool spawned = reinterpret_cast<bool(__cdecl*)(uint8_t*, void*, const float*, int)>(
@@ -2484,6 +2519,7 @@ void PlayerFrame()
 
     if (g_SaberColorSet)
         ApplySaberColor(true);
+    ApplyGrievousColors();
 
     // Infinite Force: the player's Force kept at its maximum (Jedi-like characters have it).
     if (g_InfiniteForce && PlayerAlive() && HasSaberColor(g_Player))

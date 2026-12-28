@@ -5,6 +5,12 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ## [Unreleased]
 
+### Characters
+
+- **General Grievous's lightsabers are green and blue, as in the film,** when you play him in Versus or in his bonus
+  mission. In a duel between two Grievous, player 2 keeps red ones, so that you can tell them apart. Based on work by
+  philippberk3l-ops.
+
 ## [0.4.2] - 2026-12-28
 
 A small update for players who start HighGround from RecompLauncher.
