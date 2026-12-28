@@ -7,6 +7,8 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <mutex>
 #include <thread>
 
@@ -32,7 +34,7 @@ std::string g_Status = "SEARCHING...";
 Clock::time_point g_ListWantedAt = {};
 std::atomic<bool> g_Refresh{ false }; // the list asked for now, not at its next turn
 std::atomic<bool> g_Started{ false };
-DWORD g_LastError = 0; // the last request's WinHTTP error (the lobby's thread only)
+thread_local DWORD g_LastError = 0; // this thread's last request's WinHTTP error
 
 std::wstring LobbyAddress()
 {
@@ -53,7 +55,7 @@ std::wstring LobbyAddress()
 
 // One HTTPS (or HTTP) request; the answer's status (0: no answer) and body.
 int Request(const std::wstring& base, const wchar_t* method, const std::wstring& path, const std::string& body,
-    std::string& answer)
+    std::string& answer, int answerMs = 6000)
 {
     answer.clear();
     g_LastError = 0;
@@ -74,7 +76,7 @@ int Request(const std::wstring& base, const wchar_t* method, const std::wstring&
             WINHTTP_NO_PROXY_BYPASS, 0);
     if (!session)
         return 0;
-    WinHttpSetTimeouts(session, 4000, 4000, 4000, 6000);
+    WinHttpSetTimeouts(session, 4000, 4000, 4000, answerMs);
     int status = 0;
     HINTERNET connection = WinHttpConnect(session, host, parts.nPort, 0);
     HINTERNET request = connection ? WinHttpOpenRequest(connection, method, rest, nullptr, WINHTTP_NO_REFERER,
@@ -273,6 +275,54 @@ void StartLobby()
     if (!g_Started.compare_exchange_strong(expected, true))
         return;
     std::thread(&Run).detach();
+}
+
+void LobbyCall(const std::string& roomCode, const Endpoint& own, uint32_t nonce)
+{
+    std::thread([code = PlainCode(roomCode), own, nonce] {
+        const std::wstring base = LobbyAddress();
+        if (base.empty())
+            return;
+        std::string answer;
+        const int status = Request(base, L"POST", L"/calls/" + std::wstring(code.begin(), code.end()),
+            "{\"endpoint\":" + Json(own.ToString()) + ",\"nonce\":" + std::to_string(nonce) + "}", answer);
+        LOG_INFO("Lobby: the host asked to call back (%d, error %lu: %s)", status, status ? 0ul : g_LastError,
+            answer.substr(0, 40).c_str());
+    }).detach();
+}
+
+void LobbyListen(const std::string& roomCode)
+{
+    static std::atomic<uint32_t> s_Latest{ 0 };
+    std::thread([code = PlainCode(roomCode), mine = ++s_Latest] {
+        int last = 200;
+        while (mine == s_Latest && OnlineAwaitsCalls(code)) {
+            const std::wstring base = LobbyAddress();
+            if (base.empty())
+                return;
+            std::string answer;
+            // (the lobby keeps the request open for up to 20 s)
+            const int status = Request(base, L"GET", L"/calls/" + std::wstring(code.begin(), code.end()), "", answer, 30000);
+            if (status != last)
+                LOG_INFO("Lobby: waiting for calls (%d, error %lu)", status, status ? 0ul : g_LastError);
+            last = status;
+            if (status != 200) { // (a lobby without calls, none reached: tried again now and then)
+                for (int i = 0; i < 20 && mine == s_Latest && OnlineAwaitsCalls(code); ++i)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+                continue;
+            }
+            for (const std::string& line : Split(answer, '\n')) {
+                const std::vector<std::string> f = Split(line, '\t');
+                unsigned a, b, c, d, port;
+                if (f.size() != 2 || std::sscanf(f[0].c_str(), "%u.%u.%u.%u:%u", &a, &b, &c, &d, &port) != 5 || a > 255 ||
+                    b > 255 || c > 255 || d > 255 || port > 65535)
+                    continue;
+                OnlineCalled(code, { a << 24 | b << 16 | c << 8 | d, uint16_t(port) },
+                    uint32_t(std::strtoul(f[1].c_str(), nullptr, 10)));
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(250)); // (never a tight loop, whatever answers)
+        }
+    }).detach();
 }
 
 void LobbyWantList()

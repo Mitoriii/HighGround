@@ -14,12 +14,17 @@ host's state they are at; the guest is compared with what the host was at that v
   - during a fight, for more than half a second: a health apart by more than 1, or a fighter more than 30 units (less
     than half a fighter's height) from all the host's places of the last 20 states;
   - the same animation on both less than 90 % of the fight (an animation the host had in its last 20 states counts).
+With --routers, only the connection is tried: each game is behind a make-believe router that lets a packet in only once
+its own game has sent some to that place; the guest has the room's code, and a lobby and a STUN server here do what the
+real ones do. With calls (net/lobby.h) the guest must get in; with a lobby that has none it must not.
+
 The report, both logs, the traces and the screenshots taken at the same states go to <build>\\online-test\\results.
 Exit code 1 when a scenario has a big difference.
 """
 import argparse
 import csv
 import heapq
+import http.server
 import json
 import os
 import random
@@ -27,6 +32,7 @@ import re
 import select
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -96,6 +102,153 @@ class Relay(threading.Thread):
         self.b.close()
 
 
+class Routers(threading.Thread):
+    """Two games' routers, a STUN server and a lobby. Each game's public address is a port here; what comes to it reaches
+    the game only when the game has sent to where it comes from."""
+
+    def __init__(self, host_port, calls):
+        super().__init__(daemon=True)
+        self.outside = {}
+        for role in ("host", "guest"):
+            self.outside[role] = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            self.outside[role].bind(("127.0.0.1", 0))
+        self.stun = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.stun.bind(("127.0.0.1", 0))
+        self.inside = {"host": ("127.0.0.1", host_port), "guest": None}
+        self.opened = {"host": False, "guest": False}  # the game has sent to the other's public address
+        self.kept_out, self.passed, self.over = 0, 0, False
+        self.called = threading.Condition()
+        self.waiting, self.asked = [], 0
+        routers = self
+
+        class Lobby(http.server.BaseHTTPRequestHandler):
+            def answer(self, status, text=""):
+                self.send_response(status)
+                self.send_header("Content-Length", str(len(text)))
+                self.end_headers()
+                self.wfile.write(text.encode())
+
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                if not self.path.startswith("/calls/") or not calls:
+                    return self.answer(404)
+                call = json.loads(body)
+                with routers.called:
+                    routers.asked += 1
+                    routers.waiting.append(f"{call['endpoint']}\t{call['nonce']}")
+                    routers.called.notify_all()
+                self.answer(200, "ok")
+
+            def do_GET(self):
+                if not self.path.startswith("/calls/") or not calls:
+                    return self.answer(404)
+                with routers.called:
+                    routers.called.wait_for(lambda: routers.waiting, 20)
+                    text, routers.waiting = "\n".join(routers.waiting), []
+                self.answer(200, text)
+
+            def log_message(self, *_):
+                pass
+
+        self.lobby = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Lobby)
+        self.lobby.daemon_threads = True
+        threading.Thread(target=self.lobby.serve_forever, daemon=True).start()
+
+    def port(self, role):
+        return self.outside[role].getsockname()[1]
+
+    def code(self):
+        """The host's room code as MakeRoomCode writes it, without an address on a home network."""
+        bits = (0x7F000001 << 34 | self.port("host") << 18) << 6  # 66 bits, then 6 to fill the check's 9 bytes
+        crc = 0x5A
+        for byte in bits.to_bytes(9, "big"):
+            crc ^= byte
+            for _ in range(8):
+                crc = ((crc << 1) ^ 0x07 if crc & 0x80 else crc << 1) & 0xFF
+        n, text = (bits >> 6) << 7 | (crc & 0x7F), ""
+        for _ in range(15):
+            n, digit = divmod(n, 31)
+            text = "0123456789ACEFGHJKLMNPQRTUVWXYZ"[digit] + text
+        return text
+
+    def run(self):
+        names = {self.outside["host"]: "host", self.outside["guest"]: "guest", self.stun: "stun"}
+        while not self.over:
+            for s in select.select(list(names), [], [], 0.05)[0]:
+                try:
+                    data, sender = s.recvfrom(65536)
+                except ConnectionResetError:
+                    continue
+                role = "host" if sender == self.inside["host"] else "guest"
+                if s is self.stun:
+                    if role == "guest":
+                        self.inside["guest"] = sender
+                    value = struct.pack(">BBHI", 0, 1, self.port(role) ^ 0x2112, 0x7F000001 ^ 0x2112A442)
+                    s.sendto(struct.pack(">HHI", 0x0101, 12, 0x2112A442) + data[8:20] + struct.pack(">HH", 0x20, 8) + value,
+                             sender)
+                    continue
+                to = names[s]
+                if to == role:
+                    continue
+                if role == "guest":
+                    self.inside["guest"] = sender
+                self.opened[role] = True
+                if self.opened[to] and self.inside[to]:
+                    self.passed += 1
+                    self.outside[role].sendto(data, self.inside[to])
+                else:
+                    self.kept_out += 1
+        for s in names:
+            s.close()
+        self.lobby.shutdown()
+
+
+def connect(args, calls):
+    s = scenario()
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as k:
+        k.bind(("127.0.0.1", 0))
+        host_port = k.getsockname()[1]
+    routers = Routers(host_port, calls)
+    routers.start()
+    folders = {"host": setup(args, "host", host_port, s), "guest": setup(args, "guest", 0, s)}
+    logs = {r: os.path.join(f, "logs", f"swrots.{r}.log") for r, f in folders.items()}
+    env = dict(SWROTS_ONLINE_STUN="1", SWROTS_ONLINE_LOBBY=f"http://127.0.0.1:{routers.lobby.server_address[1]}")
+    for folder in folders.values():
+        with open(os.path.join(folder, "settings.ini"), "a") as f:
+            f.write(f"StunServer=127.0.0.1:{routers.stun.getsockname()[1]}\n")
+    games, end, began = {}, "nothing after 100 s", time.time()
+    try:
+        games["host"] = start(folders["host"], "host", TO_MENU, HOST_ROOM.split("@online_room;")[0] % "3:Up;4:A;",
+                              args.play_from, args.shots, env)
+        games["guest"] = start(folders["guest"], "guest", f"{TO_MENU};27:online join {routers.code()}", "",
+                               args.play_from, args.shots, env)
+        while time.time() - began < 100 and end.startswith("nothing"):
+            time.sleep(0.5)
+            text = read(logs["guest"])
+            if any(g.poll() is not None for g in games.values()):
+                end = "CRASH"
+            elif "the host's profile is here" in text:
+                end = "joined"
+            elif "no answer from the host" in text:
+                end = "no answer"
+    finally:
+        for g in games.values():  # these two alone
+            if g.poll() is None:
+                g.kill()
+                g.wait()
+        routers.over = True
+    out = os.path.join(args.results, "routers-" + ("calls" if calls else "none"))
+    os.makedirs(out, exist_ok=True)
+    for log in logs.values():
+        if os.path.exists(log):
+            shutil.copy2(log, out)
+    good = end == ("joined" if calls else "no answer")
+    print(f"=== {os.path.basename(out)}: {'as expected' if good else 'WRONG'}: {end} "
+          f"({routers.asked} calls, {routers.kept_out} packets kept out, {routers.passed} let in)")
+    sys.stdout.flush()
+    return good
+
+
 def setup(args, role, port, s):
     gamedata = getattr(args, role + "_gamedata", None)  # another release of the game: a folder of its own for it
     folder = os.path.join(args.work, role + ("-" + os.path.basename(os.path.dirname(gamedata)) if gamedata else ""))
@@ -138,11 +291,12 @@ def scripts(s):
     return host, guest
 
 
-def start(folder, name, commands, buttons, play_from, shots):
+def start(folder, name, commands, buttons, play_from, shots, more=None):
     env = dict(os.environ, SWROTS_BACKGROUND="1", SWROTS_NO_AUDIO="1", SWROTS_NO_DIALOGS="1", SWROTS_TEST_NOMOVIES="1",
                SWROTS_ONLINE_STUN="0", SWROTS_ONLINE_UPNP="0", SWROTS_ONLINE_LOBBY="http://127.0.0.1:9",
                SWROTS_INSTANCE=name, SWROTS_COMMANDS=commands, SWROTS_TEST_BUTTONS=buttons,
                SWROTS_TEST_INPUT=f"{play_from}:level", SWROTS_ONLINE_TRACE=str(shots))
+    env.update(more or {})
     for old in (f"swrots.{name}.log", f"online-trace.{name}.csv"):
         if os.path.exists(os.path.join(folder, "logs", old)):
             os.remove(os.path.join(folder, "logs", old))
@@ -374,6 +528,7 @@ def main():
     p.add_argument("--play-from", type=float, default=3, help="seconds after a level's start the scripted fight begins")
     p.add_argument("--shots", type=int, default=900, help="a screenshot of both games every so many states (60 a second)")
     p.add_argument("--again", metavar="results", help="only compares a finished run's files again")
+    p.add_argument("--routers", action="store_true", help="only tries to connect, each game behind a make-believe router")
     args = p.parse_args()
     if args.list:
         for name, s in SCENARIOS.items():
@@ -383,6 +538,10 @@ def main():
     args.gamedata = args.gamedata or os.path.realpath(os.path.join(args.build, "bin", "GameData"))
     args.work = os.path.join(args.build, "online-test")
     args.results = args.again or os.path.join(args.work, "results", time.strftime("%Y%m%d-%H%M%S"))
+    if args.routers:
+        good = [connect(args, calls) for calls in (True, False)]
+        print("results:", args.results)
+        return 0 if all(good) else 1
     failed = 0
     for name in args.scenarios or list(SCENARIOS):
         s = SCENARIOS[name]

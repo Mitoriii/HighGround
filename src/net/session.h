@@ -16,6 +16,8 @@
 #include <string>
 #include <vector>
 
+#include "net/transport.h"
+
 namespace swrots::net {
 
 // A player's name online: at most this many characters (it is shown centred under the player's portrait, in the
@@ -115,6 +117,10 @@ bool OnlineHost();
 bool OnlineJoin(const std::string& codeOrAddress);
 // The code of the last room joined since HighGround started (/reconnect); empty without one.
 std::string OnlineLastCode();
+// The lobby's calls (lobby.h): whether this PC's room of that code (its 15 characters) is still waiting for a player, and
+// a guest that calls it from there: the host sends to that address for a few seconds, which opens its router to it.
+bool OnlineAwaitsCalls(const std::string& code);
+void OnlineCalled(const std::string& code, const Endpoint& guest, uint32_t nonce);
 // Leaves (the other PC is told); the game goes back to its title when a match was on.
 void OnlineLeave();
 OnlineStatusInfo OnlineStatus();

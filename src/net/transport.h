@@ -56,6 +56,11 @@ uint32_t LocalAddress(bool* vpn = nullptr);
 // behind the router. Datagrams that are not the answer are dropped while it waits. False after `timeoutMs`.
 bool StunPublicAddress(UdpSocket& socket, const Endpoint& server, Endpoint& out, uint32_t timeoutMs);
 
+// Sends that question alone, its answer left unread: the router keeps the socket's public port open.
+void StunKeepAlive(UdpSocket& socket, const Endpoint& server);
+// Whether it is an address of the internet (not a home network's, this PC's or a group's).
+bool IsPublic(const Endpoint& e);
+
 // Room codes: the host's public address and (the low half of) its address on its network, as 15 letters and digits
 // in groups of five (e.g. "K3QF7-ZMA0W-XRD2P"; the game's code keyboard holds 15), with a check: mistyped codes are
 // refused. Lower case, the letters I/L for 1 and O for 0, spaces and dashes are accepted when read. The local
@@ -63,6 +68,8 @@ bool StunPublicAddress(UdpSocket& socket, const Endpoint& server, Endpoint& out,
 // `defaultPort`.
 std::string MakeRoomCode(const Endpoint& publicAddress, const Endpoint& localAddress);
 bool ReadRoomCode(const std::string& code, uint16_t defaultPort, Endpoint& publicAddress, Endpoint& localAddress);
+// A right code as the lobby writes it: its 15 characters in capitals, without the dashes.
+std::string PlainFormOf(const std::string& code);
 // Whether it is written as MakeRoomCode does, without the dashes: 15 characters of the codes' own, nothing else (a code
 // from a web link). ReadRoomCode still says whether it is a right one.
 bool PlainRoomCode(const std::string& code);

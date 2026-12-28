@@ -36,6 +36,7 @@
 #include "kernel/kernel.h"
 #include "kernel/sched.h"
 #include "net/duelstate.h"
+#include "net/lobby.h"
 #include "net/onlinetrace.h"
 #include "net/props.h"
 #include "net/transport.h"
@@ -53,11 +54,12 @@ namespace {
 using Clock = std::chrono::steady_clock;
 
 constexpr uint32_t kMagic = 0x4E525753; // 'SWRN'
-constexpr uint16_t kProtocol = 14; // 2: the players' names; 3: client/server matches; 4: the arena's picker; 5: props; 6: a public room;
+constexpr uint16_t kProtocol = 15; // 2: the players' names; 3: client/server matches; 4: the arena's picker; 5: props; 6: a public room;
                                   // 7: the room's name, the players' Ready; 8: Versus's time limit (the room, the duel's clock); 9: Cooperative's characters;
                                   // 10: Cooperative's Restart/Quit vote; 11: the guest's vote its own;
                                   // 12: the host's spawned characters' classes (the guest makes those it lacks);
-                                  // 13: the pads the host's game played, in each state (the guest plays them); 14: two releases
+                                  // 13: the pads the host's game played, in each state (the guest plays them); 14: two releases;
+                                  // 15: the host calls the guest too
 constexpr uint16_t kDefaultPort = 27960;
 constexpr uint32_t kHistory = 512;      // frames of inputs kept (a power of two)
 constexpr uint32_t kMaxSend = 48;       // inputs in one packet at most
@@ -116,6 +118,10 @@ uint32_t HashEvery()
 }
 constexpr int kSilenceMs = 10000;       // the other PC is gone after that long without a word (a closed game says so)
 constexpr int kConnectMs = 20000;       // the guest gives up calling after that long
+constexpr int kCallBackMs = 1000;       // no answer after that long: the guest asks the host, through the lobby, to call it
+constexpr int kCallMs = 20000;          // the host calls a guest that long
+constexpr int kKeepOpenMs = 15000;      // the waiting host's router reminded of its port that often
+constexpr size_t kMaxCallers = 4;       // guests the host calls at once
 
 enum class Msg : uint8_t {
     Hello = 1, Welcome, Reject, Chunk, ChunkAck, Ready, Start, Started, Input, Ping, Pong, Bye, Pages,
@@ -125,6 +131,7 @@ enum class Msg : uint8_t {
     Vote,  // the guest's Restart/Quit vote (its own cursor, its own choice)
     Born,  // the host's spawned characters' classes and costumes (the guest makes those its game has not spawned)
     Chat,  // a chat message, or only what came of the other's (both ways)
+    Call,  // the host's to a guest its router keeps out (lobby.h): what opens the way for the guest's Hello
 };
 
 constexpr uint32_t kPage = 1024;      // a desync's report: the data checked, hashed by 1 KiB pages
@@ -155,6 +162,10 @@ struct HelloMsg {
     char version[40];
     char name[24];    // the guest's player name ([Online] Name)
     uint8_t release;  // its release of the game (game::Release)
+};
+struct CallMsg {
+    Header h;
+    uint32_t nonce; // the guest's (its Hello's): the call is for that join
 };
 struct WelcomeMsg {
     Header h;
@@ -557,10 +568,19 @@ struct Session {
     OnlinePhase phase = OnlinePhase::Off;
     bool host = false;
     std::string roomCode, message;
+    std::string joinCode;             // the guest: the room code it joins with (empty: a plain address)
 
     UdpSocket socket;
     Endpoint peer;                    // the other PC (the guest: the host, once it answered)
     std::vector<Endpoint> candidates; // the guest: the host's addresses to call
+    struct Caller {
+        Endpoint at;
+        uint32_t nonce;
+        Clock::time_point until;
+    };
+    std::vector<Caller> callers;      // the waiting host: the guests to call (OnlineCalled)
+    Endpoint stunServer;              // the waiting host: asked now and then, so that its router keeps its port
+    Clock::time_point keptOpen;
     uint32_t token = 0, nonce = 0;
     uint64_t build = 0, content = 0;
     Clock::time_point started, lastHeard, lastSent;
@@ -2899,8 +2919,18 @@ void HandleLocked(const uint8_t* data, size_t size, const Endpoint& from)
     } else {
         bool fromHost = g_S.peer.Valid() ? from == g_S.peer
                                          : std::find(g_S.candidates.begin(), g_S.candidates.end(), from) != g_S.candidates.end();
-        if (!fromHost)
+        if (!fromHost) {
+            // The host's call from an address the room code does not have (its router gave it another port since)
+            if (type == Msg::Call && !g_S.welcomed && size >= sizeof(CallMsg) && g_S.candidates.size() < 8) {
+                CallMsg c;
+                std::memcpy(&c, data, sizeof(c));
+                if (c.nonce == g_S.nonce) {
+                    LOG_INFO("Online: the host calls from %s", from.ToString().c_str());
+                    g_S.candidates.push_back(from);
+                }
+            }
             return;
+        }
         if (type == Msg::Reject && size >= sizeof(RejectMsg)) {
             RejectMsg r;
             std::memcpy(&r, data, sizeof(r));
@@ -3038,6 +3068,19 @@ void TickLocked()
         return;
     }
     const auto since = [&](Clock::time_point t) { return std::chrono::duration_cast<std::chrono::milliseconds>(now - t).count(); };
+    if (g_S.host && g_S.phase == OnlinePhase::Waiting) {
+        if (g_S.stunServer.Valid() && since(g_S.keptOpen) > kKeepOpenMs) {
+            g_S.keptOpen = now;
+            StunKeepAlive(g_S.socket, g_S.stunServer);
+        }
+        std::erase_if(g_S.callers, [&](const Session::Caller& c) { return now >= c.until; });
+        for (const Session::Caller& c : g_S.callers) {
+            CallMsg m = {};
+            m.h = MakeHeader(Msg::Call, 0);
+            m.nonce = c.nonce;
+            g_S.socket.SendTo(c.at, &m, sizeof(m));
+        }
+    }
     if (g_S.phase == OnlinePhase::Opening || g_S.phase == OnlinePhase::Waiting || g_S.phase == OnlinePhase::Off ||
         g_S.phase == OnlinePhase::Ended)
         return;
@@ -3112,6 +3155,44 @@ void TickLocked()
         SendInputsLocked(); // the inputs again (one could have been lost), and the check
 }
 
+// The STUN server ([Online] StunServer); false when STUN is off (on by default: [Online] Stun=0 in settings.ini, or
+// SWROTS_ONLINE_STUN=0, off) or its name cannot be resolved.
+bool StunServer(Endpoint& server)
+{
+    const std::wstring iniPath = ExeDirectory() + L"\\settings.ini";
+    char env[16] = "";
+    if (GetPrivateProfileIntW(L"Online", L"Stun", 1, iniPath.c_str()) == 0 ||
+        (GetEnvironmentVariableA("SWROTS_ONLINE_STUN", env, sizeof(env)) && env[0] == '0'))
+        return false;
+    wchar_t ini[MAX_PATH];
+    GetPrivateProfileStringW(L"Online", L"StunServer", L"stun.l.google.com:19302", ini, MAX_PATH, iniPath.c_str());
+    std::string name; // (a host name is plain ASCII: anything else could not be resolved anyway)
+    for (const wchar_t* c = ini; *c; ++c)
+        name += char(*c < 128 ? *c : '?');
+    return Resolve(name, 3478, server);
+}
+
+// An address a call may go to: the internet's (and this PC's own in the tests, which name a lobby of theirs).
+bool Callable(const Endpoint& e)
+{
+    return IsPublic(e) || (e.Valid() && e.ip >> 24 == 127 && GetEnvironmentVariableW(L"SWROTS_ONLINE_LOBBY", nullptr, 0));
+}
+
+// The guest had no answer yet: its public address left at the lobby, for the host to call it while it goes on calling
+// (its Hellos meanwhile keep its own router open to the host).
+void AskForCall(const std::string& code, uint32_t nonce)
+{
+    Endpoint server, own;
+    if (!StunServer(server))
+        return;
+    if (!StunPublicAddress(g_S.socket, server, own, 1500)) {
+        LOG_WARN("Online: the STUN server did not answer");
+        return;
+    }
+    if (Callable(own))
+        LobbyCall(code, own, nonce);
+}
+
 void NetThread(bool host, uint16_t port)
 {
     UpnpMapping mapping; // the host's port on its router, taken back as the thread ends
@@ -3127,29 +3208,20 @@ void NetThread(bool host, uint16_t port)
             (long long)std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - hashStart).count());
     }
     if (host) {
-        // The public address: STUN (on by default: [Online] Stun=0 in settings.ini, or SWROTS_ONLINE_STUN=0, off).
         bool vpn = false;
         Endpoint publicAddress, localAddress{ LocalAddress(&vpn), port };
         if (vpn)
             LOG_INFO("Online: a VPN takes this PC's traffic: the players of its own network reach it, others may not");
-        wchar_t ini[MAX_PATH];
-        std::wstring iniPath = ExeDirectory() + L"\\settings.ini";
-        bool stun = GetPrivateProfileIntW(L"Online", L"Stun", 1, iniPath.c_str()) != 0;
+        const std::wstring iniPath = ExeDirectory() + L"\\settings.ini";
         char env[16] = "";
-        if (GetEnvironmentVariableA("SWROTS_ONLINE_STUN", env, sizeof(env)) && env[0] == '0')
-            stun = false;
-        GetPrivateProfileStringW(L"Online", L"StunServer", L"stun.l.google.com:19302", ini, MAX_PATH, iniPath.c_str());
         Endpoint server;
-        std::string serverName; // (a host name is plain ASCII: anything else could not be resolved anyway)
-        for (const wchar_t* c = ini; *c; ++c)
-            serverName += char(*c < 128 ? *c : '?');
         // UPnP first (on by default: [Online] Upnp=0 off): the port opened on the router, the same port outside
         bool upnp = GetPrivateProfileIntW(L"Online", L"Upnp", 1, iniPath.c_str()) != 0;
         if (GetEnvironmentVariableA("SWROTS_ONLINE_UPNP", env, sizeof(env)) && env[0] == '0')
             upnp = false;
         if (upnp && !vpn) // (the port opened on the router is not where a VPN's address leads)
             UpnpMapPort(port, localAddress.ip, 2500, mapping);
-        if (stun && Resolve(serverName, 3478, server)) {
+        if (StunServer(server)) {
             if (!StunPublicAddress(g_S.socket, server, publicAddress, 3000))
                 LOG_WARN("Online: the STUN server did not answer");
         }
@@ -3170,14 +3242,18 @@ void NetThread(bool host, uint16_t port)
         }
         g_S.roomCode = MakeRoomCode(publicAddress, localAddress);
         g_S.phase = OnlinePhase::Waiting;
+        g_S.stunServer = server;
+        g_S.keptOpen = Clock::now();
+        LobbyListen(g_S.roomCode); // (its thread waits for this lock)
         SetMessage("room open: code " + g_S.roomCode + " (public " + publicAddress.ToString() + ", local " +
             localAddress.ToString() + ")");
     }
     auto lastTick = Clock::now() - std::chrono::seconds(1);
+    bool asked = host;
     while (!g_ThreadStop) {
         Endpoint from;
         const size_t n = g_S.socket.Receive(buffer, sizeof(buffer), from, 20);
-        std::lock_guard<std::mutex> lock(g_S.lock);
+        std::unique_lock<std::mutex> lock(g_S.lock);
         if (g_ThreadStop)
             break;
         if (n)
@@ -3186,6 +3262,16 @@ void NetThread(bool host, uint16_t port)
         if (now - lastTick >= std::chrono::milliseconds(g_S.armed ? 100 : 250)) {
             lastTick = now;
             TickLocked();
+        }
+        if (!asked && g_S.welcomed)
+            asked = true;
+        if (!asked && g_S.phase == OnlinePhase::Connecting && !g_S.joinCode.empty() &&
+            now - g_S.started > std::chrono::milliseconds(kCallBackMs)) {
+            asked = true;
+            const std::string code = g_S.joinCode;
+            const uint32_t nonce = g_S.nonce;
+            lock.unlock(); // (the STUN server's answer is waited for; the host's, lost meanwhile, comes again)
+            AskForCall(code, nonce);
         }
     }
     UpnpUnmap(mapping);
@@ -3208,6 +3294,9 @@ void ResetSessionLocked(bool host)
     g_S.message.clear();
     g_S.peer = {};
     g_S.candidates.clear();
+    g_S.callers.clear();
+    g_S.stunServer = {};
+    g_S.joinCode.clear();
     g_S.package.clear();
     g_S.chunksDone.clear();
     g_S.packageWanted = g_S.welcomed = g_S.ready = g_S.startSeen = g_S.bootRequested = false;
@@ -3355,6 +3444,7 @@ bool OnlineJoin(const std::string& codeOrAddress)
     const uint16_t port = uint16_t(GetPrivateProfileIntW(L"Online", L"Port", kDefaultPort, ini.c_str()));
     if (ReadRoomCode(codeOrAddress, port, publicAddress, localAddress)) {
         g_LastCode = codeOrAddress;
+        g_S.joinCode = PlainFormOf(codeOrAddress);
         if (localAddress.Valid())
             g_S.candidates.push_back(localAddress);
         if (publicAddress.Valid() && publicAddress != localAddress)
@@ -3378,6 +3468,30 @@ bool OnlineJoin(const std::string& codeOrAddress)
     SetMessage("calling the host at" + list);
     g_Thread = std::thread(NetThread, false, uint16_t(0));
     return true;
+}
+
+bool OnlineAwaitsCalls(const std::string& code)
+{
+    std::lock_guard<std::mutex> lock(g_S.lock);
+    return g_S.host && g_S.phase == OnlinePhase::Waiting && PlainFormOf(g_S.roomCode) == code;
+}
+
+void OnlineCalled(const std::string& code, const Endpoint& guest, uint32_t nonce)
+{
+    std::lock_guard<std::mutex> lock(g_S.lock);
+    if (!g_S.host || g_S.phase != OnlinePhase::Waiting || PlainFormOf(g_S.roomCode) != code || !Callable(guest))
+        return;
+    const auto until = Clock::now() + std::chrono::milliseconds(kCallMs);
+    for (Session::Caller& c : g_S.callers)
+        if (c.at == guest) {
+            c.nonce = nonce;
+            c.until = until;
+            return;
+        }
+    if (g_S.callers.size() >= kMaxCallers)
+        return;
+    LOG_INFO("Online: a player asks to be called at %s", guest.ToString().c_str());
+    g_S.callers.push_back({ guest, nonce, until });
 }
 
 void OnlineLeave()

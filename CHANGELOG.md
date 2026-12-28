@@ -15,6 +15,9 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 - **See the host's version before you join:** the public rooms show it, in the game and in the launcher, and point out
   one that is not yours. A host on 0.4.2 or earlier shows none.
+- **Rooms are easier to join over the internet:** when the host's internet box did not let the other player in, joining
+  ended with "No answer from the host". The two games now reach out to each other at the same time, which most boxes
+  accept. A few connections still cannot host (some mobile and shared ones): let the other player host then.
 
 ### Settings
 

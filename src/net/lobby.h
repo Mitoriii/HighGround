@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+#include "net/transport.h"
+
 namespace swrots::net {
 
 struct PublicRoom {
@@ -28,6 +30,12 @@ bool LobbyRefreshing();
 void LobbyRooms(std::vector<PublicRoom>& rooms, std::string& status);
 // This PC's version of HighGround, as its own rooms announce it.
 std::string GameVersion();
+// Calls (session.cpp): a router lets the guest's packets in only once the host has sent some to it. The guest leaves its
+// public address for the room at the lobby (LobbyCall, its nonce with it), and the waiting host, listening there
+// (LobbyListen: until its room is closed, changed or full), sends to it (OnlineCalled). Both return at once; a lobby
+// without calls, or none, changes nothing: the room is joined directly or not at all, as before.
+void LobbyCall(const std::string& roomCode, const Endpoint& own, uint32_t nonce);
+void LobbyListen(const std::string& roomCode);
 // Starts the lobby's thread (announcing a public room, listing); safe to call again.
 void StartLobby();
 
