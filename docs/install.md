@@ -33,7 +33,8 @@ and, when there is a newer one, opens its page. Download it, close the launcher 
 
 **Uninstall**, on the launcher's Play page, deletes `GameData\` and asks what else to remove: the cache, the
 shortcuts and icon, your saved games (`saves\`), your settings (`settings.ini`, `controls.ini`), your mods
-(`mods\`), the logs and screenshots. What you do not tick is kept. `swrots.exe` and `core.dll` stay; delete
+(`mods\`), the logs and screenshots. What you do not tick is kept. Windows no longer opens
+[room links](launcher.md#room-links) with it. `swrots.exe` and `core.dll` stay; delete
 their folder to remove everything.
 
 To reinstall, uninstall and install again. To switch releases (e.g. from the North American disc to the

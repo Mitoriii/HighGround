@@ -8,6 +8,7 @@
 #include <thread>
 
 #include "core/install.h"
+#include "core/joinlink.h"
 #include "core/log.h"
 #include "core/xbe.h"
 #include "game/release.h"
@@ -67,6 +68,7 @@ void FinishJob()
     if (g_Job == Job::Install) {
         if (p.ok) {
             CreateGameShortcuts(g_Ui.exeDir, g_StartMenu, g_Desktop);
+            RegisterJoinLinks();
             g_Outcome = Tw("The game is installed. Have fun!");
             g_OutcomeIsError = false;
             g_Image.clear();
