@@ -53,6 +53,9 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 - **The PlayStation 2 game's own button pictures** with a PlayStation controller: Cross, Circle, Square, Triangle,
   L1, R1, L2, R2, L3 and R3 in the menus, the tips and the HUD, instead of drawn ones.
+- **The Controller screen shows a PlayStation controller** when you play with one, in the main menu and in the pause
+  menu, with what each of its buttons does in the four configurations.
+- **With the keyboard and mouse, the Controller screen lists your keys** and what each one does, as you set them.
 
 ### Graphics
 

@@ -75,6 +75,11 @@ PlayStation controller (the game's own PlayStation 2 wording). `[Controls] Butto
 `Keyboard`, `Controller`, `PlayStation`, `Xbox`) fixes one look: `PlayStation` is for a PlayStation controller that
 Windows sees as an Xbox one (Steam Input, DS4Windows), which cannot be told apart. The caps are made from your bindings when first shown (kept in `cache\prompts`).
 
+**Settings > Controller**, in the main menu and in the pause menu, follows the same rule: with a PlayStation
+controller it shows the game's PlayStation 2 controller and labels, which the Xbox disc has but never shows
+(`src/game/controllerscreen.cpp`); with the keyboard and mouse it lists the keys bound in `controls.ini` (the first
+one of each action) and what they do in the chosen configuration.
+
 How it works (`src/game/prompts.cpp`): every button icon is a 32x32 picture of the game's (the menus'
 `s_buttons_xbox_*` and d-pad pictures, the tips' `xboxtipbutton-NN`) loaded and drawn through its texture
 interface (vtable 0x561A30: load 0x1F650, release 0x1F5E0, draw 0x1F040) or taken from its handle by the menus'

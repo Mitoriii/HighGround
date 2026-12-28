@@ -7,7 +7,7 @@ relied on (its kernel, Direct3D, audio and controllers) are replaced by native W
 
 <a href="https://recomplauncher.com/game/highground"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
-> **You need your own copy of the game.** This project contains no game code, audio or other game data, and no art but ten small button pictures.
+> **You need your own copy of the game.** This project contains no game code, audio or other game data, and no art but fourteen small button pictures.
 
 > **Status: early development.** The game boots, plays its movies and menus, and is playable through level
 > changes, restarts and saving. It has not been played through from start to finish yet. Expect bugs;

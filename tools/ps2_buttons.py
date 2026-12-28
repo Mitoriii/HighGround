@@ -5,7 +5,8 @@
     python tools/ps2_buttons.py <PS2 disc image .iso> [out .inc]
 
 Reads the ISO 9660 image: ENGINE\\PS2PAK.HSH lists the files inside ENGINE\\PS2PAK_0.PK2 ("path archive size offset");
-the level PAKs there hold interfc\\hud_tutorialtipbuttons\\ps2tipbutton-NN.st2, inline (entries as in the Xbox PAKs, see
+the level PAKs there hold interfc\\hud_tutorialtipbuttons\\ps2tipbutton-NN.st2 and the main menu's the menus' four
+(interfc\\front_end\\s_main_xbutton...), inline (entries as in the Xbox PAKs, see
 docs/modding/file-formats.md). An ST2 picture: width +0xC, height +0x10, 256 colours at 0xB4 (R G B A, alpha 0-0x80, in
 the GS's CSM1 order), then the pixels as they are sent to the GS: 8 bits (a 16x16 PSMCT32 transfer read as PSMT8) or
 4 bits (a 16x16 PSMCT16 transfer read as PSMT4).
@@ -16,10 +17,14 @@ import struct
 import sys
 
 SECTOR = 2048
-# (the name prompts.cpp uses, the picture's number)
-PICTURES = [("cross", "97"), ("circle", "98"), ("square", "99"), ("triangle", "100"), ("l1", "101"), ("r1", "102"),
-            ("l2", "115"), ("r2", "116"), ("l3", "new-l3"), ("r3", "new-r3")]
-FOLDER = "interfc\\hud_tutorialtipbuttons\\ps2tipbutton-"
+# (the name prompts.cpp uses, the picture): the tips' and the HUD's buttons, then the menus' four
+TIPS = "interfc\\hud_tutorialtipbuttons\\ps2tipbutton-"
+MENUS = "interfc\\front_end\\"
+PICTURES = [("cross", TIPS + "97"), ("circle", TIPS + "98"), ("square", TIPS + "99"), ("triangle", TIPS + "100"),
+            ("l1", TIPS + "101"), ("r1", TIPS + "102"), ("l2", TIPS + "115"), ("r2", TIPS + "116"),
+            ("l3", TIPS + "new-l3"), ("r3", TIPS + "new-r3"), ("menu_cross", MENUS + "s_main_xbutton"),
+            ("menu_circle", MENUS + "s_main_circlebutton"), ("menu_square", MENUS + "s_load_squarebutton"),
+            ("menu_triangle", MENUS + "s_main_trianglebutton")]
 
 
 def directory(iso, sector, size):
@@ -38,7 +43,7 @@ def directory(iso, sector, size):
 
 
 def pictures(iso):
-    """{name: ST2 file} from the first level PAK that has them all."""
+    """{name: ST2 file} from the PAKs (the menus' are in the main menu's, the others in the levels')."""
     iso.seek(16 * SECTOR)
     volume = iso.read(SECTOR)
     if volume[1:6] != b"CD001":
@@ -50,20 +55,23 @@ def pictures(iso):
     iso.seek(engine["PS2PAK.HSH"][0] * SECTOR)
     listing = iso.read(engine["PS2PAK.HSH"][1]).decode("latin1")
     base = engine["PS2PAK_0.PK2"][0] * SECTOR
+    found = {}
     for path, size, offset in re.findall(r"(?m)^(\S+\.pak) 0 (\d+) (\d+)", listing):
         iso.seek(base + int(offset))
-        pak, found = iso.read(int(size)), {}
-        for name, number in PICTURES:
-            for m in re.finditer(re.escape((FOLDER + number + ".st2").encode()), pak, re.IGNORECASE):
+        pak = iso.read(int(size))
+        for name, picture in PICTURES:
+            if name in found:
+                continue
+            for m in re.finditer(re.escape((picture + ".st2").encode()), pak, re.IGNORECASE):
                 header = m.start() - 24
                 if header < 0 or struct.unpack_from("<I", pak, header + 4)[0] != header:
                     continue  # a mention of the name, not its entry
                 raw, length = struct.unpack_from("<I", pak, header + 12)[0], struct.unpack_from("<I", pak, header + 20)[0]
                 at = header + 24 + length + 24
                 found[name] = pak[at:at + raw]
+                print(name, "from", path)
                 break
         if len(found) == len(PICTURES):
-            print("from", path)
             return found
     sys.exit("the button pictures are not on this disc")
 

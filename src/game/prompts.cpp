@@ -14,7 +14,7 @@
 // side in a footer, from its middle elsewhere) and puts the caps in the tip table (the game's own back with the
 // controller). With a PlayStation controller (input::PlayStationPrompts) the same is done with that controller's
 // buttons: Cross, Circle, Square, Triangle, L1, R1, L2, R2, L3 and R3 are the PlayStation 2 game's own pictures
-// (ps2_buttons.inc), Options and Share, which it has none of, named caps; the d-pad's and the sticks' pictures stay
+// (ps2_buttons.inc: the tips' in the tips and the HUD, the menus' four in the menus), Options and Share, which it has none of, named caps; the d-pad's and the sticks' pictures stay
 // the game's.
 //
 // The caps are made the first time they are needed: drawn in the game's two looks (the menus': a black key with a
@@ -284,39 +284,47 @@ void DecodeDxt5(const uint8_t* data, int w, int h, Image& img)
         }
 }
 
+// One of the game's pictures (an STX of a format above); false when it is not there or is another kind.
+bool ReadPicture(const std::string& lowerName, Image& img)
+{
+    std::vector<uint8_t> file;
+    if (!ReadDiscResource(lowerName, file) || file.size() < 0x184 || std::memcmp(file.data(), "STX", 3) != 0)
+        return false;
+    uint32_t w = 0, h = 0;
+    std::memcpy(&w, file.data() + 0xC, 4);
+    std::memcpy(&h, file.data() + 0x10, 4);
+    const uint8_t format = file[0x3C];
+    const size_t bytes = format == 0x52 ? size_t(w) * h : size_t(w) * h * 4;
+    if ((format != 0x52 && format != 0x56) || !w || !h || w % 4 || h % 4 || bytes > file.size()) {
+        LOG_WARN("Prompts: %s is not as expected (%ux%u, format 0x%02X)", lowerName.c_str(), w, h, format);
+        return false;
+    }
+    const uint8_t* pixels = file.data() + file.size() - bytes;
+    if (format == 0x52) {
+        DecodeDxt5(pixels, int(w), int(h), img);
+        return true;
+    }
+    img = Image(int(w), int(h));
+    std::vector<uint32_t> xs, ys;
+    SwizzleTables(int(w), int(h), xs, ys);
+    for (uint32_t y = 0; y < h; ++y)
+        for (uint32_t x = 0; x < w; ++x) {
+            const uint8_t* p = pixels + size_t(xs[x] | ys[y]) * 4; // B G R A
+            img.at(int(x), int(y)) = Rgba(p[2], p[1], p[0], p[3]);
+        }
+    return true;
+}
+
 bool LoadFont()
 {
     if (g_FontTried)
         return g_Font.w > 0;
     g_FontTried = true;
-    std::vector<uint8_t> sheet, boxes;
-    if (!ReadDiscResource("interfc\\fonts\\font_small_white.stx", sheet) ||
-        !ReadDiscResource("interfc\\fonts\\font_small_white.txt", boxes) || sheet.size() < 0x184 ||
-        std::memcmp(sheet.data(), "STX", 3) != 0) {
+    std::vector<uint8_t> boxes;
+    if (!ReadDiscResource("interfc\\fonts\\font_small_white.txt", boxes) ||
+        !ReadPicture("interfc\\fonts\\font_small_white.stx", g_Font)) {
         LOG_WARN("Prompts: the game's small font is not there; keys stay the controller's");
         return false;
-    }
-    uint32_t w = 0, h = 0;
-    std::memcpy(&w, sheet.data() + 0xC, 4);
-    std::memcpy(&h, sheet.data() + 0x10, 4);
-    const uint8_t format = sheet[0x3C];
-    const size_t bytes = format == 0x52 ? size_t(w) * h : size_t(w) * h * 4;
-    if ((format != 0x52 && format != 0x56) || !w || !h || w % 4 || h % 4 || bytes > sheet.size()) {
-        LOG_WARN("Prompts: the game's small font is not as expected (%ux%u, format 0x%02X)", w, h, format);
-        return false;
-    }
-    const uint8_t* pixels = sheet.data() + sheet.size() - bytes;
-    if (format == 0x52) {
-        DecodeDxt5(pixels, int(w), int(h), g_Font);
-    } else {
-        g_Font = Image(int(w), int(h));
-        std::vector<uint32_t> xs, ys;
-        SwizzleTables(int(w), int(h), xs, ys);
-        for (uint32_t y = 0; y < h; ++y)
-            for (uint32_t x = 0; x < w; ++x) {
-                const uint8_t* p = pixels + size_t(xs[x] | ys[y]) * 4; // B G R A
-                g_Font.at(int(x), int(y)) = Rgba(p[2], p[1], p[0], p[3]);
-            }
     }
     std::istringstream text(std::string(boxes.begin(), boxes.end()));
     std::string line;
@@ -328,7 +336,7 @@ bool LoadFont()
             continue;
         Glyph g;
         std::istringstream(line.substr(1)) >> g.x0 >> g.y0 >> g.x1 >> g.y1;
-        g.present = g.x1 > g.x0 && g.y1 > g.y0 && g.x1 <= int(w) && g.y1 <= int(h);
+        g.present = g.x1 > g.x0 && g.y1 > g.y0 && g.x1 <= g_Font.w && g.y1 <= g_Font.h;
         g_Glyphs[static_cast<unsigned char>(line[0])] = g;
     }
     return true;
@@ -425,19 +433,29 @@ struct Ps2Picture {
 };
 #include "game/ps2_buttons.inc"
 
-// A PlayStation controller's button. The PS2 pictures sit where the Xbox tips' do, in the top left; the menus' Xbox
-// buttons are centred, 3 px further right and down.
+// A PlayStation controller's button. The menus have pictures of their own for Cross, Circle, Square and Triangle
+// ("menu_<name>": glowing rings, centred as the Xbox menu buttons are). The others are the tips' in the menus too:
+// those sit where the Xbox tips' do, in the top left, so in a menu they go 3 px further right and down.
 Image PlayStationButton(const std::string& name, Look look)
 {
     Image img(32, 32);
-    const int shift = look == Look::Menu ? 3 : 0;
+    const Ps2Picture* found = nullptr;
+    int shift = 0;
     for (const Ps2Picture& picture : kPs2Pictures)
-        if (name == picture.name)
-            for (int y = 0; y + shift < 32; ++y)
-                for (int x = 0; x + shift < 32; ++x) {
-                    const uint32_t c = picture.colours[picture.pixels[y * 32 + x]];
-                    img.at(x + shift, y + shift) = Rgba(c >> 24, (c >> 16) & 255, (c >> 8) & 255, c & 255);
-                }
+        if (look == Look::Menu && "menu_" + name == picture.name)
+            found = &picture;
+    if (!found) {
+        shift = look == Look::Menu ? 3 : 0;
+        for (const Ps2Picture& picture : kPs2Pictures)
+            if (name == picture.name)
+                found = &picture;
+    }
+    if (found)
+        for (int y = 0; y + shift < 32; ++y)
+            for (int x = 0; x + shift < 32; ++x) {
+                const uint32_t c = found->colours[found->pixels[y * 32 + x]];
+                img.at(x + shift, y + shift) = Rgba(c >> 24, (c >> 16) & 255, (c >> 8) & 255, c & 255);
+            }
     return img;
 }
 
@@ -553,6 +571,7 @@ std::wstring g_Cache;
 struct Cap {
     void* handle = nullptr;
     int w = 32, h = 32;
+    int blank = 0; // the columns with nothing in them on its right
     bool tried = false;
 };
 std::unordered_map<std::string, Cap> g_Caps; // this start's, by name
@@ -584,6 +603,14 @@ const Cap* CapOf(const CapSpec& spec)
     cap.handle = LoadPictureFile(("interfc\\port_prompts\\" + name).c_str());
     cap.w = img.w;
     cap.h = img.h;
+    const auto empty = [&](int x) {
+        for (int y = 0; y < img.h; ++y)
+            if (img.at(x, y).a > 0.1f)
+                return false;
+        return true;
+    };
+    while (cap.blank < img.w && empty(img.w - 1 - cap.blank))
+        ++cap.blank;
     if (!cap.handle)
         LOG_WARN("Prompts: the key cap %s did not load", name.c_str());
     return cap.handle ? &cap : nullptr;
@@ -848,6 +875,7 @@ static GAME_VA(kTextureVtable, 0x00561A30);
 static GAME_VA(kLoad, 0x0001F650);
 static GAME_VA(kRelease, 0x0001F5E0);
 static GAME_VA(kDrawQuad, 0x0001F040);
+static GAME_VA(kInterfaces, 0x0068D9A0); // the game's interfaces; the texture one at +0x4C
 static GAME_VA(kFooterIconReturn, 0x002C4ECD); // ButtonIcon's draw
 static GAME_VA(kTipTable, 0x007F0608);         // 18 x {int w, h; const char* key; void* handle}
 
@@ -1017,6 +1045,70 @@ void* __cdecl TextureOfHook(void* handle, int frame)
 }
 
 } // namespace
+
+void DrawMenuPicture(void* handle, float x, float y, float w, float h, float alpha)
+{
+    uint8_t* interfaces = *reinterpret_cast<uint8_t**>(uintptr_t(kInterfaces));
+    void* textures = interfaces ? *reinterpret_cast<void**>(interfaces + 0x4C) : nullptr;
+    if (!textures || !handle)
+        return;
+    const float tl[3] = { x, y, 0 }, br[3] = { x + w, y + h, 0 };
+    const auto bits = [](float f) {
+        uint32_t u;
+        std::memcpy(&u, &f, 4);
+        return u;
+    };
+    const uint32_t one = bits(1.0f); // (the colour, alpha first, then as ButtonIcon draws its picture)
+    reinterpret_cast<DrawQuadFn>(uintptr_t(kDrawQuad))(textures, nullptr, tl, br, handle, bits(alpha), one, one, one, 0, 1,
+        0, 0, one, one, 0);
+}
+
+bool DrawKeyCap(std::initializer_list<const wchar_t*> actions, float right, float top, float height, float alpha)
+{
+    CapSpec spec;
+    const auto* a = actions.begin();
+    if (actions.size() == 4) {
+        if (input::MouseIsRightStick() && std::wcscmp(a[0], L"ForceTargetUp") == 0)
+            spec = { Look::Menu, Kind::Mouse };
+        else if (!StickSpec(a[0], a[1], a[2], a[3], Look::Menu, spec))
+            return false;
+    } else if (!ActionSpec(actions, Look::Menu, spec)) {
+        return false;
+    }
+    const Cap* cap = CapOf(spec);
+    if (!cap)
+        return false;
+    const float scale = height / float(cap->h), width = float(cap->w) * scale;
+    DrawMenuPicture(cap->handle, right + float(cap->blank) * scale - width, top, width, height, alpha);
+    return true;
+}
+
+bool MakeScaledPicture(const std::string& lowerSource, const std::string& name, int w, int h, float scale, float left,
+    float top, std::vector<uint8_t>& stx)
+{
+    Image source;
+    if (!ReadPicture(lowerSource, source))
+        return false;
+    Image out(w, h);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) { // between the four nearest pixels, premultiplied
+            const float sx = (x + 0.5f - left) / scale - 0.5f, sy = (y + 0.5f - top) / scale - 0.5f;
+            const int x0 = int(std::floor(sx)), y0 = int(std::floor(sy));
+            Colour sum = { 0, 0, 0, 0 };
+            for (int k = 0; k < 4; ++k) {
+                const int xx = x0 + (k & 1), yy = y0 + (k >> 1);
+                if (xx < 0 || xx >= source.w || yy < 0 || yy >= source.h)
+                    continue;
+                const Colour& p = source.at(xx, yy);
+                const float a = p.a * (1 - std::fabs(sx - xx)) * (1 - std::fabs(sy - yy));
+                sum = { sum.r + p.r * a, sum.g + p.g * a, sum.b + p.b * a, sum.a + a };
+            }
+            if (sum.a > 0)
+                out.at(x, y) = { sum.r / sum.a, sum.g / sum.a, sum.b / sum.a, sum.a };
+        }
+    stx = Stx(out, name);
+    return true;
+}
 
 void InstallPrompts(const std::wstring& cache)
 {
