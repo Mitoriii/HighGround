@@ -11,6 +11,11 @@ What changed in each release of HighGround, newest first. Downloads are on the
   mission. In a duel between two Grievous, player 2 keeps red ones, so that you can tell them apart. Based on work by
   philippberk3l-ops.
 
+### Settings
+
+- **Game language is simpler.** HighGround's launcher shows it only with the European disc, the only one with
+  voices in several languages (English, Italian, Spanish). RecompLauncher offers the same choices.
+
 ## [0.4.2] - 2026-12-28
 
 A small update for players who start HighGround from RecompLauncher.
