@@ -270,6 +270,11 @@ character's model (e.g. `anakin` / `anakinhooddown`). What the code shows:
   name from its own table into the `player` field, like a mission or character selection would.
 - Tested: `player:Obiwan` with `map:u170_ep4_deathstar_01` still plays Vader: the mission list overrides it.
 
+Skipping movies: the callback 0x16860 lets A or Start end a movie only with `allowskipmovie` (+0x27),
+`allowgameskipmovie` (+0x28, set at a mission's launch when the saved game is already past it) or the byte at +0x30
+clear (set as a movie starts, by 0x16320, when `alreadyPlayedMovieList` does not have it). Otherwise the port asks,
+with a YesNoPopup of its own (`src/game/skipmovie.cpp`).
+
 ### The mission list (gameinfo\missionlist.txt)
 
 Inside every level PAK. One line per level, the header documents the format:

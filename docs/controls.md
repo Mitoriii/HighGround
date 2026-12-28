@@ -62,6 +62,9 @@ quits).
 To quit without the keyboard, the main menu has **Quit Game** under Features, and so does the screen after the
 title (under New Game and Load Game). Both ask first, in the game's own Yes/No popup.
 
+To skip one of the story's movies, press Start, A or Enter. The first time a mission's movie plays, the game asks first:
+left or right to choose, A or Enter to confirm, B to go on watching.
+
 ## Button prompts
 
 The buttons the game shows (menu footers, tips, the HUD's prompts, the pause screen's combat chart) follow the
