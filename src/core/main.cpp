@@ -37,6 +37,7 @@
 #include "game/freecam.h"
 #include "game/frontend.h"
 #include "game/menus.h"
+#include "game/controllerscreen.h"
 #include "game/prompts.h"
 #include "game/pausemenu.h"
 #include "game/quitmenu.h"
@@ -192,6 +193,7 @@ static void StartGame(const void* launchData)
     game::InstallCharacters();
     game::InstallMenus();
     game::InstallPrompts(g_Boot.paths.cache);
+    game::InstallControllerScreen();
     game::InstallCustomMaps(g_Boot.paths.mods);
     game::InstallDevMap(g_Boot.paths.gameData, g_Boot.paths.mods);
     game::InstallFrontEnd();
