@@ -34,8 +34,11 @@
     {"id": 27, "title": "Episode IV Death Star", "description": "Complete the bonus mission \"Episode IV Death Star\"", "points": 10, "icon": "target", "event": "bonus_deathstar"},
     {"id": 28, "title": "Above and Beyond", "description": "Complete every single-player bonus mission", "points": 25, "icon": "trophy", "event": "bonus_all"},
     {"id": 29, "title": "Judge Me by My Size, Do You?", "description": "Win a duel round as Yoda", "points": 10, "bonus": true, "icon": "sword:green", "event": "duel_won_yoda"},
-    {"id": 30, "title": "Stronger Together", "description": "Play a cooperative mission", "points": 5, "bonus": true, "icon": "together", "event": "coop_played"},
+    {"id": 30, "title": "Stronger Together", "description": "Complete a cooperative mission", "points": 5, "bonus": true, "icon": "together", "event": "coop_played"},
     {"id": 31, "title": "En Garde", "description": "Play a duel", "points": 5, "bonus": true, "icon": "swords:blue", "event": "duel_played"},
-    {"id": 32, "title": "Help Us, Obi-Wan", "description": "You're our only hope.", "points": 5, "bonus": true, "icon": "secret", "event": "cheater"}
+    {"id": 32, "title": "Help Us, Obi-Wan", "description": "You're our only hope.", "points": 5, "bonus": true, "icon": "secret", "event": "cheater"},
+    {"id": 33, "title": "Another Happy Landing", "description": "Complete a cooperative mission online", "points": 10, "bonus": true, "icon": "together:blue", "event": "online_coop_cleared"},
+    {"id": 34, "title": "I Have the High Ground", "description": "Win a duel online", "points": 10, "bonus": true, "icon": "crown", "event": "online_duel_won"},
+    {"id": 35, "title": "Now I Am the Master", "description": "Win a duel between two players on one PC", "points": 10, "bonus": true, "icon": "swords:red", "event": "local_duel_won"}
   ]
 }

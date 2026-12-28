@@ -12,6 +12,11 @@ What changed in each release of HighGround, newest first. Downloads are on the
 - **Join a room from a web link:** a link such as `highground://join/<room code>` opens the launcher, which asks before it
   takes you into the room. Start the launcher once with the game installed, so that Windows knows these links.
 
+### Achievements
+
+- **Three new achievements in RecompLauncher**: complete a cooperative mission online, win a duel online, and win a
+  duel between two players on one PC.
+
 ## [0.4.0] - 2026-12-28
 
 Play online with a friend, the German version of the game, surround sound, story movies you can skip, the
