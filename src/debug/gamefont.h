@@ -1,4 +1,6 @@
 #pragma once
+// The game's own interface typeface for the port's overlays: font_small_white, the menus' and the pause screen's
+// (interfc\fonts\ on the disc). For the lines the game cannot draw itself (it is starting again under them).
 
 #include <string>
 
@@ -8,23 +10,15 @@ struct IDirect3DDevice9;
 
 namespace swrots::debug {
 
-// The game's own HUD font (interfc\fonts\font_large_white: a DXT5 glyph sheet and its glyph boxes, from the disc's
-// PAKs), for the port's overlays (online play's notices), so they look like the game's. Capitals
-// only, accented ones too, as the game's: text (UTF-8) is drawn upper case. Game thread, inside the overlay's frame.
+// The height of the font's line in the menus' 640 x 480: a pause menu's row.
+constexpr float kGameFontLine = 24.0f;
 
-// Text `height` pixels tall at `at` (its left, top), in `colour` (ABGR, as ImGui's), with a dark shadow. False
-// when the font is not there (then nothing is drawn).
-bool GameFontText(ImDrawList* draw, const ImVec2& at, float height, unsigned colour, const std::string& text,
-    bool shadow = true);
-// Its width at that height.
-float GameFontWidth(float height, const std::string& text);
-bool GameFontReady();
-
-// The game's fonts: the HUD's (font_large_white, as above) and the menus' (font_small_white).
-enum class GameFont { Hud = 0, Menu = 1 };
-bool GameFontTextOf(GameFont font, ImDrawList* draw, const ImVec2& at, float height, unsigned colour,
-    const std::string& text, bool shadow = true);
-float GameFontWidthOf(GameFont font, float height, const std::string& text);
+// Text (UTF-8, shown in capitals: the font has no others) at `at`, its line `height` pixels high, its letters
+// `stretch` times as wide as they are drawn on the sheet (the game's 16:9 picture is its 4:3 one stretched).
+// False (nothing drawn) and 0 when the font cannot be had yet.
+bool GameFontText(ImDrawList* draw, const ImVec2& at, float height, float stretch, unsigned colour,
+    const std::string& text);
+float GameFontWidth(float height, float stretch, const std::string& text);
 
 // The device's life: the sheet is a texture of the device.
 void GameFontDeviceCreated(IDirect3DDevice9* device);

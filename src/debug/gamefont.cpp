@@ -1,15 +1,15 @@
-// The game's HUD font for the port's overlays (see gamefont.h).
+// The game's interface typeface for the port's overlays (see gamefont.h).
 //
-// interfc\fonts\font_large_white.stx: an STX texture (header: "STX", ..., width at +0xC, height at +0x10, format 0x52
-// at +0x3C; the pixels last), 512 x 512 DXT5 whose alpha holds the glyphs (white). font_large_white.txt: the sheet's
+// interfc\fonts\font_small_white.stx: an STX texture (header: "STX", ..., width at +0xC, height at +0x10, format 0x52
+// at +0x3C; the pixels last), 256 x 256 DXT5: white glyphs with their dark edge. font_small_white.txt: the sheet's
 // size, then "<cell width> <line height>", "<space> <kerning>", then a line a character: the character and its box
-// (x0 y0 x1 y1) in the sheet.
+// (x0 y0 x1 y1, x1 its last column) in the sheet. The game puts the boxes side by side.
 
 #include "debug/gamefont.h"
 
+#include <windows.h>
 #include <d3d9.h>
 
-#include <algorithm>
 #include <cstring>
 #include <sstream>
 #include <vector>
@@ -22,48 +22,56 @@ namespace swrots::debug {
 
 namespace {
 
-// The game's fonts (its shell loads them as 1-7, 0x2DF1A0): the HUD's large one, the menus' small one.
-constexpr const char* kFontNames[] = { "font_large_white", "font_small_white" };
+constexpr const char* kSheet = "interfc\\fonts\\font_small_white.stx";
+constexpr const char* kBoxes = "interfc\\fonts\\font_small_white.txt";
 
 struct Glyph {
     float x0, y0, x1, y1; // in the sheet, pixels
     bool present = false;
 };
 
-struct Font {
-    IDirect3DTexture9* texture = nullptr;
-    bool tried = false;
-    float sheetW = 0, sheetH = 0, lineHeight = 37;
-    Glyph glyphs[256];
-};
-
 IDirect3DDevice9* g_Device = nullptr;
-Font g_Fonts[2];
-int g_Current = 0; // the font the calls below use (set by each public call)
-#define g_Texture g_Fonts[g_Current].texture
-#define g_Tried g_Fonts[g_Current].tried
-#define g_SheetW g_Fonts[g_Current].sheetW
-#define g_SheetH g_Fonts[g_Current].sheetH
-#define g_LineHeight g_Fonts[g_Current].lineHeight
-#define g_Glyphs g_Fonts[g_Current].glyphs
+IDirect3DTexture9* g_Texture = nullptr;
+std::vector<uint8_t> g_Sheet; // the file, kept: the game's restarts make the device again, the PAKs not there yet
+float g_SheetW = 0, g_SheetH = 0;
+Glyph g_Glyphs[256];
+ULONGLONG g_TriedAt = 0;
+
+// The two files, read once.
+bool ReadFont()
+{
+    if (!g_Sheet.empty())
+        return true;
+    std::vector<uint8_t> sheet, boxes;
+    if (!game::ReadDiscResource(kSheet, sheet) || !game::ReadDiscResource(kBoxes, boxes) || sheet.size() < 0x40 ||
+        std::memcmp(sheet.data(), "STX", 3) != 0)
+        return false;
+    std::istringstream text(std::string(boxes.begin(), boxes.end()));
+    std::string line;
+    for (int number = 1; std::getline(text, line); ++number) {
+        if (number <= 3 || line.size() < 3)
+            continue;
+        Glyph g;
+        std::istringstream(line.substr(1)) >> g.x0 >> g.y0 >> g.x1 >> g.y1;
+        g.x1 += 1;
+        g.present = g.x1 > g.x0;
+        g_Glyphs[static_cast<unsigned char>(line[0])] = g;
+    }
+    g_Sheet = std::move(sheet);
+    return true;
+}
 
 bool Load()
 {
     if (g_Texture)
         return true;
-    if (g_Tried || !g_Device)
+    const ULONGLONG now = GetTickCount64();
+    if (!g_Device || (g_TriedAt && now - g_TriedAt < 1000))
         return false;
-    g_Tried = true;
-    const std::string base = std::string("interfc\\fonts\\") + kFontNames[g_Current];
-    const std::string sheetName = base + ".stx", boxesName = base + ".txt";
-    const char* kSheet = sheetName.c_str();
-    const char* kBoxes = boxesName.c_str();
-    std::vector<uint8_t> sheet, boxes;
-    if (!game::ReadDiscResource(kSheet, sheet) || !game::ReadDiscResource(kBoxes, boxes) || sheet.size() < 0x40 ||
-        std::memcmp(sheet.data(), "STX", 3) != 0) {
-        LOG_WARN("Game font: %s not found; overlays use the menu's font", kSheet);
+    g_TriedAt = now;
+    if (!ReadFont())
         return false;
-    }
+    const std::vector<uint8_t>& sheet = g_Sheet;
     uint32_t w = 0, h = 0;
     std::memcpy(&w, sheet.data() + 0xC, 4);
     std::memcpy(&h, sheet.data() + 0x10, 4);
@@ -106,27 +114,6 @@ bool Load()
     g_Texture = texture;
     g_SheetW = float(w);
     g_SheetH = float(h);
-
-    std::istringstream text(std::string(boxes.begin(), boxes.end()));
-    std::string line;
-    int number = 0;
-    while (std::getline(text, line)) {
-        if (!line.empty() && line.back() == '\r')
-            line.pop_back();
-        ++number;
-        if (number == 2) {
-            float cell = 0;
-            std::istringstream(line) >> cell >> g_LineHeight;
-            continue;
-        }
-        if (number <= 3 || line.size() < 3)
-            continue;
-        const unsigned char c = static_cast<unsigned char>(line[0]);
-        Glyph g;
-        std::istringstream(line.substr(1)) >> g.x0 >> g.y0 >> g.x1 >> g.y1;
-        g.present = g.x1 > g.x0;
-        g_Glyphs[c] = g;
-    }
     LOG_INFO("Game font: %s loaded (%ux%u)", kSheet, w, h);
     return true;
 }
@@ -152,71 +139,42 @@ std::string SheetText(const std::string& text)
     return out;
 }
 
-const Glyph* GlyphOf(char c)
+// A character's box, the space's for one the font does not have.
+const Glyph& GlyphOf(char c)
 {
-    const unsigned char u = static_cast<unsigned char>(c);
-    return g_Glyphs[u].present ? &g_Glyphs[u] : nullptr;
+    const Glyph& g = g_Glyphs[static_cast<unsigned char>(c)];
+    return g.present ? g : g_Glyphs[static_cast<unsigned char>(' ')];
 }
-
-constexpr float kGap = 2.0f; // between letters, in sheet pixels
 
 } // namespace
 
-bool GameFontReady() { g_Current = 0; return Load(); }
-
-float GameFontWidth(float height, const std::string& text)
+float GameFontWidth(float height, float stretch, const std::string& text)
 {
-    g_Current = 0;
-    return GameFontWidthOf(GameFont::Hud, height, text);
-}
-
-float GameFontWidthOf(GameFont font, float height, const std::string& text)
-{
-    g_Current = int(font);
     if (!Load())
         return 0;
-    const float scale = height / g_LineHeight;
     float width = 0;
     for (char c : SheetText(text)) {
-        const Glyph* g = GlyphOf(c);
-        const Glyph* space = GlyphOf(' ');
-        width += ((g ? g->x1 - g->x0 : space ? space->x1 - space->x0 : g_LineHeight / 3) + kGap) * scale;
+        const Glyph& g = GlyphOf(c);
+        width += g.x1 - g.x0;
     }
-    return width;
+    return width * height / kGameFontLine * stretch;
 }
 
-bool GameFontText(ImDrawList* draw, const ImVec2& at, float height, unsigned colour, const std::string& text,
-    bool shadow)
+bool GameFontText(ImDrawList* draw, const ImVec2& at, float height, float stretch, unsigned colour,
+    const std::string& text)
 {
-    return GameFontTextOf(GameFont::Hud, draw, at, height, colour, text, shadow);
-}
-
-bool GameFontTextOf(GameFont font, ImDrawList* draw, const ImVec2& at, float height, unsigned colour,
-    const std::string& text, bool shadow)
-{
-    g_Current = int(font);
     if (!Load())
         return false;
-    const float scale = height / g_LineHeight;
+    const float sy = height / kGameFontLine, sx = sy * stretch;
     const ImTextureID id = reinterpret_cast<ImTextureID>(g_Texture);
-    const std::string characters = SheetText(text);
-    for (int pass = shadow ? 0 : 1; pass < 2; ++pass) {
-        const float offset = pass == 0 ? std::max(1.0f, height / 16) : 0;
-        const ImU32 tint = pass == 0 ? IM_COL32(0, 0, 0, (colour >> 24) * 170 / 255) : colour;
-        float x = at.x + offset;
-        for (char c : characters) {
-            const Glyph* g = GlyphOf(c);
-            if (!g) {
-                const Glyph* space = GlyphOf(' ');
-                x += ((space ? space->x1 - space->x0 : g_LineHeight / 3) + kGap) * scale;
-                continue;
-            }
-            const float w = (g->x1 - g->x0) * scale, hgt = (g->y1 - g->y0) * scale;
-            if (c != ' ')
-                draw->AddImage(id, ImVec2(x, at.y + offset), ImVec2(x + w, at.y + offset + hgt),
-                    ImVec2(g->x0 / g_SheetW, g->y0 / g_SheetH), ImVec2(g->x1 / g_SheetW, g->y1 / g_SheetH), tint);
-            x += w + kGap * scale;
-        }
+    float x = at.x;
+    for (char c : SheetText(text)) {
+        const Glyph& g = GlyphOf(c);
+        const float w = (g.x1 - g.x0) * sx;
+        if (c != ' ')
+            draw->AddImage(id, ImVec2(x, at.y), ImVec2(x + w, at.y + (g.y1 - g.y0) * sy),
+                ImVec2(g.x0 / g_SheetW, g.y0 / g_SheetH), ImVec2(g.x1 / g_SheetW, g.y1 / g_SheetH), colour);
+        x += w;
     }
     return true;
 }
@@ -224,17 +182,14 @@ bool GameFontTextOf(GameFont font, ImDrawList* draw, const ImVec2& at, float hei
 void GameFontDeviceCreated(IDirect3DDevice9* device)
 {
     g_Device = device;
-    for (Font& f : g_Fonts)
-        f.tried = false;
+    g_TriedAt = 0;
 }
 
 void GameFontDeviceReleasing()
 {
-    for (Font& f : g_Fonts) {
-        if (f.texture)
-            f.texture->Release();
-        f.texture = nullptr;
-    }
+    if (g_Texture)
+        g_Texture->Release();
+    g_Texture = nullptr;
     g_Device = nullptr;
 }
 

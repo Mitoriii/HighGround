@@ -17,6 +17,8 @@ What changed in each release of HighGround, newest first. Downloads are on the
 - Online play's screens, popups and notices are in French, Italian and Spanish too, with the game's language
   (`[Game] Language`, or the disc's); in English otherwise.
 - Online, the players' names and a duel's clock are drawn by the game itself, in the pause menu's font and white.
+- Online, "Back to the room", "Connection Problem" and the lines about the save to join with are in the game's own
+  typeface too.
 - Online, the Restart and Quit vote's texts are the game's own too, as the menus' descriptions; a copied room code shows
   "Copied" in its place for two seconds.
 - Online, two PCs of the same home find each other with a VPN on, and the messages of a failed connection are

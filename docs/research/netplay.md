@@ -410,6 +410,10 @@ where they are shown (`PlayerReason`). A new room's default name is in the host'
 `tools/check_translations.py` checks the lists, and that each text has only characters the game's fonts have and fits a
 menu text (94 characters).
 
+The few lines the game cannot draw itself (it is starting again under them) are the overlay's, in the pause menu's font
+read from the disc (`debug/gamefont.cpp`, `font_small_white`), at the size and stretch of the game's own rows. The ping, the
+frame rate and the chat keep the overlay's fonts.
+
 The room (2026-11-07): the players' table under the menu shows each player's Ready as the game's own objective box
 (the pause screen's `s_pause_obj_off` / `_on`, copied from a level's PAK and loaded through the game's texture
 interface, drawn with its quad over the row) and the other player's connection as five bars (the menus' row stroke,

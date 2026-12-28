@@ -46,11 +46,51 @@ std::string Upper(std::string t)
     return t;
 }
 
-float Width(float h, const std::string& t)
+// The game's picture in the window: where the menus' 640 x 480 go (4:3 or 16:9 with black bars, or the whole window;
+// true widescreen keeps the menus in their 4:3 shape, in the middle).
+struct Picture {
+    float left, top, sx, sy;
+    float X(float x) const { return left + x * sx; }
+    float Y(float y) const { return top + y * sy; }
+    float Stretch() const { return sx / sy; }
+};
+
+Picture GamePicture(const ImGuiViewport* vp)
 {
-    if (GameFontReady())
-        return GameFontWidth(h, t);
-    return ImGui::GetFont()->CalcTextSizeA(h, FLT_MAX, 0, t.c_str()).x;
+    const Settings& s = GetSettings();
+    float w = vp->Size.x, h = vp->Size.y;
+    if (!s.stretch || s.widescreen == 2) {
+        const float aspect = s.widescreen == 1 ? 16.0f / 9.0f : 4.0f / 3.0f;
+        if (w > h * aspect)
+            w = h * aspect;
+        else
+            h = w / aspect;
+    }
+    return { vp->Pos.x + (vp->Size.x - w) / 2, vp->Pos.y + (vp->Size.y - h) / 2, w / 640.0f, h / 480.0f };
+}
+
+// A line in the game's interface typeface, white or `colour`, as the pause menu's rows at scale 1: centred in the
+// game's picture, its top at `y` of 480, made smaller when it is wider than the picture. `tail` follows it without
+// moving it. In the overlay's font while the game's cannot be had.
+void GameLine(const ImGuiViewport* vp, float y, float scale, ImU32 colour, const std::string& text, bool panel,
+    const std::string& tail = std::string())
+{
+    constexpr float kWidest = 600.0f, kPad = 8.0f;
+    const Picture p = GamePicture(vp);
+    const auto width = [&](float h) {
+        const float game = GameFontWidth(h, p.Stretch(), text);
+        return game > 0 ? game : ImGui::GetFont()->CalcTextSizeA(h * 0.7f, FLT_MAX, 0, Upper(text).c_str()).x;
+    };
+    float h = kGameFontLine * scale * p.sy;
+    if (const float full = width(h); full > kWidest * p.sx)
+        h *= kWidest * p.sx / full;
+    const float w = width(h);
+    const ImVec2 at(p.X(320.0f) - w / 2, p.Y(y));
+    if (panel)
+        g_Draw->AddRectFilled(ImVec2(at.x - kPad * p.sx, at.y - kPad * 0.5f * p.sy),
+            ImVec2(at.x + w + kPad * p.sx, at.y + h + kPad * 0.5f * p.sy), kPanel, 4 * p.sy);
+    if (!GameFontText(g_Draw, at, h, p.Stretch(), colour, text + tail))
+        g_Draw->AddText(ImGui::GetFont(), h * 0.7f, at, colour, Upper(text + tail).c_str());
 }
 
 // The chat's text, as it is written, in its own font (menu.h).
@@ -67,26 +107,13 @@ void ChatText(float x, float y, float u, ImU32 colour, const std::string& t)
     g_Draw->AddText(ChatFont(), ChatFontHeight(), at, colour, t.c_str());
 }
 
-void Text(float x, float y, float h, ImU32 colour, const std::string& text, float align)
+// The frame rate and the ping, in the overlay's own font.
+void CornerText(float right, float y, float h, ImU32 colour, const std::string& text)
 {
     const std::string t = Upper(text);
-    const ImVec2 at(x - Width(h, t) * align, y);
-    if (!GameFontText(g_Draw, at, h, colour, t)) {
-        g_Draw->AddText(ImGui::GetFont(), h, ImVec2(at.x + 1, at.y + 1), IM_COL32(0, 0, 0, colour >> 24), t.c_str());
-        g_Draw->AddText(ImGui::GetFont(), h, at, colour, t.c_str());
-    }
-}
-
-// A banner across the screen at `y` (a fraction of its height): a title and a line under it.
-void Banner(const ImGuiViewport* vp, float u, float y, ImU32 colour, const std::string& title, const std::string& line)
-{
-    const float cx = vp->Pos.x + vp->Size.x / 2, top = vp->Pos.y + vp->Size.y * y;
-    const float h1 = 28 * u, h2 = 18 * u, pad = 10 * u;
-    const float w = std::max(Width(h1, Upper(title)), Width(h2, Upper(line))) + 4 * pad;
-    g_Draw->AddRectFilled(ImVec2(cx - w / 2, top - pad), ImVec2(cx + w / 2, top + h1 + (line.empty() ? 0 : h2 + pad) + pad), kPanel, 6 * u);
-    Text(cx, top, h1, colour, title, 0.5f);
-    if (!line.empty())
-        Text(cx, top + h1 + pad * 0.6f, h2, kWhite, line, 0.5f);
+    const ImVec2 at(right - ImGui::GetFont()->CalcTextSizeA(h, FLT_MAX, 0, t.c_str()).x, y);
+    g_Draw->AddText(ImGui::GetFont(), h, ImVec2(at.x + 1, at.y + 1), IM_COL32(0, 0, 0, colour >> 24), t.c_str());
+    g_Draw->AddText(ImGui::GetFont(), h, at, colour, t.c_str());
 }
 
 // The room code's keyboard: a fourth legend among its own (Scroll, Select, Paste, Back: the code screen spreads them,
@@ -96,28 +123,16 @@ void Banner(const ImGuiViewport* vp, float u, float y, ImU32 colour, const std::
 void PasteLegend(const ImGuiViewport* vp, float u)
 {
     const std::string key = "CTRL+V", action = game::T("Paste");
-    // the game's picture in the window (as d3d's PresentFrame fits it: 16:9 or 4:3, black bars)
-    float w = vp->Size.x, hh = vp->Size.y;
-    if (!GetSettings().stretch) {
-        const float aspect = GetSettings().widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
-        if (w > hh * aspect)
-            w = hh * aspect;
-        else
-            hh = w / aspect;
-    }
-    const float left = vp->Pos.x + (vp->Size.x - w) / 2, top = vp->Pos.y + (vp->Size.y - hh) / 2;
-    const float sx = w / 640.0f, sy = hh / 480.0f;
-    const float cy = top + (333.0f + 16.0f) * sy;
-    const float keyH = 13 * u, h = 36 * u, padX = 6 * u, boxH = 30 * u; // the legends' text as theirs (about 20 px at 720)
+    const Picture p = GamePicture(vp);
+    const float cy = p.Y(333.0f + 16.0f);
+    const float keyH = 13 * u, h = kGameFontLine * p.sy, padX = 6 * u, boxH = 30 * u;
     const float keyW = ImGui::GetFont()->CalcTextSizeA(keyH, FLT_MAX, 0, key.c_str()).x + 2 * padX;
-    const float textX = left + 408.0f * sx, iconRight = textX - 4 * u;
+    const float textX = p.X(408.0f), iconRight = textX - 4 * u;
     const ImVec2 a(iconRight - keyW, cy - boxH / 2), b(iconRight, cy + boxH / 2);
     g_Draw->AddRectFilled(a, b, IM_COL32(12, 14, 20, 240), 5 * u);
     g_Draw->AddRect(a, b, IM_COL32(150, 190, 235, 255), 5 * u, 0, 1.5f * u);
     g_Draw->AddText(ImGui::GetFont(), keyH, ImVec2(a.x + padX, cy - keyH / 2), IM_COL32(235, 235, 235, 255), key.c_str());
-    const ImVec2 at(textX + 6 * u, cy - h / 2);
-    if (!GameFontTextOf(GameFont::Menu, g_Draw, at, h, IM_COL32(220, 232, 252, 255), action))
-        Text(at.x, at.y, h, kWhite, action, 0.0f);
+    GameFontText(g_Draw, ImVec2(textX, cy - h / 2), h, p.Stretch(), IM_COL32(220, 232, 252, 255), action);
 }
 
 // The lagometer, as Quake 3's: a box in the top right corner under the ping (the bottom corners have the
@@ -243,18 +258,13 @@ void Chat(const ImGuiViewport* vp, float u, bool level, bool mission)
 
 // From the match's start to its room: both games restart (the host's profile, no mods) and come up at their main
 // menu before the room; that is covered, with a line in the menus' font.
-void EnteringCover(const net::OnlineStatusInfo& s, const ImGuiViewport* vp, float u)
+void EnteringCover(const net::OnlineStatusInfo& s, const ImGuiViewport* vp)
 {
     g_Draw->AddRectFilled(vp->Pos, ImVec2(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y), IM_COL32(0, 0, 0, 255));
     const int dots = int(GetTickCount64() / 400 % 4);
-    const std::string line = Upper(s.leaving ? game::T("Leaving the room") : s.enteringRoom ?
-        game::T("Back to the room") : s.host ? game::T("Opening the room") : game::T("Joining the room"));
-    const float h = 30 * u, cx = vp->Pos.x + vp->Size.x / 2, y = vp->Pos.y + vp->Size.y * 0.47f;
-    const float w = GameFontWidthOf(GameFont::Menu, h, line);
-    const ImVec2 at(cx - w / 2, y);
-    if (GameFontTextOf(GameFont::Menu, g_Draw, at, h, kWhite, line + std::string(size_t(dots), '.')))
-        return;
-    Text(cx, y, h, kWhite, line + std::string(size_t(dots), '.'), 0.5f);
+    GameLine(vp, 228.0f, 1.0f, kWhite, s.leaving ? game::T("Leaving the room") : s.enteringRoom ?
+        game::T("Back to the room") : s.host ? game::T("Opening the room") : game::T("Joining the room"), false,
+        std::string(size_t(dots), '.'));
 }
 
 } // namespace
@@ -281,6 +291,7 @@ void DrawOnlineHud()
     g_Draw = ImGui::GetForegroundDrawList();
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     const float u = std::max(0.5f, vp->Size.y / 720.0f);
+    GameFontWidth(1.0f, 1.0f, std::string()); // read now: a game starting again has no PAK open to read it from
     if (game::OnlineCodeKeyboardShown() && !game::OnlinePastePromptBuilt())
         PasteLegend(vp, u);
     // Across the restarts to the room and back: the menus' last picture (with the game's popup) held on screen
@@ -290,15 +301,15 @@ void DrawOnlineHud()
         if (!coverFrom)
             coverFrom = d3d::DeviceGeneration();
         if (s.enteringRoom || (!d3d::FrameHeld() && d3d::DeviceGeneration() != coverFrom))
-            EnteringCover(s, vp, u); // (back to the room: its line over the held picture, the mission's last)
+            EnteringCover(s, vp); // (back to the room: its line over the held picture, the mission's last)
         return;
     }
     coverFrom = 0;
     if (const char* hint = game::OnlineJoinHint())
-        Banner(vp, u, 0.06f, kGold, hint, "");
+        GameLine(vp, 22.0f, 0.75f, kGold, hint, true);
     float right = vp->Pos.y + 10 * u; // the top right corner, from the top: the frame rate, the ping, the lagometer
     const auto corner = [&](const std::string& text) {
-        Text(vp->Pos.x + vp->Size.x - 16 * u, right, 14 * u, kDim, text, 1.0f);
+        CornerText(vp->Pos.x + vp->Size.x - 16 * u, right, 14 * u, kDim, text);
         right += 18 * u;
     };
     if (GetSettings().drawFps) {
@@ -313,7 +324,7 @@ void DrawOnlineHud()
             Lagometer(vp, u, std::max(right + 4 * u, vp->Pos.y + 32 * u));
         Chat(vp, u, s.inLevel, s.inLevel && !game::BootIsVersusDuel());
         if (s.desync)
-            Banner(vp, u, 0.12f, kRed, game::T("Connection Problem"), "");
+            GameLine(vp, 58.0f, 1.0f, kRed, game::T("Connection Problem"), true);
         break;
     }
     default:

@@ -455,6 +455,7 @@ void MenuDeviceCreated(IDirect3DDevice9* device, HWND window)
         ImGui_ImplWin32_Init(window);
     }
     ImGui_ImplDX9_Init(device);
+    GameFontDeviceCreated(device);
     g_MenuDevice = device;
     g_MenuWindow = window;
     g_Ready = true;
@@ -462,6 +463,7 @@ void MenuDeviceCreated(IDirect3DDevice9* device, HWND window)
 
 void MenuDeviceReleasing()
 {
+    GameFontDeviceReleasing();
     if (g_Ready)
         ImGui_ImplDX9_Shutdown();
     g_Ready = false;
