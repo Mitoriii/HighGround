@@ -11,6 +11,9 @@ bool GamePaused();
 // so a pause holds them). GameTimeFrame each frame.
 uint64_t GameTime();
 void GameTimeFrame();
+// The time since the running mission started, in milliseconds, without its pauses (its cutscenes count; the game's speed
+// does not change it); -1 in the menus and in Versus. A restarted mission starts again from 0.
+int64_t MissionTime();
 
 // Saves the player's profile for the next start (cache\persist.tmp), with the controller and memory unit in use;
 // false without one (a start from Default_Xbox.cfg, before the menus).

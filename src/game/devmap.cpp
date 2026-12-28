@@ -35,6 +35,7 @@ constexpr const char* kDuelArena = "levels\\u107_uta_grievous_01.slp";
 constexpr const char* kDuelArgument = "map:u107_uta_grievous_01";
 
 bool g_Active = false;
+std::wstring g_GameData; // the disc's files
 const CustomMap* g_Map = nullptr; // a map of a mod's own, from `custommap:<id>`
 std::string g_MusicServed;        // the disc's music file its track is served for
 bool g_Duel = false;              // a Versus duel on the dev map (`versus:1`)
@@ -291,6 +292,7 @@ bool BootArgument(const char* name, std::string& value)
 
 void InstallDevMap(const std::wstring& gameData, const std::wstring& mods)
 {
+    g_GameData = gameData;
     // the launch data decides when there is any (a level change, StartDevMap); else the configuration the game
     // starts with (mods\ overrides the disc's)
     g_Arguments = kernel::LaunchArguments();
@@ -387,21 +389,52 @@ void DevMapFrame()
     }), g_Fallen.end());
 }
 
-bool BootIsVersusDuel()
+// The mission list's Duel levels.
+static bool IsArena(const std::string& level)
 {
-    // the mission list's Duel levels
     static const char* const kArenas[] = { "u103_sep_throneroom_01", "u103_sep_throneroom_02", "u107_uta_grievous_01",
         "u107_uta_grievous_02", "u108_cor_palpatine_01", "u108_cor_palpatine_02", "u110_cor_training_00",
         "u110_cor_training_01", "u110_cor_training_02", "u140_mus_theduel_01", "u140_mus_theduel_02",
         "u150_mus_theduel_01", "u150_mus_theduel_02", "u170_ep4_deathstar_02" };
+    return std::any_of(std::begin(kArenas), std::end(kArenas),
+        [&](const char* arena) { return _stricmp(level.c_str(), arena) == 0; });
+}
+
+bool BootIsVersusDuel()
+{
     std::string value;
     if (g_Duel || (BootArgument("v_versusMode", value) && value == "1"))
         return true;
-    if (BootArgument("map", value))
-        for (const char* arena : kArenas)
-            if (_stricmp(value.c_str(), arena) == 0)
-                return true;
-    return false;
+    return BootArgument("map", value) && IsArena(value);
+}
+
+std::vector<DiscLevel> DiscLevels()
+{
+    std::vector<DiscLevel> levels;
+    WIN32_FIND_DATAW found;
+    HANDLE find = FindFirstFileW((g_GameData + L"\\pak\\res_*.pak").c_str(), &found);
+    if (find == INVALID_HANDLE_VALUE)
+        return levels;
+    do {
+        std::string name; // "res_<level>.pak" (its segments, "_segNN", are not levels)
+        for (const wchar_t* c = found.cFileName + 4; *c; ++c)
+            name += char(*c < 0x80 ? tolower(int(*c)) : '?');
+        name.resize(name.size() >= 4 ? name.size() - 4 : 0);
+        // m01a_..., u107_...: a mission's or an arena's (the menus are m_ep3_shell)
+        if (name.size() < 3 || (name[0] != 'm' && name[0] != 'u') || !isdigit(static_cast<unsigned char>(name[1])) ||
+            name.find("_seg") != std::string::npos)
+            continue;
+        levels.push_back({ name, IsArena(name) ? LevelKind::Arena : name[0] == 'm' ? LevelKind::Story : LevelKind::Bonus });
+    } while (FindNextFileW(find, &found));
+    FindClose(find);
+    std::sort(levels.begin(), levels.end(), [](const DiscLevel& a, const DiscLevel& b) { return a.name < b.name; });
+    return levels;
+}
+
+void StartLevel(const DiscLevel& level)
+{
+    kernel::LaunchGame("map:" + level.name + " playlicensemovie:0 allowskipmovie:1 detectDirectLaunch:0" +
+        (level.kind == LevelKind::Arena ? " v_versusMode:1 v_c1:IAnakin v_c2:IObiwan v_p1:0 v_p2:-1 v_roundcount:3" : ""));
 }
 
 void StartDuel(const std::string& first, const std::string& second, const std::string& map, int rounds,

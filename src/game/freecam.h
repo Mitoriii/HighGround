@@ -14,6 +14,15 @@ bool FreeCameraOn();
 // gave the renderer (0 when not seen yet), as shown (with any adjustment below). False before the game has
 // placed it.
 bool GameCameraPlacement(float rows[16], float& fov);
+// The player's own view, as Jedi Outcast's cg_fov and cg_thirdPersonRange: 80 for both is the game's own, more is wider
+// and farther. A share of what the game asks for, so its zooms and its cameras of each place keep their own look. In
+// play only: not in cutscenes, in the menus nor online. Kept until HighGround is closed.
+constexpr float kViewDefault = 80.0f;
+constexpr float kLeastFov = 50.0f, kMostFov = 120.0f, kLeastRange = 40.0f, kMostRange = 200.0f;
+void SetViewFov(float fov);
+float ViewFov();
+void SetViewRange(float range);
+float ViewRange();
 // An adjustment of the game camera's placement outside a flight (a duel's on a custom map): called once a frame
 // with the game's placement and the field of view; true when it changed `rows`. Null for none.
 using CameraAdjuster = bool (*)(float rows[16], float fov);

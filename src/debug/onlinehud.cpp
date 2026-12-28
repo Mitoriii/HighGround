@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cfloat>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -20,6 +21,7 @@
 #include "game/lang.h"
 #include "game/menus.h"
 #include "game/onlinemenu.h"
+#include "game/session.h"
 #include "imgui.h"
 #include "net/session.h"
 
@@ -271,7 +273,7 @@ void EnteringCover(const net::OnlineStatusInfo& s, const ImGuiViewport* vp)
 
 bool OnlineHudWanted()
 {
-    return GetSettings().drawFps || net::OnlineStatus().phase != net::OnlinePhase::Off || game::OnlineCodeKeyboardShown() ||
+    return GetSettings().drawFps || GetSettings().drawTimer || net::OnlineStatus().phase != net::OnlinePhase::Off || game::OnlineCodeKeyboardShown() ||
         game::OnlineJoinHint();
 }
 
@@ -307,7 +309,7 @@ void DrawOnlineHud()
     coverFrom = 0;
     if (const char* hint = game::OnlineJoinHint())
         GameLine(vp, 22.0f, 0.75f, kGold, hint, true);
-    float right = vp->Pos.y + 10 * u; // the top right corner, from the top: the frame rate, the ping, the lagometer
+    float right = vp->Pos.y + 10 * u; // the top right corner, from the top: the frame rate, the mission's time, the ping, the lagometer
     const auto corner = [&](const std::string& text) {
         CornerText(vp->Pos.x + vp->Size.x - 16 * u, right, 14 * u, kDim, text);
         right += 18 * u;
@@ -315,6 +317,15 @@ void DrawOnlineHud()
     if (GetSettings().drawFps) {
         const int fps = FramesPerSecond();
         corner(fps < 0 ? std::string() : std::to_string(fps) + " fps");
+    }
+    if (GetSettings().drawTimer && game::MissionTime() >= 0) {
+        const int64_t t = game::MissionTime() / 100; // tenths of a second
+        char text[32];
+        if (t >= 36000)
+            snprintf(text, sizeof(text), "%d:%02d:%02d.%d", int(t / 36000), int(t / 600 % 60), int(t / 10 % 60), int(t % 10));
+        else
+            snprintf(text, sizeof(text), "%d:%02d.%d", int(t / 600), int(t / 10 % 60), int(t % 10));
+        corner(text);
     }
     switch (s.phase) {
     case net::OnlinePhase::Playing: {

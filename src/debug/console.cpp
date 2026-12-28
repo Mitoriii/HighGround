@@ -1,5 +1,6 @@
 #include "debug/console.h"
 
+#include "debug/binds.h"
 #include "debug/chat.h"
 #include "debug/menu.h"
 
@@ -297,6 +298,13 @@ void Help(uint8_t* console)
     Print(LineKind::Output, "  /cg_drawDebug [1|0]      the engine's debug displays: frame rate, memory");
     Print(LineKind::Output, "  /cg_drawPing [1|0]       online: the ping in milliseconds");
     Print(LineKind::Output, "  /cg_lagometer [1|0]      online: a graph of how good the connection is");
+    Print(LineKind::Output, "  /cg_drawTimer [1|0]      the mission's time, without the pauses");
+    Print(LineKind::Output, "  /cg_fov [<50-120>]       how wide the view is: 80 is the game's own, more shows more");
+    Print(LineKind::Output, "  /cg_thirdPersonRange [<40-200>]  how far the camera stands: 80 is the game's own, more is farther");
+    Print(LineKind::Output, "  /bind [<key> [<command>]]  a key that runs a command, e.g. /bind F6 say Hello; /bindlist, /unbind <key|all>");
+    Print(LineKind::Output, "  /exec <file>             runs the commands of <file>.cfg, next to swrots.exe (autoexec.cfg: at every start)");
+    Print(LineKind::Output, "  /condump [<file>]        saves the console's text to logs\\<file>.txt");
+    Print(LineKind::Output, "  /reconnect               online: joins the last room again, from the main menu");
     Print(LineKind::Output, "  /connect <room code>     online: joins that room, from the main menu");
     Print(LineKind::Output, "  /disconnect              online: leaves the room or the match");
     Print(LineKind::Output, "  /say <message>           online: a chat message to the other player (or the Chat key)");
@@ -326,8 +334,10 @@ void Help(uint8_t* console)
     Print(LineKind::Output, "  /versus <class> <class> [map <map>] [rounds <n>]  a Versus duel (you, the computer)");
     Print(LineKind::Output, "  /devmap [<map>]          the developer map: an empty, lit, flat floor to test anything,");
     Print(LineKind::Output, "                           or a custom map on it (mods/maps; now: %s)", CustomMapList().c_str());
+    Print(LineKind::Output, "  /map <map>               a mission or an arena of the game, or a custom map; /dir maps lists them");
     Print(LineKind::Output, "  /map_restart             restarts the mission");
     Print(LineKind::Output, "  /timescale [<speed>]     the game's speed: 1 normal, 0.5 half");
+    Print(LineKind::Output, "  /thereisnospoon          slow motion for a few seconds");
     Print(LineKind::Output, "  /g_spskill [<0-3>]       the difficulty");
     Print(LineKind::Output, "  /debugdisplays [1|0]     the engine's debug displays (frame profiler, memory)");
     Print(LineKind::Output, "  /viewpos                 who you are, where, and your health and Force");
@@ -1381,7 +1391,16 @@ const struct TypedCommand {
     { "connect", true, "<room code>   online: joins that room" },
     { "disconnect", true, "  online: leaves the room" },
     { "say", true, "<message>   online: a chat message to the other player" },
+    { "reconnect", true, "  online: joins the last room again" },
     { "quit", true, "  closes the game" },
+    { "bind", true, "<key> [<command>]   a key that runs a command, e.g. /bind F6 say Hello" },
+    { "unbind", true, "<key|all>   takes a key's command away" },
+    { "bindlist", true, "  the keys that run a command" },
+    { "exec", true, "<file>   runs the commands of a .cfg file" },
+    { "condump", true, "[<file>]   saves the console's text to a file" },
+    { "cg_fov", true, "[<50-120>]   how wide the view is: 80 is the game's own" },
+    { "cg_thirdpersonrange", true, "[<40-200>]   how far the camera stands: 80 is the game's own" },
+    { "cg_drawtimer", true, "[1|0]   the mission's time" },
     { "cg_draw2d", true, "[<0-1>]   the HUD: 0 hides it, 1 shows it, between the two it is see-through" },
     { "cg_drawfps", true, "[1|0]   the frames per second" },
     { "cg_drawdebug", true, "[1|0]   the engine's debug displays: frame rate, memory" },
@@ -1403,7 +1422,9 @@ const struct TypedCommand {
     { "duelist", false, "[<slot> <class>]   the versus select screen's fighters" },
     { "versus", false, "<class> <class> [map <map>] [rounds <n>]   a Versus duel against the computer" },
     { "devmap", false, "[<map>]   the developer map, or a custom map on it" },
-    { "map", false, "<map>   a custom map" },
+    { "map", false, "<map>   a mission or an arena of the game, or a custom map" },
+    { "dir", false, "maps   the game's missions and arenas, and the custom maps" },
+    { "thereisnospoon", false, "  slow motion for a few seconds" },
     { "map_restart", false, "  restarts the mission" },
     { "timescale", false, "[<speed>]   the game's speed: 1 normal, 0.5 half" },
     { "g_spskill", false, "[<0-3>]   the difficulty" },
@@ -1621,6 +1642,207 @@ void OnlineDisplay(const std::vector<std::string>& words, const char* name, bool
     Print(LineKind::Output, "  %s %d", name, GetSettings().*shown ? 1 : 0);
 }
 
+// /cg_fov, /cg_thirdPersonRange: a number of the port's own camera, 80 being the game's.
+void ViewNumber(const std::vector<std::string>& words, const char* name, float least, float most, void (*set)(float), float (*get)())
+{
+    const float value = words.size() == 2 && IsNumber(words[1]) ? float(atof(words[1].c_str())) : -1.0f;
+    if (words.size() > 2 || (words.size() == 2 && (value < least || value > most))) {
+        Print(LineKind::Error, "/%s [<%.0f-%.0f>]", name, least, most);
+        return;
+    }
+    if (words.size() == 2)
+        set(value);
+    Print(LineKind::Output, "  %s %g%s", name, get(), get() == game::kViewDefault ? " (the game's own)" : "");
+}
+
+// thereisnospoon: Jedi Outcast's Matrix effect, the slow motion of it. The game's speed goes down for a few seconds (the
+// pauses not counted), then back to what it was.
+constexpr uint64_t kSpoonMs = 4000;
+constexpr float kSpoonSpeed = 0.3f;
+uint64_t g_SpoonUntil = 0; // game::GameTime; 0: off
+std::string g_SpoonBack;
+
+uint8_t* TimeScale(uint8_t*& registry)
+{
+    uint8_t* console = Console();
+    registry = console ? console + game::kConsoleRegistry : nullptr;
+    return registry ? FindVariable(registry, "timeScale") : nullptr;
+}
+
+bool AtSpoonSpeed(uint8_t* var) { return std::fabs(float(atof(VariableValue(var).c_str())) - kSpoonSpeed) < 0.005f; }
+
+void Spoon()
+{
+    uint8_t* registry = nullptr;
+    uint8_t* var = TimeScale(registry);
+    if (!var) {
+        Print(LineKind::Error, "%s", kNotYet);
+        return;
+    }
+    if (!g_SpoonUntil || !AtSpoonSpeed(var)) // (asked again meanwhile: only longer)
+        g_SpoonBack = VariableValue(var);
+    SetVariable(registry, "timeScale", "0.3");
+    g_SpoonUntil = game::GameTime() + kSpoonMs;
+    Print(LineKind::Output, "  there is no spoon");
+    CloseConsole();
+}
+
+void SpoonFrame()
+{
+    if (!g_SpoonUntil || (game::GameTime() < g_SpoonUntil && !net::OnlineSession()))
+        return;
+    g_SpoonUntil = 0;
+    uint8_t* registry = nullptr;
+    uint8_t* var = TimeScale(registry);
+    if (var && AtSpoonSpeed(var)) // (else another speed was chosen, or another level started)
+        SetVariable(registry, "timeScale", g_SpoonBack.c_str());
+}
+
+// bind [<key> [<command>]], unbind <key|all>, bindlist.
+void ShowBinds()
+{
+    const auto binds = AllBinds();
+    if (binds.empty())
+        Print(LineKind::Output, "  no key runs a command: /bind <key> <command>");
+    for (const auto& [vk, commands] : binds)
+        Print(LineKind::Output, "  %-10s %s", input::KeyName(vk).c_str(), commands.c_str());
+}
+
+void BindCommand(const std::vector<std::string>& words, bool remove)
+{
+    if (words.size() < 2 || (remove && words.size() > 2)) {
+        Print(LineKind::Error, remove ? "/unbind <key|all>" : "/bind <key> <command>, e.g. /bind F6 say Hello");
+        return;
+    }
+    if (remove && _stricmp(words[1].c_str(), "all") == 0) {
+        for (const auto& bind : AllBinds())
+            SetBind(bind.first, "");
+        Print(LineKind::Output, "  no key runs a command any more");
+        return;
+    }
+    const int vk = input::KeyFromName(words[1]);
+    if (!CanBind(vk)) {
+        Print(LineKind::Error, "%s: not a key that can be used (A, 5, F6, Numpad3, Home...)", words[1].c_str());
+        return;
+    }
+    const std::string key = input::KeyName(vk);
+    if (remove) {
+        SetBind(vk, "");
+        Print(LineKind::Output, "  %s runs no command", key.c_str());
+        return;
+    }
+    if (words.size() == 2) {
+        const std::string commands = BindOf(vk);
+        Print(LineKind::Output, "  %s %s", key.c_str(), commands.empty() ? "runs no command" : commands.c_str());
+        return;
+    }
+    std::string commands = Rest(words, 2).substr(1);
+    if (commands.size() >= 2 && commands.front() == '"' && commands.back() == '"') // Jedi Outcast's quotes
+        commands = commands.substr(1, commands.size() - 2);
+    SetBind(vk, commands);
+    Print(LineKind::Output, "  %s runs: %s", key.c_str(), commands.c_str());
+    for (int i = 0; i < input::ActionCount(); ++i) {
+        const std::vector<int>& keys = input::ActionKeyList(i);
+        if (std::find(keys.begin(), keys.end(), vk) != keys.end())
+            Print(LineKind::Port, "  (%s is also %ls in the game: it will do both)", key.c_str(), input::ActionName(i));
+    }
+}
+
+void RunTyped(const std::string& typed);
+
+// exec <file>: its commands, one after the other, as if typed.
+bool Exec(const std::string& name)
+{
+    static int depth = 0; // (files that run each other)
+    std::vector<std::string> commands;
+    if (depth >= 8 || !ReadCommandFile(name, commands))
+        return false;
+    ++depth;
+    for (const std::string& command : commands)
+        RunTyped(command);
+    --depth;
+    return true;
+}
+
+// autoexec.cfg, once, as soon as the game's console is there.
+void AutoExecFrame()
+{
+    static bool done = false;
+    if (done || !Console())
+        return;
+    done = true;
+    if (!kernel::LaunchArguments().empty()) // (a level change that had to restart the program: not a new start)
+        return;
+    if (Exec("autoexec"))
+        LOG_INFO("Console: autoexec.cfg run");
+}
+
+void ConDump(const std::vector<std::string>& words)
+{
+    std::string text;
+    {
+        std::lock_guard<std::mutex> lock(g_Lock);
+        for (const ConsoleLine& line : g_Lines)
+            text += line.text + "\r\n";
+    }
+    const std::string file = words.size() > 2 ? std::string() : WriteConsoleFile(words.size() == 2 ? words[1] : "condump", text);
+    if (file.empty())
+        Print(LineKind::Error, "/condump [<file>]: the file could not be written");
+    else
+        Print(LineKind::Output, "  saved to %s", file.c_str());
+}
+
+// dir maps: what /map takes.
+void ListMaps()
+{
+    static const struct {
+        game::LevelKind kind;
+        const char* title;
+    } kKinds[] = { { game::LevelKind::Story, "Story missions:" }, { game::LevelKind::Bonus, "Bonus missions:" },
+        { game::LevelKind::Arena, "Versus arenas:" } };
+    const std::vector<game::DiscLevel> levels = game::DiscLevels();
+    for (const auto& kind : kKinds) {
+        Print(LineKind::Port, "%s", kind.title);
+        for (const game::DiscLevel& level : levels)
+            if (level.kind == kind.kind)
+                Print(LineKind::Output, "  %s", level.name.c_str());
+    }
+    Print(LineKind::Port, "Custom maps: %s", CustomMapList().c_str());
+}
+
+// map <map>: a custom map, or a level of the disc by its name or its start ("m05"). True when it is for the custom
+// maps' own command.
+bool Map(const std::vector<std::string>& words)
+{
+    if (words.size() != 2) {
+        Print(LineKind::Error, "/map <map>  (/dir maps lists them)");
+        return false;
+    }
+    if (game::FindCustomMap(words[1]))
+        return true;
+    std::vector<game::DiscLevel> found;
+    for (const game::DiscLevel& level : game::DiscLevels()) {
+        if (_stricmp(level.name.c_str(), words[1].c_str()) == 0) {
+            found.assign(1, level);
+            break;
+        }
+        if (_strnicmp(level.name.c_str(), words[1].c_str(), words[1].size()) == 0)
+            found.push_back(level);
+    }
+    if (found.empty()) {
+        Print(LineKind::Error, "%s: no such map (/dir maps lists them)", words[1].c_str());
+    } else if (found.size() > 1) {
+        Print(LineKind::Error, "%s: which one?", words[1].c_str());
+        for (const game::DiscLevel& level : found)
+            Print(LineKind::Output, "  %s", level.name.c_str());
+    } else {
+        Print(LineKind::Output, "  starting %s...", found[0].name.c_str());
+        CloseConsole();
+        game::StartLevel(found[0]);
+    }
+    return false;
+}
+
 // A line typed in the console: echoed, then, when it is a command the player may use now, turned into
 // the port's or the game's command and run.
 void RunTyped(const std::string& typed)
@@ -1668,7 +1890,8 @@ void RunTyped(const std::string& typed)
 
     // What acts on the running level needs one, with a character to play.
     static const char* const kInMission[] = { "god", "notarget", "viewpos", "give", "infiniteforce", "kill", "setforceall", "setsaberoffense",
-        "sabercolor", "saber", "scale", "npc", "spawn", "despawn", "characters", "map_restart", "restart", "freecam" };
+        "sabercolor", "saber", "scale", "npc", "spawn", "despawn", "characters", "map_restart", "restart", "freecam",
+        "thereisnospoon" };
     if (std::any_of(std::begin(kInMission), std::end(kInMission), [&](const char* name) { return command == name; }) &&
         ((!game::CurrentPlayer().valid && !game::PlayerObject()) || game::CutscenePlaying())) {
         Print(LineKind::Error, "Unable to run this command.");
@@ -1691,6 +1914,40 @@ void RunTyped(const std::string& typed)
         return;
     } else if (command == "cg_drawdebug") {
         DrawDebug(words);
+        return;
+    } else if (command == "cg_drawtimer") {
+        OnlineDisplay(words, "cg_drawTimer", &Settings::drawTimer);
+        return;
+    } else if (command == "cg_fov") {
+        ViewNumber(words, "cg_fov", game::kLeastFov, game::kMostFov, &game::SetViewFov, &game::ViewFov);
+        return;
+    } else if (command == "cg_thirdpersonrange") {
+        ViewNumber(words, "cg_thirdPersonRange", game::kLeastRange, game::kMostRange, &game::SetViewRange, &game::ViewRange);
+        return;
+    } else if (command == "bind" || command == "unbind") {
+        BindCommand(words, command == "unbind");
+        return;
+    } else if (command == "bindlist") {
+        ShowBinds();
+        return;
+    } else if (command == "exec") {
+        if (words.size() != 2)
+            Print(LineKind::Error, "/exec <file>");
+        else if (!Exec(words[1]))
+            Print(LineKind::Error, "%s: no such file next to swrots.exe", words[1].c_str());
+        return;
+    } else if (command == "condump") {
+        ConDump(words);
+        return;
+    } else if (command == "reconnect") {
+        const std::string code = net::OnlineLastCode();
+        const char* why = code.empty() ? "You have not joined a room yet: /connect <room code>" : game::OnlineConnect(code);
+        if (why) {
+            Print(LineKind::Error, "%s", why);
+            return;
+        }
+        Print(LineKind::Output, "  joining the last room again");
+        CloseConsole();
         return;
     } else if (command == "connect" || command == "disconnect") {
         const bool join = command == "connect";
@@ -1804,11 +2061,18 @@ void RunTyped(const std::string& typed)
     } else if (command == "playermodel") {
         run = "player" + Rest(words, 1);
     } else if (command == "map") {
-        if (words.size() != 2) {
-            Print(LineKind::Error, "/map <map>  (maps: %s)", CustomMapList().c_str());
+        if (!Map(words))
             return;
-        }
         run = "devmap " + words[1];
+    } else if (command == "dir") {
+        if (words.size() == 2 && _stricmp(words[1].c_str(), "maps") == 0)
+            ListMaps();
+        else
+            Print(LineKind::Error, "/dir maps");
+        return;
+    } else if (command == "thereisnospoon") {
+        Spoon();
+        return;
     } else if (command == "map_restart") {
         run = "restart";
     } else if (command == "timescale") {
@@ -1859,6 +2123,8 @@ void RunQueuedConsoleCommands()
     if (online && !wasOnline)
         EndCheats();
     wasOnline = online;
+    SpoonFrame();
+    AutoExecFrame();
     std::vector<Queued> queue;
     {
         std::lock_guard<std::mutex> lock(g_Lock);

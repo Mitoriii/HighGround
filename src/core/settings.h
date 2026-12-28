@@ -36,6 +36,7 @@ struct Settings {
                               // 2 a PlayStation controller's, 3 an Xbox controller's
     // Online
     bool drawFps = false;     // [Display]: the frames per second in the top right corner (/cg_drawFPS)
+    bool drawTimer = false;   // [Display]: the mission's time in the same corner (/cg_drawTimer)
     bool drawPing = false;    // the ping in a corner during an online game (/cg_drawPing)
     bool lagometer = false;   // the connection's graph (/cg_lagometer)
 };

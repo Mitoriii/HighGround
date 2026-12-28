@@ -113,6 +113,7 @@ void LoadSettings(const std::wstring& path)
                           _wcsicmp(prompts, L"PlayStation") == 0 ? 2 : _wcsicmp(prompts, L"Xbox") == 0 ? 3 : -1;
     }
     s.drawFps = ReadInt(L"Display", L"DrawFps", d.drawFps, 0, 1) != 0;
+    s.drawTimer = ReadInt(L"Display", L"DrawTimer", d.drawTimer, 0, 1) != 0;
     s.drawPing = ReadInt(L"Online", L"DrawPing", d.drawPing, 0, 1) != 0;
     s.lagometer = ReadInt(L"Online", L"Lagometer", d.lagometer, 0, 1) != 0;
     SaveSettings(); // writes defaults for missing keys, normalizes values
@@ -184,6 +185,7 @@ void SaveSettings()
     WriteInt(L"Game", L"FpsLimit", s.fpsLimit);
     WriteText(L"Game", L"Language", s.language);
     WriteInt(L"Display", L"DrawFps", s.drawFps);
+    WriteInt(L"Display", L"DrawTimer", s.drawTimer);
     WriteInt(L"Online", L"DrawPing", s.drawPing);
     WriteInt(L"Online", L"Lagometer", s.lagometer);
     WritePrivateProfileStringW(L"Controls", L"ButtonPrompts",

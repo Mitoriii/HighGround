@@ -38,6 +38,8 @@ const std::vector<int>& ActionKeyList(int index);
 void SetActionKeys(int index, const std::vector<int>& keys);
 // A key's name as controls.ini writes it ("W", "Mouse1", "LCtrl"); empty for a key that cannot be bound.
 std::string KeyName(int vk);
+// The key of a name, in capitals or not; 0 when there is none.
+int KeyFromName(const std::string& name);
 struct KeyboardOptions {
     bool mouseRightStick;   // [Mouse] RightStick
     float mouseSensitivity; // [Mouse] Sensitivity, 0.05 - 20

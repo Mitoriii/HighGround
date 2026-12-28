@@ -49,6 +49,11 @@ RightStick=1      ; 0 turns it off
 Sensitivity=1.0   ; higher: less mouse movement for a full stick push
 ```
 
+A key can also run a command of the console, e.g. `/bind F6 say Well played!`: see
+[the console](debug-menu.md#console). Those are kept in `controls.ini` too, under `[Binds]`. There, an accented letter
+or one of another alphabet is written as its code (`\u00E9` for `é`); typed as it is in a text editor, an accented letter is
+read too.
+
 Key names: `A`-`Z`, `0`-`9`, `F1`-`F24`, `Numpad0`-`Numpad9`, `Space`, `Enter`, `Escape`, `Tab`,
 `Backspace`, `Shift`, `Ctrl`, `Alt` (and `LShift`, `RShift`, `LCtrl`, `RCtrl`, `LAlt`, `RAlt`),
 `Up`, `Down`, `Left`, `Right`, `Insert`, `Delete`, `Home`, `End`, `PageUp`, `PageDown`,

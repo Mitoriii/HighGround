@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include "game/devmapbuild.h"
 
@@ -20,6 +21,17 @@ void DevMapFrame();
 
 // Whether this start is a Versus duel (one of the game's duel arenas, or the dev map's duel).
 bool BootIsVersusDuel();
+
+// The disc's levels (its level PAKs' names, lower case, sorted), without the menus'.
+enum class LevelKind { Story, Bonus, Arena };
+struct DiscLevel {
+    std::string name; // e.g. "m02a_sep_generators"
+    LevelKind kind;
+};
+std::vector<DiscLevel> DiscLevels();
+// Starts one of them, as StartDevMap does. The player's saved game is not brought along: what is done there is not
+// saved. An arena is a duel, Anakin against the computer's Obi-Wan.
+void StartLevel(const DiscLevel& level);
 
 // Starts the dev map, with more launch arguments, as a level change does: the game restarts into
 // it. Any thread; returns at once.

@@ -3334,6 +3334,14 @@ bool OnlineHost()
     return true;
 }
 
+static std::string g_LastCode; // with g_S.lock
+
+std::string OnlineLastCode()
+{
+    std::lock_guard<std::mutex> lock(g_S.lock);
+    return g_LastCode;
+}
+
 bool OnlineJoin(const std::string& codeOrAddress)
 {
     std::string error;
@@ -3346,6 +3354,7 @@ bool OnlineJoin(const std::string& codeOrAddress)
     const std::wstring ini = ExeDirectory() + L"\\settings.ini";
     const uint16_t port = uint16_t(GetPrivateProfileIntW(L"Online", L"Port", kDefaultPort, ini.c_str()));
     if (ReadRoomCode(codeOrAddress, port, publicAddress, localAddress)) {
+        g_LastCode = codeOrAddress;
         if (localAddress.Valid())
             g_S.candidates.push_back(localAddress);
         if (publicAddress.Valid() && publicAddress != localAddress)

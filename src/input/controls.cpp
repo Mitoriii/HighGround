@@ -177,6 +177,8 @@ std::string KeyName(int vk)
     return {};
 }
 
+int KeyFromName(const std::string& name) { return ParseKey(name); }
+
 int ActionCount() { return int(std::size(g_Actions)); }
 const wchar_t* ActionName(int index) { return g_Actions[index].name; }
 const std::vector<int>& ActionKeyList(int index) { return g_Actions[index].keys; }

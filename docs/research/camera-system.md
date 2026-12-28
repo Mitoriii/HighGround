@@ -90,6 +90,12 @@ Mistakes worth avoiding, all tried:
   and goes, so the numbers shift and a pass gets another's camera (a black screen, a stray sky).
 - Holding one field of view for every call, and replacing every pass with the flown camera.
 
+## The player's own view
+
+`/cg_fov` and `/cg_thirdPersonRange` (`src/game/freecam.cpp`) use the same two places: the field of view the renderer gets,
+its tangent scaled, and the placement handed to SetTransform, moved along its forward axis by a share of its distance to the
+player. The game's own value (80 in the console) passes through unchanged.
+
 ## Other useful variables
 
 - `hud` (HUD alpha): `set hud 0` hides the HUD, not the on-screen tips.

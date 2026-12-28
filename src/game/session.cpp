@@ -7,6 +7,9 @@
 #include <algorithm>
 #include <cstring>
 
+#include "d3d/d3d.h"
+#include "game/characters.h"
+#include "game/devmap.h"
 #include "game/release.h"
 
 namespace swrots::game {
@@ -14,6 +17,8 @@ namespace swrots::game {
 namespace {
 
 ULONGLONG g_RealTick = 0, g_GameTime = 100000;
+int64_t g_MissionTime = -1;
+uint32_t g_MissionStart = 0; // the game's start (d3d::DeviceGeneration) g_MissionTime counts from
 
 // --- The profile across a restart --------------------------------------------------------------------------------
 // A level change is a reboot; the game keeps the player's profile across one in `Z:\persist.tmp` (cache\persist.tmp):
@@ -64,8 +69,18 @@ void GameTimeFrame()
     const ULONGLONG now = GetTickCount64();
     if (g_RealTick && !GamePaused())
         g_GameTime += std::min<ULONGLONG>(now - g_RealTick, 250); // a long frame (a load) counts as a short one
+    if (!PlayerInLevel() || LevelPlayerClass().empty() || BootIsVersusDuel()) {
+        g_MissionTime = -1;
+    } else if (g_MissionTime < 0 || g_MissionStart != d3d::DeviceGeneration()) {
+        g_MissionTime = 0;
+        g_MissionStart = d3d::DeviceGeneration();
+    } else if (!GamePaused()) {
+        g_MissionTime += int64_t(now - g_RealTick);
+    }
     g_RealTick = now;
 }
+
+int64_t MissionTime() { return g_MissionTime; }
 
 uint64_t GameTime()
 {
