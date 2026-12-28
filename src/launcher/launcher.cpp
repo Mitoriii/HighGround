@@ -509,8 +509,8 @@ void Sidebar(float width, float height)
         ImGui::Dummy(ImVec2(0, S(18)));
 
         const bool installed = GameInstalled(g_Ui.gameData);
-        const char* const pages[] = { installed ? N_("Play") : N_("Install"), N_("Settings"), N_("Controls"), N_("Mods") };
-        static const char* const kPageIds[] = { "play", "settings", "controls", "mods" };
+        const char* const pages[] = { installed ? N_("Play") : N_("Install"), N_("Online"), N_("Settings"), N_("Controls"), N_("Mods") };
+        static const char* const kPageIds[] = { "play", "online", "settings", "controls", "mods" };
         ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(S(18), S(12)));
         ImGui::PushFont(g_Ui.bold);
@@ -586,8 +586,9 @@ void Frame()
         if (BeginPanel("content", ImVec2(0, -footer), ImVec2(0, 0))) {
             switch (g_Ui.page) {
             case 0: PlayPage(); break;
-            case 1: SettingsPage(); break;
-            case 2: ControlsPage(); break;
+            case 1: OnlinePage(); break;
+            case 2: SettingsPage(); break;
+            case 3: ControlsPage(); break;
             default: ModsPage(); break;
             }
         }
@@ -669,7 +670,8 @@ void SetWindowIcon()
 
 namespace swrots {
 
-bool RunLauncher(const std::wstring& exeDir, const std::wstring& installImage)
+bool RunLauncher(const std::wstring& exeDir, const std::wstring& installImage, std::string& join,
+    std::wstring& save)
 {
     using namespace launcher;
     g_Ui.exeDir = exeDir;
@@ -790,6 +792,8 @@ bool RunLauncher(const std::wstring& exeDir, const std::wstring& installImage)
     }
 
     const bool play = g_Ui.play && !g_Ui.closing && GameInstalled(g_Ui.gameData);
+    join = play ? g_Ui.join : std::string();
+    save = play ? g_Ui.save : std::wstring();
     ModsPageClose();
     UpdatesClose();
     SaberBarClose();

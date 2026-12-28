@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Checks the launcher's translations (src/launcher/lang_*.cpp) against the texts the code shows.
+"""Checks the translations against the texts the code shows: the launcher's (src/launcher/lang_*.cpp) and the
+port's own in the game (src/game/lang_*.cpp: online play's screens and notices).
 
-Every text the launcher shows is an English string passed to T(), Tf(), Tw() or Label(), or marked with N_().
+Every such text is an English string passed to T(), Tf(), Tw() or Label(), or marked with N_().
 A language lists "English text -> its text" pairs. This reports, per language: texts it does not have (they
-are shown in English), entries the code no longer uses, and entries whose {0}, {1}... differ from the English.
+are shown in English), entries the code no longer uses, and entries whose {0}, {1}... differ from the English;
+for the game's, also the characters its fonts do not have and the texts longer than a menu text can be.
 
     python tools/check_translations.py           check; exit code 1 when something is missing or wrong
     python tools/check_translations.py --list    print every English text, one per line (to start a language)
@@ -14,7 +16,11 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SOURCES = [ROOT / "src" / "launcher", ROOT / "src" / "core" / "install.cpp"]
+SRC = ROOT / "src"
+# Accented capitals the game's fonts have (interfc\\fonts\\font_*_white.txt), besides ASCII without `; small letters
+# are drawn as capitals. A menu text holds 94 characters (menus.cpp, kTextCapacity).
+GAME_FONT = set("\u00a1\u00a3\u00aa\u00ae\u00ba\u00bf\u00df" + "".join(map(chr, range(0xC0, 0xDD)))) - set("\u00c5\u00c6\u00d0\u00d7\u00d8")
+GAME_LONGEST = 94
 CALL = re.compile(r"\b(?:T|Tf|Tw|Label|N_)\(")
 ESCAPES = {"n": "\n", "t": "\t", "\\": "\\", '"': '"', "'": "'", "0": "\0"}
 
@@ -93,10 +99,10 @@ def first_argument_texts(text, i):
     return found
 
 
-def code_texts():
+def code_texts(sources):
     texts = {}
     files = []
-    for source in SOURCES:
+    for source in sources:
         files += sorted(source.glob("*.cpp")) + sorted(source.glob("*.h")) if source.is_dir() else [source]
     for path in files:
         if path.name.startswith("lang_"):
@@ -141,14 +147,25 @@ def holes(text):
     return sorted(set(re.findall(r"\{\d\}", text)))
 
 
-def main():
-    texts = code_texts()
+def unfit_for_game(text):
+    """What keeps a text from the game's menus, or None."""
+    missing = sorted({c for c in text if not (" " <= c <= "~" and c != "`") and c.upper() not in GAME_FONT})
+    if missing:
+        return "not in the game's fonts: " + " ".join(f"U+{ord(c):04X}" for c in missing)
+    if len(text) > GAME_LONGEST:
+        return f"{len(text)} characters, {GAME_LONGEST} at most"
+    return None
+
+
+def check(name, sources, folder, in_game):
+    texts = code_texts(sources)
     if "--list" in sys.argv:
+        print(f"--- {name}")
         for text in texts:
             print(text.replace("\\", "\\\\").replace("\n", "\\n"))
         return 0
     problems = 0
-    languages = sorted((ROOT / "src" / "launcher").glob("lang_*.cpp"))
+    languages = sorted(folder.glob("lang_*.cpp"))
     for path in languages:
         entries = language_entries(path)
         seen = {}
@@ -163,11 +180,24 @@ def main():
             elif holes(english) != holes(translated):
                 print(f"{path.name}: {holes(english)} expected, {holes(translated)} found: {english[:70]!r}")
                 problems += 1
+            unfit = unfit_for_game(translated) if in_game else None
+            if unfit:
+                print(f"{path.name}: {unfit}: {translated[:70]!r}")
+                problems += 1
         for english, where in texts.items():
             if english not in seen:
                 print(f"{path.name}: missing ({where}): {english[:70]!r}")
                 problems += 1
-    print(f"{len(texts)} texts, {len(languages)} languages, {problems} problem{'' if problems == 1 else 's'}")
+    print(f"{name}: {len(texts)} texts, {len(languages)} languages, {problems} problem{'' if problems == 1 else 's'}")
+    return problems
+
+
+def main():
+    problems = check("Launcher", [SRC / "launcher", SRC / "core" / "install.cpp"], SRC / "launcher", False)
+    # the game side's files that show translated texts: those that include its lang.h
+    game = [path for folder in ("game", "debug") for path in sorted((SRC / folder).glob("*.cpp"))
+            if '#include "game/lang.h"' in path.read_text(encoding="utf-8") and path.name != "lang.cpp"]
+    problems += check("Game", game, SRC / "game", True)
     return 1 if problems else 0
 
 

@@ -66,6 +66,8 @@ Notes:
     `HudAnchor=0` keeps the whole HUD in the middle, as on a 4:3 screen.
   - A tester's report helps: F11 writes one frame's draws to the log, each screen-space draw with where it
     was placed (`widescreen: x ... at the left edge`).
+- `DrawFps` (`[Display]`): 1 shows the frames per second in the top right corner, 0 (the default) hides them; also
+  `/cg_drawFPS` in the console.
 - `Bloom`: many levels add a blurred copy of the scene (about 35%) for a soft glow around bright
   areas, as on the Xbox. Set it to 0 for a sharper, flatter image. Lightsaber glows are part of the
   blades and are unaffected.
@@ -78,6 +80,15 @@ Notes:
   stereo device (two speakers, most headphones) nothing changes, whatever the setting. A headset or a
   spatial sound mode (Windows Sonic, Dolby Atmos for Headphones) that Windows sees as 7.1 gets the surround
   mix; `Surround=0` goes back to stereo. `swrots.log` says which is used (`Audio: XAudio2 ready`).
+
+## Online play
+
+`[Online]`:
+
+- `Name`: the name the other players see, also set in the game (Online, Online Settings). Letters without accents,
+  digits and spaces, 10 characters at most: a longer one is cut. Empty: the name of the profile you play with.
+- `DrawPing`: 1 shows the ping during online play, 0 (the default) hides it; also `/cg_drawPing` in the console.
+- `Lagometer`: 1 shows a graph of the connection during online play, 0 (the default) hides it; also `/cg_lagometer`.
 
 ## Folders next to the game
 

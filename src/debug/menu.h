@@ -3,6 +3,7 @@
 #include <windows.h>
 
 struct IDirect3DDevice9;
+struct ImFont;
 
 namespace swrots::debug {
 
@@ -15,6 +16,11 @@ namespace swrots::debug {
 
 // Whether it is open: it then has the keyboard and the mouse.
 bool MenuOpen();
+// Closes the console (any thread): what a command shows is in the game (/connect).
+void CloseConsole();
+// True when something is drawn over the game's picture with the menu closed (online play's notices):
+// RenderMenu draws it, as part of the picture.
+bool OverlayShown();
 
 // Window thread, first thing in the game window's procedure. Returns true (with
 // `result`) when the overlay consumed the message.
@@ -29,5 +35,10 @@ void RenderMenu();
 
 // Game thread, after the frame was presented: runs queued console commands.
 void MenuAfterFrame();
+
+// The online chat's font (the menu's, drawn into the atlas at the chat's own size, so that it stays sharp) and its
+// height in the window's pixels.
+ImFont* ChatFont();
+float ChatFontHeight();
 
 } // namespace swrots::debug

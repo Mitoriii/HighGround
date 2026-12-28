@@ -27,6 +27,9 @@ The achievements are in English only: a list has one title and one description f
 The ones marked bonus count for points but are not needed to master the game: they need a second player, or
 are not for everyone.
 
+During online play a match runs with the host's profile on both PCs, so what that profile has unlocked is not counted, and
+a round won as Yoda counts for the player who won it.
+
 ## Ranked and casual
 
 RecompLauncher counts an unlock on its leaderboards (ranked) when it is earned live. With HighGround an unlock

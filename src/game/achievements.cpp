@@ -31,6 +31,8 @@
 #include "game/release.h"
 #include "game/versus.h"
 #include "kernel/kernel.h"
+#include "kernel/sched.h"
+#include "net/session.h"
 #include "version.h"
 
 extern "C" {
@@ -228,6 +230,9 @@ bool ReadFacts(bool facts[FactCount])
 
 void ProfileFrame()
 {
+    // A match online runs with the host's profile on both PCs: what it has is not this player's.
+    if (kernel::SchedActive() || net::OnlineSession())
+        return;
     bool facts[FactCount] = {};
     if (!ReadFacts(facts))
         return;
@@ -304,7 +309,8 @@ void DuelFrame()
         if (first != second) {
             const std::string winner = ChosenFighter(first ? 0 : 1);
             LOG_INFO("Achievements: player %d (%s) won a duel's round", first ? 1 : 2, winner.c_str());
-            if (_stricmp(winner.c_str(), "IYoda") == 0)
+            const bool own = !kernel::SchedActive() || net::OnlineStatus().host == first; // online: this PC's player
+            if (own && _stricmp(winner.c_str(), "IYoda") == 0)
                 Event("duel_won_yoda");
         }
     }

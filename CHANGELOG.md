@@ -5,6 +5,45 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ## [Unreleased]
 
+### Online play (in progress)
+
+- An **Online** entry in the main menu, between Multi Player and Settings: Host Game, Join Game (with the host's
+  room code), Public Rooms and Online Settings. Versus and the game's own Cooperative missions for two, over the
+  Internet or a local network, without an account. The design and where the work stands are in
+  `docs/research/netplay.md`.
+- Host Game sets the room up first (name, public or private, mode, arena, rounds, time limit, rematch, each explained),
+  then Create Room opens it; the settings are kept for the next time. Public Rooms is a table (room, host, mode,
+  players), the open rooms first, with a Refresh button and a scroll past eight rooms.
+- Online play's screens, popups and notices are in French, Italian and Spanish too, with the game's language
+  (`[Game] Language`, or the disc's); in English otherwise.
+- Online, the players' names and a duel's clock are drawn by the game itself, in the pause menu's font and white.
+- Online, "Back to the room", "Connection Problem" and the lines about the save to join with are in the game's own
+  typeface too.
+- Online, the Restart and Quit vote's texts are the game's own too, as the menus' descriptions; a copied room code shows
+  "Copied" in its place for two seconds.
+- Online, two PCs of the same home find each other with a VPN on, and the messages of a failed connection are
+  plainer.
+- Online, a player's name has 10 characters at most; a longer one is cut.
+- **An Online page in the launcher** lists the public rooms. **Join** starts the game and takes you into the room by itself,
+  **Copy code** puts the room's code on the clipboard, and a field joins a room by its code.
+  `swrots.exe --join=<room code>` does it from a shortcut. With several saves, the launcher asks which one to use.
+- Online play needs a save: without one, the launcher's Online page and the game's Online menu say to create it first.
+- Online, a player without a name in the settings has the name of the profile loaded, not of the last one saved.
+- `/cg_drawPing 1` shows the ping during online play (now hidden by default), and `/cg_lagometer 1` a graph of how good
+  the connection is. Both are kept in `settings.ini`.
+- **Online chat.** **Y** opens a line, Enter sends it, Escape gives it up; `/say` in the console does it too. Messages show
+  in the top left corner for 8 seconds, with the menus' "back" sound, and stay in the console. The key is `Chat` in `controls.ini` and the launcher.
+- `/connect <room code>` joins a room from the console, and `/disconnect` leaves it.
+- `/cg_drawFPS 1` shows the frames per second alone, as the ping, and is kept in `settings.ini`. What it showed before,
+  the engine's debug displays, is `/cg_drawDebug 1`.
+- Closing the game's window during an online game no longer ends in a Windows error report.
+- No cheats online: a session's start turns them off, and `/helpusobi 1` answers "Cheats cannot be activated."
+- Online, a player on the North American disc and one on a PAL disc (France, Germany or Europe) can play together, each with their
+  own language. Both need the same version of HighGround.
+- Online, the guest sees every Force lightning of the host's, and scenery breaks there as on the host's game.
+- Public Rooms need a lobby server: its address goes in `settings.ini` (`Lobby=` under `[Online]`), and the
+  server itself is in `lobby/`. Without one, a room is joined with its code.
+
 ### The German game
 
 - **The German release is supported** (*Die Rache der Sith*, PAL): install it from its disc image like the others. The

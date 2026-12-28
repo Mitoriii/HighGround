@@ -16,6 +16,11 @@ namespace swrots::game {
 // At every boot; `cache`: where the made pictures are kept.
 void InstallPrompts(const std::wstring& cache);
 
+// A button's picture in the menus' look, made the first time: a key cap labelled `label` (`keyboard`) or a controller's
+// small round button (START, BACK) named so, or OPTIONS and SHARE with a PlayStation controller. Its texture's width,
+// and its drawn part's columns in it (32 high).
+bool ButtonPicture(bool keyboard, const char* label, void*& picture, int& width, int& left, int& right);
+
 // Draws the cap of the key bound to an action (as named in controls.ini), or one cap for the four of a direction (up,
 // left, down, right; the mouse for Force targeting when it moves the right stick), `height` high, the key's right edge at
 // `right`, in the menus' units; as a menu draws. False when no key is bound.

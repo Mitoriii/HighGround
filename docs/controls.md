@@ -37,6 +37,7 @@ empty to unbind it. The [launcher](launcher.md)'s Controls page changes them wit
 | MenuBack | B | Backspace |
 | LeftStickClick / RightStickClick | Stick clicks | (unbound) |
 | Walk (hold with the movement keys) | (a partial left-stick push, `WalkSpeed=0.5`) | LCtrl |
+| Chat (online play, see below) | (none) | Y |
 
 **Mouse movement is the right stick** while the game has the mouse: to deflect blaster bolts,
 hold Block (Shift) and move the mouse in circles, as you would circle the right stick. Moving
@@ -63,7 +64,19 @@ To quit without the keyboard, the main menu has **Quit Game** under Features, an
 title (under New Game and Load Game). Both ask first, in the game's own Yes/No popup.
 
 To skip one of the story's movies, press Start, A or Enter. The first time a mission's movie plays, the game asks first:
-left or right to choose, A or Enter to confirm, B to go on watching.
+left or right to choose, A or Enter to confirm, B to go on watching. Online, it does not ask: the
+game's own rule stays, the same for both players.
+
+## Online chat
+
+With the other player there (in the room, on the select screens, in a duel or a mission), **Y** opens a line in the top
+left corner. Type the message, then **Enter** sends it and **Escape** gives it up. A message has 120 characters at most.
+The game goes on meanwhile: the keyboard and the mouse are the line's, a controller still plays.
+
+Messages show there as `name: message` for 8 seconds, with the menus' "back" sound, and stay in the console (Shift + ²) and in the log. In a mission
+they are under the objectives. `/cg_draw2D 0` does not hide them. `/say <message>` in the console sends one too.
+
+`Chat=` in `controls.ini`, or the launcher's Controls page, changes the key (a keyboard key, not a mouse button).
 
 ## Button prompts
 

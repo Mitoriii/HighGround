@@ -28,12 +28,25 @@ Always available:
 | `/clear` | empties the console |
 | `/screenshot [name]` | saves the game's picture, without the console, to `screenshots\<name>.png` (no name: the date and time) |
 | `/cg_draw2D [<0-1>]` | the HUD (the game's `hud`, Jedi Outcast's `cg_draw2D`): 0 hides it, for clean screenshots, 1 shows it, between the two it is see-through; alone, shows the value |
-| `/cg_drawFPS [1\|0]` | the engine's frame rate counter (Jedi Outcast's `cg_drawFPS`), with the debug displays it is part of; alone, turns it on or off |
+| `/cg_drawFPS [1\|0]` | the frames per second, in the top right corner, online or not (Jedi Outcast's `cg_drawFPS`); alone, shows the setting. Kept in `settings.ini` |
+| `/cg_drawDebug [1\|0]` | the engine's own debug displays with its frame rate counter: frame profiler, memory; alone, turns them on or off |
+| `/cg_drawPing [1\|0]` | online: the ping in milliseconds, in the top right corner; alone, shows the setting. Kept in `settings.ini` |
+| `/cg_lagometer [1\|0]` | online: a graph of how good the connection is, in the top right corner, while a duel or a mission is played (see below); alone, shows the setting. Kept in `settings.ini` |
+| `/connect <room code>` | online: joins the room with that code, as Join Game does (Jedi Outcast's `connect`). Ctrl+V pastes the code. From the menus only: in a mission or a duel it asks to go back to the main menu first |
+| `/disconnect` | online: leaves the room or the match, as Leave Room does (Jedi Outcast's `disconnect`) |
+| `/say <message>` | online: a chat message to the other player, as with the Chat key (see [controls](controls.md#online-chat)) |
 | `/quit` | closes the game |
 
 These work anywhere, without the cheats: in a mission, in Versus, in a cutscene and in the menus (in the very first
-moments of the game, before its menus are up, the two `/cg_draw` commands answer that they are not available yet).
+moments of the game, before its menus are up, `/cg_draw2D` and `/cg_drawDebug` answer that they are not available yet).
 They leave achievements ranked.
+
+The lagometer has a column per frame, the newest at the right. The upper part is how late the other PC's frames come, the
+lower part the ping. Green is good, yellow is slow, and a red column means frames were lost.
+
+Cheats are not available online: hosting or joining a room turns them off, puts back what they changed, and
+`/helpusobi 1` answers "Cheats cannot be activated." until the session is over. The pause menu has no Characters entry then
+either. (The commands of `SWROTS_COMMANDS`, for `tools/online_test.py`, still run.)
 
 With the cheats on. The first column is what Jedi Outcast calls it, where it has such a command:
 
@@ -71,6 +84,7 @@ With the cheats on. The first column is what Jedi Outcast calls it, where it has
 | `/autorestart [1\|0]` | | whether a `/playermodel` change applies at once during a mission: live, or by restarting it (on by default) |
 | `/unlockprofile` | | the game's developer cheat: unlocks everything in the signed-in profile (story, fighters, arenas, bonus missions, concept art); the game saves it with the profile, so back up `saves\` first to keep your progress |
 | `/peek <hex offset> [count]`, `/team [spawned] [<hex teams>]`, `/findrefs [spawned]` | | research: your character's raw fields, teams and AI data, and where the game keeps pointers to a character |
+| `/synctest [<distance> [<every>] \| off]` | | netplay's rollback check: every `<every>` frames, back `<distance>` frames and played again; the checksums must come out the same (results in the log, see [netplay](research/netplay.md#phase-1-synctest)); alone, its state |
 | anything else | | runs through the game's own console: the game's commands |
 
 Jedi Outcast's `noclip` and `undying` have no equivalent in this game: `/freecam` flies the view without moving

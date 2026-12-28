@@ -26,6 +26,8 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <atomic>
+#include <map>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -36,6 +38,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "core/gates.h"
 #include "core/log.h"
 #include "core/modroots.h"
 #include "core/patch.h"
@@ -43,6 +46,7 @@
 #include "game/game.h"
 #include "game/pak.h"
 #include "game/release.h"
+#include "kernel/kernel.h"
 
 namespace swrots::game {
 
@@ -106,7 +110,10 @@ ReadFn g_OriginalRead = nullptr;
 bool g_EngineMessageHookInstalled = false; // per boot: the services table is the game's
 bool g_LogResources = false;
 std::wstring g_Mods;
-std::wstring g_GeneratedDir; // cache\disc: generated resources, served as loose files
+// Generated resources, served as loose files: cache\disc of the cache in use (an online match has its own, and the
+// file layer looks there).
+bool g_HasCache = false;
+std::wstring GeneratedDir() { return g_HasCache ? kernel::CachePath() + L"\\disc" : std::wstring(); }
 std::wstring g_DumpDir; // empty: dumping disabled
 
 // Reads in flight on this thread. Decoding a resource can load others (a level
@@ -141,18 +148,24 @@ AllocFn EngineAlloc() { return *reinterpret_cast<AllocFn*>(Services() + 0x50); }
 
 // Mirrors the engine's direct I/O branch: wraps an opened engine file in a
 // PackFile reader, decodes it as a non-PAK read of `size` bytes, then closes and
+void* g_DecodingFile = nullptr; // the file object being decoded (its read position among its words: the watch)
+void* g_DecodingReader = nullptr; // and its reader
+
 // deletes both.
 int DecodeFromFile(EngineObject* file, uint32_t size, int scene, ReadSource* pakSource, int typeId, int extra)
 {
     PendingRead* pending = t_Top;
     pending->used = true;
     EngineObject* reader = PackReaderCtor(EngineAlloc()(0x24), nullptr, file, 0);
+    g_DecodingFile = file; // the watch's report: where in the data the decoding is
+    g_DecodingReader = reader;
     if (pakSource->record) // the decoder's size
         *reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(pakSource->record) + 0x10) = size;
 
     ReadSource source = *pakSource;
     source.reader = reader;
     source.fromPak = 0;
+    ScrubStack(); // the game's decoder below what the port's code left (netplay)
     int result = pending->decode(scene, &source, typeId, extra);
 
     VirtualAt<void(__fastcall*)(EngineObject*, void*)>(file, 0x10)(file, nullptr);
@@ -288,7 +301,8 @@ std::wstring LooseHostPath(const char* fullPath)
     std::wstring mod = modroots::FindFile(rest); // mods\ itself, then each mod's folder
     if (!mod.empty())
         return mod;
-    return g_GeneratedDir.empty() ? g_Mods + rest : g_GeneratedDir + rest;
+    const std::wstring generated = GeneratedDir();
+    return generated.empty() ? g_Mods + rest : generated + rest;
 }
 
 bool HasLooseCopy(const char* fullPath)
@@ -426,6 +440,122 @@ void* RegisterLevelImage(uint8_t* packer, const PakIndex* level, const PakIndex:
 }
 
 // Resource patches (RegisterResourcePatch), by relative lower-case name.
+// A watch on the patched resources' decoding (a patched menu the game cannot finish reading loops forever on the
+// loading screen): one decoding for more than 8 s has its thread's place logged (where the game's code is, its
+// stack's game-code words), a few times, to find which part of the patch the game cannot read.
+std::atomic<DWORD> g_DecodingThread{ 0 };
+std::atomic<ULONGLONG> g_DecodingSince{ 0 };
+char g_DecodingName[128] = "";
+std::atomic<bool> g_WatchStarted{ false };
+
+void WatchDecoding()
+{
+    int reports = 0;
+    DWORD reportedThread = 0;
+    for (;;) {
+        Sleep(1000);
+        const DWORD thread = g_DecodingThread.load();
+        const ULONGLONG since = g_DecodingSince.load();
+        if (!thread || GetTickCount64() - since < 8000) {
+            reports = thread == reportedThread ? reports : 0;
+            continue;
+        }
+        if (thread != reportedThread) {
+            reportedThread = thread;
+            reports = 0;
+        }
+        if (reports >= 6)
+            continue;
+        ++reports;
+        HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, thread);
+        if (!h)
+            continue;
+        CONTEXT context = {};
+        context.ContextFlags = CONTEXT_FULL;
+        uint32_t stack[256] = {}, file[48] = {}, reader[9] = {}, object[16] = {}, inner[16][16] = {};
+        SIZE_T read = 0, fileRead = 0, readerRead = 0, objectRead = 0;
+        bool got = false;
+        if (SuspendThread(h) != DWORD(-1)) { // no allocation, no lock while it is held
+            got = GetThreadContext(h, &context) != 0;
+            if (got) {
+                ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(uintptr_t(context.Esp)), stack,
+                    sizeof(stack), &read);
+                if (g_DecodingFile)
+                    ReadProcessMemory(GetCurrentProcess(), g_DecodingFile, file, sizeof(file), &fileRead);
+                if (g_DecodingReader)
+                    ReadProcessMemory(GetCurrentProcess(), g_DecodingReader, reader, sizeof(reader), &readerRead);
+                // the object the game's code works on (its stream: ESI in the string reader), one level deep
+                ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(uintptr_t(context.Esi)), object,
+                    sizeof(object), &objectRead);
+                for (size_t i = 0; i < objectRead / 4; ++i) {
+                    SIZE_T n = 0;
+                    if (object[i] >= 0x01000000 && object[i] < 0x7FFF0000)
+                        ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(uintptr_t(object[i])), inner[i],
+                            sizeof(inner[i]), &n);
+                }
+            }
+            ResumeThread(h);
+        }
+        CloseHandle(h);
+        if (!got)
+            continue;
+        std::string words;
+        for (size_t i = 0; i < read / 4 && words.size() < 400; ++i)
+            if (stack[i] >= game::Va(0x00011000) && stack[i] < game::Va(0x004FEB00)) {
+                char w[16];
+                std::snprintf(w, sizeof(w), " %X@%zX", stack[i], i * 4);
+                words += w;
+            }
+        std::string fileWords;
+        for (size_t i = 0; i < fileRead / 4; ++i) {
+            char w[12];
+            std::snprintf(w, sizeof(w), " %X", file[i]);
+            fileWords += w;
+        }
+        fileWords += " | reader:";
+        for (size_t i = 0; i < readerRead / 4; ++i) {
+            char w[12];
+            std::snprintf(w, sizeof(w), " %X", reader[i]);
+            fileWords += w;
+        }
+        LOG_WARN("PAK: %s: its file object's words:%s", g_DecodingName, fileWords.c_str());
+        for (size_t i = 0; i < objectRead / 4; ++i) {
+            std::string line;
+            for (uint32_t w : inner[i]) {
+                char t[12];
+                std::snprintf(t, sizeof(t), " %X", w);
+                line += t;
+            }
+            LOG_WARN("PAK: esi[%zu] = %X:%s", i, object[i], line.c_str());
+        }
+        LOG_WARN("PAK: %s still decoding after %llu s: eip %08lX esp %08lX ebp %08lX eax %08lX ebx %08lX ecx %08lX "
+                 "edx %08lX esi %08lX edi %08lX; stack:%s",
+            g_DecodingName, (GetTickCount64() - since) / 1000, context.Eip, context.Esp, context.Ebp, context.Eax,
+            context.Ebx, context.Ecx, context.Edx, context.Esi, context.Edi, words.c_str());
+    }
+}
+DWORD WINAPI WatchDecodingThread(void*)
+{
+    WatchDecoding();
+    return 0;
+}
+
+// A patched or generated resource's decoding, watched while it lasts.
+struct DecodeWatch {
+    explicit DecodeWatch(const std::string& name)
+    {
+        bool expected = false;
+        if (g_WatchStarted.compare_exchange_strong(expected, true))
+            CloseHandle(CreateThread(nullptr, 0, &WatchDecodingThread, nullptr, 0, nullptr));
+        strncpy_s(g_DecodingName, name.c_str(), _TRUNCATE);
+        g_DecodingSince = GetTickCount64();
+        g_DecodingThread = GetCurrentThreadId();
+    }
+    ~DecodeWatch() { g_DecodingThread = 0; }
+    DecodeWatch(const DecodeWatch&) = delete;
+    DecodeWatch& operator=(const DecodeWatch&) = delete;
+};
+
 std::mutex g_PatchLock;
 std::unordered_map<std::string, ResourcePatch> g_Patches;
 
@@ -439,14 +569,17 @@ ResourcePatch PatchFor(const std::string& lowerName)
 // Generated resources (RegisterResourceGenerator): made once per session and written to
 // cache\disc\<name>, from where they are served as loose files (served from memory, a texture
 // decodes but is not the one drawn); from memory only if the file cannot be written.
+std::wstring GeneratedFile(const std::wstring& root, const std::string& lowerName)
+{
+    return root.empty() ? root : root + L"\\" + std::wstring(lowerName.begin(), lowerName.end());
+}
+
 void WriteGeneratedFile(const std::string& lowerName, const std::vector<uint8_t>& data)
 {
-    if (g_GeneratedDir.empty())
+    const std::wstring root = GeneratedDir(), path = GeneratedFile(root, lowerName);
+    if (path.empty())
         return;
-    std::wstring path = g_GeneratedDir + L"\\";
-    for (char c : lowerName)
-        path += wchar_t(static_cast<unsigned char>(c));
-    for (size_t i = g_GeneratedDir.size(); (i = path.find(L'\\', i)) != std::wstring::npos; ++i)
+    for (size_t i = root.size(); (i = path.find(L'\\', i)) != std::wstring::npos; ++i)
         CreateDirectoryW(path.substr(0, i).c_str(), nullptr);
     HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     DWORD written = 0;
@@ -468,37 +601,64 @@ bool IsImageName(const std::string& lowerName)
         (lowerName.compare(lowerName.size() - 4, 4, ".bnm") == 0 || lowerName.compare(lowerName.size() - 4, 4, ".cin") == 0);
 }
 
-// Kept for the session.
+// Textures must be loose files (above); menus are taken from memory (served as a loose file, a menu's screen was made
+// empty), and so are animations (memory images, handed to their loader).
+bool IsLooseName(const std::string& lowerName)
+{
+    const bool menu = lowerName.size() > 4 && lowerName.compare(lowerName.size() - 4, 4, ".xml") == 0;
+    return !menu && !IsImageName(lowerName);
+}
+
+// Kept for the session, by the cache folder they were made for: an online match plays without the mods, so what a mod
+// changed is made again for it.
 std::mutex g_GeneratorLock;
 std::vector<ResourceGenerator> g_Generators;
-std::unordered_map<std::string, std::vector<uint8_t>> g_Generated;
+std::map<std::wstring, std::unordered_map<std::string, std::vector<uint8_t>>> g_GeneratedByFolder;
 
 const std::vector<uint8_t>* Generated(const std::string& lowerName)
 {
     std::lock_guard<std::mutex> lock(g_GeneratorLock);
-    auto it = g_Generated.find(lowerName);
-    if (it != g_Generated.end())
+    const std::wstring root = GeneratedDir();
+    auto& made = g_GeneratedByFolder[root];
+    auto it = made.find(lowerName);
+    if (it != made.end()) {
+        // (a match's folder is emptied at each match's start: the file again)
+        if (IsLooseName(lowerName) && !root.empty() && !IsFile(GeneratedFile(root, lowerName)))
+            WriteGeneratedFile(lowerName, it->second);
         return &it->second;
+    }
     for (ResourceGenerator generator : g_Generators) {
         std::vector<uint8_t> data;
         if (generator(lowerName, data) && !data.empty()) {
             LOG_INFO("Generated: %s (%zu bytes)", lowerName.c_str(), data.size());
-            // Textures must be loose files (above); menus are taken from memory (served as a loose file, a
-            // menu's screen was made empty), and so are animations (memory images, handed to their loader).
-            const bool menu = lowerName.size() > 4 && lowerName.compare(lowerName.size() - 4, 4, ".xml") == 0;
-            if (!menu && !IsImageName(lowerName))
+            if (IsLooseName(lowerName))
                 WriteGeneratedFile(lowerName, data);
-            return &(g_Generated[lowerName] = std::move(data));
+            return &(made[lowerName] = std::move(data));
         }
     }
     return nullptr;
 }
+
+// A memory file's data for the time of a decode, in the game's memory (kernel::GameAlloc): the file object keeps
+// its address, which is then the same on every PC (netplay), not a host heap's.
+struct GameBuffer {
+    uint8_t* data;
+    explicit GameBuffer(const std::vector<uint8_t>& from)
+        : data(static_cast<uint8_t*>(kernel::GameAlloc(uint32_t(from.size()))))
+    {
+        std::memcpy(data, from.data(), from.size());
+    }
+    ~GameBuffer() { kernel::GameFree(data); }
+    GameBuffer(const GameBuffer&) = delete;
+    GameBuffer& operator=(const GameBuffer&) = delete;
+};
 
 // Decodes a generated resource as a non-PAK read (t_Top set by the caller); a memory image (IsImageName) is copied to
 // the engine's memory, kept for the rest of the level as a level's own image block is, and handed to its loader.
 int DecodeGenerated(uint8_t* packer, const std::vector<uint8_t>& data, EnginePath* path, int typeId, void* record,
     int extra, int context, const std::string& lowerName)
 {
+    DecodeWatch watch(lowerName);
     if (IsImageName(lowerName)) {
         auto* loader = *reinterpret_cast<EngineObject**>(packer + kPackerImageLoaders + typeId * 4);
         if (!loader) {
@@ -513,7 +673,8 @@ int DecodeGenerated(uint8_t* packer, const std::vector<uint8_t>& data, EnginePat
         return int(reinterpret_cast<uintptr_t>(image));
     }
     EngineObject* file = FileMemoryCtor(EngineAlloc()(kFileMemorySize), nullptr);
-    VirtualAt<FileMemoryOpenFn>(file, kFileMemoryOpenSlot)(file, nullptr, const_cast<uint8_t*>(data.data()), uint32_t(data.size()));
+    GameBuffer buffer(data);
+    VirtualAt<FileMemoryOpenFn>(file, kFileMemoryOpenSlot)(file, nullptr, buffer.data, uint32_t(data.size()));
     packer[kPackerLastWasImage] = 0;
     ReadSource source = { nullptr, path, 0, {}, record };
     return DecodeFromFile(file, uint32_t(data.size()), context, &source, typeId, extra);
@@ -558,10 +719,16 @@ bool ReadElsewhere(uint8_t* packer, const PakIndex* owner, const PakIndex::Entry
         result = int(reinterpret_cast<uintptr_t>(image));
     } else {
         EngineObject* file = FileMemoryCtor(EngineAlloc()(kFileMemorySize), nullptr);
-        VirtualAt<FileMemoryOpenFn>(file, kFileMemoryOpenSlot)(file, nullptr, data.data(), uint32_t(data.size()));
+        GameBuffer buffer(data);
+        VirtualAt<FileMemoryOpenFn>(file, kFileMemoryOpenSlot)(file, nullptr, buffer.data, uint32_t(data.size()));
         packer[kPackerLastWasImage] = 0;
         ReadSource source = { nullptr, path, 0, {}, record };
-        result = DecodeFromFile(file, uint32_t(data.size()), context, &source, typeId, extra);
+        if (PatchFor(entry.name)) {
+            DecodeWatch watch(entry.name);
+            result = DecodeFromFile(file, uint32_t(data.size()), context, &source, typeId, extra);
+        } else {
+            result = DecodeFromFile(file, uint32_t(data.size()), context, &source, typeId, extra);
+        }
     }
     LOG_INFO("PAK: %s loaded from %ls", entry.name.c_str(), owner->Path().c_str());
     return true;
@@ -592,7 +759,7 @@ int __fastcall ReadHook(void* packer, void* edx, DecodeFn decode, EnginePath* pa
     int extra, int context)
 {
     if (!path)
-        return g_OriginalRead(packer, edx, decode, path, typeId, record, a5, extra, context);
+        return ScrubStack(), g_OriginalRead(packer, edx, decode, path, typeId, record, a5, extra, context);
 
     InstallEngineMessageHook();
     char full[512] = {};
@@ -706,8 +873,9 @@ int __fastcall ReadHook(void* packer, void* edx, DecodeFn decode, EnginePath* pa
     }
 
     if (g_DumpDir.empty() || _strnicmp(full, "d:\\", 3) != 0)
-        return g_OriginalRead(packer, edx, decode, path, typeId, record, a5, extra, context);
+        return ScrubStack(), g_OriginalRead(packer, edx, decode, path, typeId, record, a5, extra, context);
     t_Top = &pending;
+    ScrubStack();
     int result = g_OriginalRead(packer, edx, &DecodeDumped, path, typeId, record, a5, extra, context);
     t_Top = pending.outer;
     return result;
@@ -756,8 +924,11 @@ EngineObject* OpenManualCopy(const char* full, const std::string& wanted, const 
             return nullptr;
         from = owner->Path();
     }
+    // The reader is kept, and reads its file later: the data in the engine's memory, not this vector's.
+    auto* kept = static_cast<uint8_t*>(EngineAlloc()(uint32_t(data.size())));
+    std::memcpy(kept, data.data(), data.size());
     EngineObject* file = FileMemoryCtor(EngineAlloc()(kFileMemorySize), nullptr);
-    VirtualAt<FileMemoryOpenFn>(file, kFileMemoryOpenSlot)(file, nullptr, data.data(), uint32_t(data.size()));
+    VirtualAt<FileMemoryOpenFn>(file, kFileMemoryOpenSlot)(file, nullptr, kept, uint32_t(data.size()));
     LOG_INFO("PAK: %s (manual) loaded from %ls", wanted.c_str(), from.c_str());
     return PackReaderCtor(EngineAlloc()(0x24), nullptr, file, 0); // kept: the caller does not free it
 }
@@ -1646,7 +1817,7 @@ void InstallResourceHooks(const std::wstring& gameData, const std::wstring& mods
     g_EngineMessageHookInstalled = false;
     g_GameData = gameData;
     g_Mods = modsDir;
-    g_GeneratedDir = cacheDir.empty() ? std::wstring() : cacheDir + L"\\disc";
+    g_HasCache = !cacheDir.empty();
     g_DumpDir = dumpDir;
     if (!g_DumpDir.empty()) {
         CreateDirectoryW(g_DumpDir.c_str(), nullptr);
@@ -1661,7 +1832,7 @@ void InstallResourceHooks(const std::wstring& gameData, const std::wstring& mods
     int32_t rel = int32_t(kSceneResRead + 6) - int32_t(uintptr_t(stub) + 11);
     std::memcpy(stub + 7, &rel, 4);
     g_OriginalRead = reinterpret_cast<ReadFn>(stub);
-    PatchJump(kSceneResRead, reinterpret_cast<const void*>(&ReadHook));
+    PatchHook(kSceneResRead, reinterpret_cast<const void*>(&ReadHook));
 
     // Trampoline: the displaced "sub esp, 0x10C" (6 bytes), then jump back.
     g_FolderCapacity.clear(); // a rebooted game's scenes and image blocks are new
@@ -1676,7 +1847,7 @@ void InstallResourceHooks(const std::wstring& gameData, const std::wstring& mods
     rel = int32_t(kSceneLoadResource + 6) - int32_t(uintptr_t(loadStub) + 11);
     std::memcpy(loadStub + 7, &rel, 4);
     g_OriginalSceneLoad = reinterpret_cast<SceneLoadFn>(loadStub);
-    PatchJump(kSceneLoadResource, reinterpret_cast<const void*>(&SceneLoadHook));
+    PatchHook(kSceneLoadResource, reinterpret_cast<const void*>(&SceneLoadHook));
 
     // Trampoline: the displaced "sub esp, 0x74 / push ebx / xor ebx, ebx" (6 bytes), then jump back.
     uint8_t* manualStub = AllocStub(16);
@@ -1695,7 +1866,7 @@ void InstallResourceHooks(const std::wstring& gameData, const std::wstring& mods
     rel = int32_t(kAnimationLookup + 5) - int32_t(uintptr_t(lookupStub) + 10);
     std::memcpy(lookupStub + 6, &rel, 4);
     g_OriginalAnimationLookup = reinterpret_cast<AnimationLookupFn>(lookupStub);
-    PatchJump(kAnimationLookup, reinterpret_cast<const void*>(&AnimationLookupHook));
+    PatchHook(kAnimationLookup, reinterpret_cast<const void*>(&AnimationLookupHook));
 
     // Trampoline: the displaced "sub esp, 0x158" (6 bytes), then jump back.
     uint8_t* tableStub = AllocStub(16);
@@ -1705,7 +1876,7 @@ void InstallResourceHooks(const std::wstring& gameData, const std::wstring& mods
     rel = int32_t(kOpenCharacterTable + 6) - int32_t(uintptr_t(tableStub) + 11);
     std::memcpy(tableStub + 7, &rel, 4);
     g_OriginalOpenCharacterTable = reinterpret_cast<OpenCharacterTableFn>(tableStub);
-    PatchJump(kOpenCharacterTable, reinterpret_cast<const void*>(&OpenCharacterTableHook));
+    PatchHook(kOpenCharacterTable, reinterpret_cast<const void*>(&OpenCharacterTableHook));
 
     // Trampoline: the displaced "push ecx / mov eax, [esp + 8]" (5 bytes), then jump back.
     uint8_t* eventStub = AllocStub(16);
@@ -1715,8 +1886,8 @@ void InstallResourceHooks(const std::wstring& gameData, const std::wstring& mods
     rel = int32_t(kLoadEventTable + 5) - int32_t(uintptr_t(eventStub) + 10);
     std::memcpy(eventStub + 6, &rel, 4);
     g_OriginalLoadEventTable = reinterpret_cast<LoadEventTableFn>(eventStub);
-    PatchJump(kLoadEventTable, reinterpret_cast<const void*>(&LoadEventTableHook));
-    PatchJump(kPackerOpenManual, reinterpret_cast<const void*>(&OpenManualHook));
+    PatchHook(kLoadEventTable, reinterpret_cast<const void*>(&LoadEventTableHook));
+    PatchHook(kPackerOpenManual, reinterpret_cast<const void*>(&OpenManualHook));
     if (MatchesCode(kPackerEndManual, kPackerEndManualBytes, sizeof(kPackerEndManualBytes))) {
         PatchJump(kPackerEndManual, reinterpret_cast<const void*>(&PackerEndManualGuard));
         PatchNop(kPackerEndManual + 5, sizeof(kPackerEndManualBytes) - 5);

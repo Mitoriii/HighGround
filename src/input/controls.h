@@ -6,6 +6,7 @@
 
 #include <windows.h>
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -58,6 +59,8 @@ bool PlayStationPrompts();
 // Current keyboard/mouse state as controller input; empty when the game
 // window is not focused.
 KeyboardPad ReadKeyboardPad();
+// The keys held now are no game input until they are let go (the chat's Enter, any thread).
+void IgnoreHeldKeys();
 // Raw mouse motion while the game has the mouse (window thread): read as the right stick.
 void AddMouseMotion(LONG dx, LONG dy);
 // Mouse wheel turns while the game has the mouse (window thread), in WHEEL_DELTA units.
@@ -80,6 +83,8 @@ FreeCameraControls ReadFreeCameraControls();
 // "Black", "White", "LT", "RT", "Start", "Back", "Up", "Down", "Left", "Right", several joined with '+'), and the left
 // stick held at (x, y) (-1..1) for that long. Any thread.
 void ScriptButtons(const char* buttons, double seconds);
+// The online tests (net/onlinetrace.h): an online level is being played now (SWROTS_TEST_INPUT="<seconds>:level").
+void NoteTestLevel();
 void ScriptStick(float x, float y, double seconds);
 // Whether player 1's input is held back from the game (the free camera has it).
 void HoldPlayerInput(bool hold);
@@ -100,6 +105,27 @@ MenuPad ReadMenuPad();
 // For SWROTS_TEST_BUTTONS' screen marks (@<screen>): the front end switched screens; `matches` tells whether a mark's
 // screen name is the one switched to.
 void NoteMenuScreen(bool (*matches)(const char* name, uint32_t key), uint32_t key);
+
+// A controller's state as the game reads it (the Xbox's XINPUT_GAMEPAD): digital buttons (d-pad, Start, Back, the
+// sticks' clicks), the 8 analog buttons' pressure (A, B, X, Y, Black, White, the triggers), the sticks.
+struct GamePad {
+    uint16_t buttons;
+    uint8_t analog[8];
+    int16_t thumbs[4]; // left x, left y, right x, right y
+};
+static_assert(sizeof(GamePad) == 18, "GamePad is the Xbox's XINPUT_GAMEPAD");
+
+// What a port's player holds now, as the game would read it without netplay (the keyboard and mouse, controllers,
+// the test inputs). Netplay samples it once a frame.
+void ReadLivePad(int port, GamePad& pad);
+// Netplay (net/rollback.h): the game's reads of ports 0-3 are answered by `source` instead of the PC's devices, as
+// long as it returns true: the pad for the frame being played and its packet number (which moves on whenever
+// the pad changes). Null for none.
+using PadSource = bool (*)(int port, GamePad& pad, uint32_t& packet);
+void SetPadSource(PadSource source);
+// An online match (net/session.h): ports 0 and 1 connected whatever the PC's devices, from the next start of the game
+// (the game looks at its ports when it starts).
+void SetOnlinePorts(bool on);
 
 // The game rebooted in-process: its controller ports are closed again.
 void ResetPortsForReboot();

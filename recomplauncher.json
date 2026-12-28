@@ -167,6 +167,15 @@
       "defaults": { "Game/FpsLimit": "30" }
     },
     {
+      "id": "draw_fps", "label": "Show the frame rate", "group": "Game",
+      "help": "The frames per second in the top right corner.",
+      "choices": [
+        { "label": "Off", "set": { "Display/DrawFps": "0" } },
+        { "label": "On", "set": { "Display/DrawFps": "1" } }
+      ],
+      "defaults": { "Display/DrawFps": "0" }
+    },
+    {
       "id": "language", "label": "Game language", "group": "Game",
       "help": "Choose one your disc has. The European disc has English, Spanish and Italian, the French and German ones only their own.",
       "choices": [
@@ -190,6 +199,24 @@
         { "label": "PlayStation", "set": { "Controls/ButtonPrompts": "PlayStation" } }
       ],
       "defaults": { "Controls/ButtonPrompts": "Auto" }
+    },
+    {
+      "id": "draw_ping", "label": "Show the ping", "group": "Online",
+      "help": "The ping in milliseconds during online play.",
+      "choices": [
+        { "label": "Off", "set": { "Online/DrawPing": "0" } },
+        { "label": "On", "set": { "Online/DrawPing": "1" } }
+      ],
+      "defaults": { "Online/DrawPing": "0" }
+    },
+    {
+      "id": "lagometer", "label": "Lagometer", "group": "Online",
+      "help": "A small graph of how good the connection is during online play.",
+      "choices": [
+        { "label": "Off", "set": { "Online/Lagometer": "0" } },
+        { "label": "On", "set": { "Online/Lagometer": "1" } }
+      ],
+      "defaults": { "Online/Lagometer": "0" }
     },
     {
       "id": "mouse_sensitivity", "label": "Mouse sensitivity", "group": "Controls", "in": "controls",
@@ -228,7 +255,8 @@
           { "label": "Menu left", "key": "Keyboard/MenuLeft" },
           { "label": "Menu right", "key": "Keyboard/MenuRight" },
           { "label": "Menu accept", "key": "Keyboard/MenuAccept" },
-          { "label": "Menu back", "key": "Keyboard/MenuBack" }
+          { "label": "Menu back", "key": "Keyboard/MenuBack" },
+          { "label": "Chat (online play)", "key": "Keyboard/Chat" }
         ],
         "names": {
           "Return": "Enter", "Mouse Left": "Mouse1", "Mouse Right": "Mouse2", "Mouse Middle": "Mouse3",
@@ -243,7 +271,7 @@
         "Keyboard/StunLightning": "R", "Keyboard/ForceHeal": "H", "Keyboard/ForceTargetUp": "I", "Keyboard/ForceTargetDown": "K",
         "Keyboard/ForceTargetLeft": "J", "Keyboard/ForceTargetRight": "L", "Keyboard/Pause": "Escape", "Keyboard/Back": "Tab",
         "Keyboard/MenuUp": "Up", "Keyboard/MenuDown": "Down", "Keyboard/MenuLeft": "Left", "Keyboard/MenuRight": "Right",
-        "Keyboard/MenuAccept": "Enter", "Keyboard/MenuBack": "Backspace"
+        "Keyboard/MenuAccept": "Enter", "Keyboard/MenuBack": "Backspace", "Keyboard/Chat": "Y"
       }
     }
   ],

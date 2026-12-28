@@ -767,6 +767,10 @@ static bool MovieDraw(const ScreenBounds& b)
         std::fabs(b.maxY - b.minY - float(height)) <= 2.0f;
 }
 
+static bool g_KeepCentred = false;
+
+void KeepHudCentred(bool on) { g_KeepCentred = on; }
+
 // The black the game draws under a movie's picture before each frame's subtitles, to erase the last ones (the
 // movie player clears the frame only once): from the picture's bottom to the frame's, across its width. Left there
 // it would cover the grown picture, as a box behind the subtitles.
@@ -812,7 +816,7 @@ static Placement Decide(const SurfaceMap& map, const ScreenBounds& b)
             return Placement::Cover;
         return Placement::Centre;
     }
-    if (!GetSettings().hudAnchor || g_Stats.world < kWorldDrawsForHud || menus)
+    if (!GetSettings().hudAnchor || g_Stats.world < kWorldDrawsForHud || menus || g_KeepCentred)
         return Placement::Centre;
     const DWORD* rs = XboxRenderStates();
     const bool depthTested = State().depthStencil && rs[RS_ZENABLE] && (rs[RS_ZFUNC] & 0xF) != 7; // not ALWAYS

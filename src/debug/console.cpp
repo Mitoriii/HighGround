@@ -1,5 +1,8 @@
 #include "debug/console.h"
 
+#include "debug/chat.h"
+#include "debug/menu.h"
+
 #include <windows.h>
 
 #include <algorithm>
@@ -9,11 +12,13 @@
 #include <iterator>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <mutex>
 
 #include "core/log.h"
+#include "core/window.h"
 #include "core/patch.h"
 #include "core/window.h"
 #include "d3d/recorder.h"
@@ -29,7 +34,14 @@
 #include "game/release.h"
 #include "game/session.h"
 #include "game/versus.h"
+#include "input/controls.h"
 #include "kernel/kernel.h"
+#include "net/rollback.h"
+#include "game/menus.h"
+#include "game/onlinemenu.h"
+#include "net/duelstate.h"
+#include "net/props.h"
+#include "net/session.h"
 
 namespace swrots::debug {
 
@@ -281,9 +293,15 @@ void Help(uint8_t* console)
     Print(LineKind::Output, "  /clear                   empties the console");
     Print(LineKind::Output, "  /screenshot [name]       saves the game's picture (without the console) to screenshots");
     Print(LineKind::Output, "  /cg_draw2D [<0-1>]       the HUD: 0 hides it, 1 shows it, between the two it is see-through");
-    Print(LineKind::Output, "  /cg_drawFPS [1|0]        the frame rate, with the engine's debug displays");
+    Print(LineKind::Output, "  /cg_drawFPS [1|0]        the frames per second");
+    Print(LineKind::Output, "  /cg_drawDebug [1|0]      the engine's debug displays: frame rate, memory");
+    Print(LineKind::Output, "  /cg_drawPing [1|0]       online: the ping in milliseconds");
+    Print(LineKind::Output, "  /cg_lagometer [1|0]      online: a graph of how good the connection is");
+    Print(LineKind::Output, "  /connect <room code>     online: joins that room, from the main menu");
+    Print(LineKind::Output, "  /disconnect              online: leaves the room or the match");
+    Print(LineKind::Output, "  /say <message>           online: a chat message to the other player (or the Chat key)");
     Print(LineKind::Output, "  /quit                    closes the game");
-    Print(LineKind::Port, "Cheats (%s):", g_Cheats ? "on" : "off");
+    Print(LineKind::Port, "Cheats (%s):", CheatsEnabled() ? "on" : "off");
     Print(LineKind::Output, "  /god                     you take no damage (again: back to normal)");
     Print(LineKind::Output, "  /give <health|force|all> fills your health, your Force, or both");
     Print(LineKind::Output, "  /give health <100-1000>  your maximum health, filled (until the mission restarts)");
@@ -320,6 +338,7 @@ void Help(uint8_t* console)
     Print(LineKind::Output, "  /set <variable> <value>, /get <variable>, /toggle <variable>");
     Print(LineKind::Output, "  /autorestart [1|0]       whether /playermodel applies at once (live, or by restarting)");
     Print(LineKind::Output, "  /peek, /team, /findrefs   research");
+    Print(LineKind::Output, "  /online, /synctest, /nettest, /duelrec, /duelsnap, /duelplay, /objects, /press   online play, tests");
     if (!console) {
         Print(LineKind::Port, "The game's own commands are listed once its menus are up.");
         return;
@@ -1012,6 +1031,110 @@ void FreeCamera(const std::vector<std::string>& words)
     }
 }
 
+// synctest [<distance> [<every>]] | off | (nothing): netplay's rollback check (net/rollback.h): every <every>
+// frames (1), back <distance> frames (4) and played again; the checksums must come out the same. Results in the log.
+void SyncTest(const std::vector<std::string>& words)
+{
+    if (words.size() >= 2 && _stricmp(words[1].c_str(), "off") == 0) {
+        net::StopRollback();
+        Print(LineKind::Output, "  SyncTest off (results in the log)");
+        return;
+    }
+    if (words.size() < 2) {
+        Print(LineKind::Output, "  %s", net::RollbackStatus().c_str());
+        Print(LineKind::Output, "  synctest <distance> [<every>] starts it, synctest off stops it");
+        return;
+    }
+    const int distance = std::atoi(words[1].c_str());
+    const int every = words.size() >= 3 ? std::atoi(words[2].c_str()) : 1;
+    const bool det = words.size() >= 4 && _strnicmp(words[3].c_str(), "det", 3) == 0;
+    const bool next = words.size() >= 5 && _stricmp(words[4].c_str(), "next") == 0; // the next start, not a restart
+    if (distance < 1 || distance > 30 || every < 1) {
+        Print(LineKind::Output, "  synctest <distance 1-30> [<every 1+>] [det]");
+        return;
+    }
+    net::StartSyncTest(uint32_t(distance), uint32_t(every), det, !next);
+    Print(LineKind::Output, "  SyncTest from the next frame: back %d frames every %d frame(s)", distance, every);
+}
+
+// nettest record|compare <name> [<frames>]: the cross-run determinism test for lockstep (net/rollback.h).
+void NetTest(const std::vector<std::string>& words)
+{
+    const bool record = words.size() >= 3 && _stricmp(words[1].c_str(), "record") == 0;
+    const bool compare = words.size() >= 3 && _stricmp(words[1].c_str(), "compare") == 0;
+    if (!record && !compare) {
+        Print(LineKind::Output, "  nettest record <name> [<frames>] | nettest compare <name>");
+        return;
+    }
+    const int frames = words.size() >= 4 ? std::atoi(words[3].c_str()) : 1800;
+    net::StartNetTest(record, words[2], uint32_t(std::max(frames, 60)));
+    Print(LineKind::Output, "  nettest %s '%s' from the next settled level frame (results in the log)",
+        record ? "record" : "compare", words[2].c_str());
+}
+
+// online host | online join <code or address> | online leave | online: online play (net/session.h).
+void Online(const std::vector<std::string>& words)
+{
+    const std::string what = words.size() >= 2 ? words[1] : "";
+    if (_stricmp(what.c_str(), "host") == 0) {
+        net::OnlineHost();
+    } else if (_stricmp(what.c_str(), "join") == 0 && words.size() >= 3) {
+        std::string code;
+        for (size_t i = 2; i < words.size(); ++i)
+            code += words[i];
+        net::OnlineJoin(code);
+    } else if (_stricmp(what.c_str(), "leave") == 0) {
+        net::OnlineLeave();
+    } else if (_stricmp(what.c_str(), "set") == 0 && words.size() >= 5) { // online set <rounds> <arena 0|1> <rematch 0|1> [public] [time] [mode]
+        net::OnlineRoomSettings room = net::OnlineStatus().room; // its name kept
+        room.rounds = uint8_t(std::clamp(std::atoi(words[2].c_str()), 1, 5));
+        room.arena = uint8_t(std::clamp(std::atoi(words[3].c_str()), 0, 3));
+        room.rematch = uint8_t(std::atoi(words[4].c_str()) ? 1 : 0);
+        room.open = uint8_t(words.size() > 5 && std::atoi(words[5].c_str()) ? 1 : 0); // [public 0|1]
+        room.time = uint8_t(words.size() > 6 ? std::clamp(std::atoi(words[6].c_str()), 0, 99) : 0); // [time 0|30|60|99]
+        room.mode = uint8_t(words.size() > 7 && std::atoi(words[7].c_str()) == 1 ? 1 : 0); // [mode 0 Versus|1 Cooperative]
+        net::SetOnlineRoom(room);
+    } else if (_stricmp(what.c_str(), "boot") == 0) { // online boot: the main menu once, as soon as the shell is up (tests)
+        static bool done = false;
+        if (!done && game::GoToShellScreen("main_menu")) {
+            done = true;
+            Print(LineKind::Output, "  to the main menu");
+        }
+    } else if (_stricmp(what.c_str(), "keyboard") == 0) { // online keyboard: the room code's keyboard (tests)
+        game::OnlineOpenCodeKeyboard();
+    } else if (_stricmp(what.c_str(), "ready") == 0) { // online ready [0|1]: this player's Ready in the room
+        net::SetOnlineReady(words.size() < 3 || std::atoi(words[2].c_str()) != 0);
+    } else if (_stricmp(what.c_str(), "arena") == 0 && words.size() >= 6) {
+        // online arena <class 1> <class 2> <map> <arena number>: a Versus duel as the select screens start one (tests)
+        kernel::LaunchGame("v_sessionCreated:1 v_ch01:0 v_ch02:0 v_ch03:0 v_ch04:0 v_ch05:0 v_ch06:0 v_c1:" + words[2] +
+            " v_p1:0 v_c2:" + words[3] + " v_p2:1 v_roundcount:3 v_arena:" + words[5] +
+            " controller:0 memoryunit:0 pack:2 session: sessionload:1 nextmap:0 preservebackbuffer:0 useSelectScreen:0 "
+            "preservelogfile:1 spawnindex:-1 map:" + words[4] + " title:0 previousmap: cheats:0 resurrected:0 checkpoint:0 "
+            "spawnindex:-1 language:english autosave:1 playlicensemovie:0 allowgameskipmovie:0 alreadyPlayedMovieList: "
+            "v_checkpointIndex:-1 v_versusMode:0 v_bonusMissionMode:0 v_challengeMissionMode:0 v_shellBetweenLevels:0 ");
+        Print(LineKind::Output, "  starting the duel");
+    } else if (_stricmp(what.c_str(), "hurt") == 0 && words.size() >= 4) { // online hurt <player 1|2> <health> (tests)
+        uint8_t* fighter = game::GamePlayerSlot(std::atoi(words[2].c_str()) == 2 ? 1 : 0);
+        if (fighter)
+            game::ChangeHealthDirect(fighter, -float(std::atof(words[3].c_str())));
+        Print(LineKind::Output, fighter ? "  hurt" : "  no such fighter");
+    } else if (_stricmp(what.c_str(), "start") == 0) { // the room's Start (tests)
+        Print(LineKind::Output, game::OnlineStartVersus() ? "  to the Versus select" : "  not in the front end");
+        return;
+    } else if (_stricmp(what.c_str(), "close") == 0) { // online close: the window closed as Alt+F4 does (tests)
+        if (HWND game = GameWindow())
+            PostMessageW(GetAncestor(game, GA_ROOT), WM_CLOSE, 0, 0);
+        return;
+    } else if (_stricmp(what.c_str(), "menu") == 0) { // the Online screen (from any front-end screen; tests)
+        Print(LineKind::Output, game::GoToShellScreen("main_menu") ? "  to the main menu" : "  not in the front end");
+        return;
+    } else if (!what.empty()) {
+        Print(LineKind::Output, "  online host | online join <room code or host[:port]> | online leave | online menu | online");
+        return;
+    }
+    Print(LineKind::Output, "  %s", net::OnlineStatusLine().c_str());
+}
+
 // Returns false when the line is for the game's own console.
 bool RunPortCommand(uint8_t* console, const std::string& line)
 {
@@ -1044,6 +1167,8 @@ bool RunPortCommand(uint8_t* console, const std::string& line)
         command != "infiniteforce" && command != "memory" && command != "team" &&
         command != "findrefs" && command != "despawn" && command != "characters" && command != "scale" &&
         command != "screenshot" && command != "devmap" && command != "versus" && command != "kill" &&
+        command != "synctest" && command != "nettest" && command != "press" && command != "objects" &&
+        command != "online" && command != "duelrec" && command != "duelsnap" && command != "duelplay" &&
         command != "charmenu")
         return false;
     if (g_Echo)
@@ -1062,6 +1187,29 @@ bool RunPortCommand(uint8_t* console, const std::string& line)
         AutoRestart(words);
     } else if (command == "freecam") {
         FreeCamera(words);
+    } else if (command == "synctest") {
+        SyncTest(words);
+    } else if (command == "nettest") {
+        NetTest(words);
+    } else if (command == "online") {
+        Online(words);
+    } else if (command == "duelrec") { // duelrec <name> <frames> | duelrec off: the duel's state (net/duelstate.h)
+        if (words.size() >= 6) // duelrec <name> <frames> <shots from> <to> <every>
+            net::SetDuelRecorderShots(uint32_t(std::atoi(words[3].c_str())), uint32_t(std::atoi(words[4].c_str())),
+                uint32_t(std::atoi(words[5].c_str())));
+        if (words.size() >= 3)
+            net::StartDuelRecorder(words[1], uint32_t(std::max(0, std::atoi(words[2].c_str()))));
+        else if (words.size() == 2)
+            net::StartDuelRecorder("", 0);
+        Print(LineKind::Output, "  %s", net::DuelRecorderStatus().c_str());
+    } else if (command == "duelsnap") { // duelsnap save | load [full|fields|pos] | test <a> <b> | mode <m>
+        auto word = [&](size_t i) { return i < words.size() ? words[i] : std::string(); };
+        Print(LineKind::Output, "  %s", net::DuelSnapCommand(word(1), word(2), word(3)).c_str());
+    } else if (command == "duelplay") { // duelplay <name> <from> <frames> [shots every] [fighters 1|2|3]
+        auto num = [&](size_t i) { return i < words.size() ? uint32_t(std::max(0, std::atoi(words[i].c_str()))) : 0u; };
+        Print(LineKind::Output, "  %s",
+            words.size() >= 4 ? net::StartDuelPlay(words[1], num(2), num(3), num(4), num(5)).c_str()
+                              : "usage: duelplay <name> <from frame> <frames> [screenshot every n] [fighters 1|2|3]");
     } else if (command == "saber") {
         Saber(words);
     } else if (command == "spawn") {
@@ -1091,17 +1239,26 @@ bool RunPortCommand(uint8_t* console, const std::string& line)
         // developer map or a custom map
         std::string map;
         int rounds = 0;
+        bool human = false; // "human": player 2 on the second pad (an online match's guest) instead of the computer
         std::vector<std::string> classes;
         for (size_t i = 1; i < words.size(); ++i) {
-            if (words[i] == "map" && i + 1 < words.size())
+            if (words[i] == "human")
+                human = true;
+            else if (words[i] == "map" && i + 1 < words.size())
                 map = words[++i];
             else if (words[i] == "rounds" && i + 1 < words.size())
                 rounds = std::atoi(words[++i].c_str());
             else
                 classes.push_back(words[i]);
         }
+        // the names as registered; before any level (the title, the menus) the classes are not registered yet: then
+        // as typed
         const char* first = classes.size() == 2 ? game::RegisteredClassName(classes[0].c_str()) : nullptr;
         const char* second = classes.size() == 2 ? game::RegisteredClassName(classes[1].c_str()) : nullptr;
+        if (classes.size() == 2 && !first && !second && !game::PlayerObject()) {
+            first = classes[0].c_str();
+            second = classes[1].c_str();
+        }
         if (!first || !second) {
             Print(LineKind::Error, "versus <your class> <the computer's class> [map <map>] [rounds <n>]");
             return true;
@@ -1111,7 +1268,7 @@ bool RunPortCommand(uint8_t* console, const std::string& line)
             return true;
         }
         Print(LineKind::Output, "  starting a duel...");
-        game::StartDuel(first, second, map, rounds, game::ProfileSessionArguments());
+        game::StartDuel(first, second, map, rounds, game::ProfileSessionArguments(), human);
     } else if (command == "kill") {
         // kill: the player's character is defeated at once, as by a killing blow (to see a mission's
         // Game Over)
@@ -1128,6 +1285,13 @@ bool RunPortCommand(uint8_t* console, const std::string& line)
         }
         Print(LineKind::Output, "  starting the developer map...");
         game::StartDevMap(words.size() > 1 ? "custommap:" + words[1] : "");
+    } else if (command == "objects") { // objects [list [class]] | move <class> <up> | destroy <class>
+        const std::string verb = words.size() > 1 ? words[1] : "list";
+        Print(LineKind::Output, "  %s", net::ObjectsCommand(verb, words.size() > 2 ? words[2] : "",
+            words.size() > 3 ? float(std::atof(words[3].c_str())) : 0.0f).c_str());
+    } else if (command == "press") { // player 1's buttons held a while (a test's): press Start+A 0.2
+        input::ScriptButtons(words.size() > 1 ? words[1].c_str() : "", words.size() > 2 ? std::atof(words[2].c_str()) : 0.15);
+        Print(LineKind::Output, "  pressed");
     } else if (command == "screenshot") {
         // screenshot [name] [overlay]: `overlay` keeps the port's overlay in the picture (developer tools)
         const bool overlay = words.size() > 2 && _stricmp(words[2].c_str(), "overlay") == 0;
@@ -1197,7 +1361,7 @@ void QueueTypedCommand(const std::string& line)
     g_Queue.push_back({ line, true });
 }
 
-bool CheatsEnabled() { return g_Cheats; }
+bool CheatsEnabled() { return g_Cheats && !net::OnlineSession(); }
 
 namespace {
 
@@ -1214,7 +1378,15 @@ const struct TypedCommand {
     { "clear", true, "  empties the console" },
     { "cls", true, nullptr },
     { "screenshot", true, "[name]   saves the game's picture" },
+    { "connect", true, "<room code>   online: joins that room" },
+    { "disconnect", true, "  online: leaves the room" },
+    { "say", true, "<message>   online: a chat message to the other player" },
     { "quit", true, "  closes the game" },
+    { "cg_draw2d", true, "[<0-1>]   the HUD: 0 hides it, 1 shows it, between the two it is see-through" },
+    { "cg_drawfps", true, "[1|0]   the frames per second" },
+    { "cg_drawdebug", true, "[1|0]   the engine's debug displays: frame rate, memory" },
+    { "cg_drawping", true, "[1|0]   online: the ping in milliseconds" },
+    { "cg_lagometer", true, "[1|0]   online: a graph of how good the connection is" },
     { "god", false, "  you take no damage (again: back to normal)" },
     { "give", false, "<health|force|all>   fills your health, your Force, or both; health <100-1000> sets your maximum" },
     { "notarget", false, "[1|0]   the other characters stop acting" },
@@ -1235,8 +1407,6 @@ const struct TypedCommand {
     { "map_restart", false, "  restarts the mission" },
     { "timescale", false, "[<speed>]   the game's speed: 1 normal, 0.5 half" },
     { "g_spskill", false, "[<0-3>]   the difficulty" },
-    { "cg_draw2d", true, "[<0-1>]   the HUD: 0 hides it, 1 shows it, between the two it is see-through" },
-    { "cg_drawfps", true, "[1|0]   the frame rate, with the engine's debug displays" },
     { "debugdisplays", false, "[1|0]   the engine's debug displays (frame profiler, memory)" },
     { "viewpos", false, "  who you are, where, and your health and Force" },
     { "meminfo", false, "  the memory the game uses" },
@@ -1250,6 +1420,14 @@ const struct TypedCommand {
     { "peek", false, "<hex offset> [count]   research: your character's raw fields" },
     { "team", false, "[spawned] [<hex teams>]   research: teams and AI data" },
     { "findrefs", false, "[spawned]   research: pointers to a character" },
+    { "online", false, "[host | join <code or address> | leave | menu]   online play, and its state" },
+    { "synctest", false, "[<distance> [<every>] | off]   research: netplay's rollback check" },
+    { "nettest", false, "record <name> [<frames>] | compare <name>   research: netplay's determinism check" },
+    { "duelrec", false, "<name> <frames> | off   research: records a duel's state" },
+    { "duelsnap", false, "save | load [full|fields|pos] | test <a> <b> | mode <m>   research: a duel's snapshot" },
+    { "duelplay", false, "<name> <from frame> <frames>   research: plays a recorded duel" },
+    { "objects", false, "[list [class]] | move <class> <up> | destroy <class>   research: the level's objects" },
+    { "press", false, "<buttons> [<seconds>]   research: holds player 1's buttons" },
     // the port's earlier names, still understood
     { "spawn", false, nullptr }, { "despawn", false, nullptr },
     { "characters", false, nullptr }, { "saber", false, nullptr }, { "restart", false, nullptr },
@@ -1266,7 +1444,8 @@ void RunLine(const std::string& line)
         const std::vector<std::string> words = Words(line);
         static const char* const kStandalone[] = { "player", "variants", "meshes", "restart", "autorestart",
             "duelist", "freecam", "saber", "spawn", "peek", "infiniteforce", "memory", "team", "findrefs", "despawn",
-            "characters", "scale", "screenshot", "devmap", "versus", "kill", "clear", "cls", "help", "charmenu" };
+            "characters", "scale", "screenshot", "devmap", "versus", "kill", "synctest", "nettest",
+            "online", "press", "objects", "clear", "cls", "help", "charmenu" };
         const bool standalone = !words.empty() && std::any_of(std::begin(kStandalone), std::end(kStandalone),
             [&](const char* c) { return _stricmp(words[0].c_str(), c) == 0; });
         if (standalone) {
@@ -1372,7 +1551,7 @@ void NumberVariable(const std::vector<std::string>& words, const char* usage, co
 }
 
 // The engine's debug displays, which nothing in the game itself can show, and its frame rate, one of them.
-bool g_ShownForFps = false; // cg_drawfps 1 brought the displays up: cg_drawfps 0 takes them away again
+bool g_ShownForFps = false; // cg_drawdebug 1 brought the displays up: cg_drawdebug 0 takes them away again
 
 void DebugDisplays(const std::vector<std::string>& words)
 {
@@ -1391,7 +1570,7 @@ void DebugDisplays(const std::vector<std::string>& words)
     Print(LineKind::Output, "  debug displays: %d", on ? 1 : 0);
 }
 
-void DrawFps(const std::vector<std::string>& words)
+void DrawDebug(const std::vector<std::string>& words)
 {
     uint8_t* options = Options();
     if (!options) {
@@ -1401,7 +1580,7 @@ void DrawFps(const std::vector<std::string>& words)
     uint8_t& hidden = options[game::kOptionsHideDebugDisplays];
     bool on;
     if (!ReadSwitch(words, options[game::kOptionsFps] != 0 && !hidden, on)) {
-        Print(LineKind::Error, "/cg_drawFPS [1|0]");
+        Print(LineKind::Error, "/cg_drawDebug [1|0]");
         return;
     }
     options[game::kOptionsFps] = on ? 1 : 0;
@@ -1412,7 +1591,34 @@ void DrawFps(const std::vector<std::string>& words)
         hidden = 1;
         g_ShownForFps = false;
     }
-    Print(LineKind::Output, "  frame rate: %d", on ? 1 : 0);
+    Print(LineKind::Output, "  debug displays: %d", on ? 1 : 0);
+}
+
+// An online session starts: the cheats go off, and what they changed in the port goes back (the game's own variables
+// do with the restart into the match).
+void EndCheats()
+{
+    if (g_Cheats.exchange(false))
+        LOG_INFO("Console: cheats off (an online session)");
+    game::SetInfiniteForce(false);
+    game::SetFreeCamera(false);
+    game::SetPlayerClass(nullptr); // (its costume, texture set and mesh with it)
+    game::SetPlayerSaberColor(nullptr);
+    game::ResetDuelists();
+}
+
+// /cg_drawFPS, /cg_drawPing, /cg_lagometer: [Display] and [Online] in settings.ini, kept for the next times.
+void OnlineDisplay(const std::vector<std::string>& words, const char* name, bool Settings::*shown)
+{
+    if (words.size() > 2 || (words.size() == 2 && words[1] != "0" && words[1] != "1")) {
+        Print(LineKind::Error, "/%s [1|0]", name);
+        return;
+    }
+    if (words.size() == 2) {
+        EditSettings().*shown = words[1] == "1";
+        SaveSettings();
+    }
+    Print(LineKind::Output, "  %s %d", name, GetSettings().*shown ? 1 : 0);
 }
 
 // A line typed in the console: echoed, then, when it is a command the player may use now, turned into
@@ -1437,7 +1643,9 @@ void RunTyped(const std::string& typed)
     LOG_INFO("Console (typed): %s", typed.c_str());
 
     if (command == "helpusobi") {
-        if (words.size() == 2 && (words[1] == "1" || words[1] == "0")) {
+        if (words.size() == 2 && words[1] == "1" && net::OnlineSession()) {
+            Print(LineKind::Error, "Cheats cannot be activated.");
+        } else if (words.size() == 2 && (words[1] == "1" || words[1] == "0")) {
             const bool were = g_Cheats;
             g_Cheats = words[1] == "1";
             if (g_Cheats && !were)
@@ -1452,7 +1660,7 @@ void RunTyped(const std::string& typed)
     }
     const bool free = std::any_of(std::begin(kTyped), std::end(kTyped),
         [&](const TypedCommand& c) { return c.free && command == c.name; });
-    if (!free && !g_Cheats) {
+    if (!free && !CheatsEnabled()) {
         // (one answer for everything else, known or not: the game's own commands are cheats too)
         Print(LineKind::Error, "Unable to run this command.");
         return;
@@ -1474,6 +1682,38 @@ void RunTyped(const std::string& typed)
     std::string run = line; // what the port or the game understands
     if (command == "help" || command == "cmdlist") {
         Help(Console());
+        return;
+    } else if (command == "cg_draw2d") {
+        NumberVariable(words, "/cg_draw2D [<0-1>]", "hud", "HUD", 1, false);
+        return;
+    } else if (command == "cg_drawfps") {
+        OnlineDisplay(words, "cg_drawFPS", &Settings::drawFps);
+        return;
+    } else if (command == "cg_drawdebug") {
+        DrawDebug(words);
+        return;
+    } else if (command == "connect" || command == "disconnect") {
+        const bool join = command == "connect";
+        if (join ? words.size() < 2 : words.size() > 1) {
+            Print(LineKind::Error, join ? "/connect <room code>" : "/disconnect");
+            return;
+        }
+        if (const char* why = join ? game::OnlineConnect(Rest(words, 1)) : game::OnlineDisconnect()) {
+            Print(LineKind::Error, "%s", why);
+            return;
+        }
+        Print(LineKind::Output, join ? "  joining the room" : "  left the room");
+        CloseConsole(); // the rest shows in the game
+        return;
+    } else if (command == "say") {
+        if (!ChatSay(Rest(words, 1)))
+            Print(LineKind::Error, words.size() < 2 ? "/say <message>" : "Not sent: no other player is here.");
+        return;
+    } else if (command == "cg_drawping") {
+        OnlineDisplay(words, "cg_drawPing", &Settings::drawPing);
+        return;
+    } else if (command == "cg_lagometer") {
+        OnlineDisplay(words, "cg_lagometer", &Settings::lagometer);
         return;
     } else if (command == "quit") {
         HWND window = GameWindow();
@@ -1585,9 +1825,6 @@ void RunTyped(const std::string& typed)
     } else if (command == "cg_draw2d") {
         NumberVariable(words, "/cg_draw2D [<0-1>]", "hud", "HUD", 1, false);
         return;
-    } else if (command == "cg_drawfps") {
-        DrawFps(words);
-        return;
     } else if (command == "debugdisplays") {
         DebugDisplays(words);
         return;
@@ -1617,6 +1854,11 @@ const std::vector<TypedCommandInfo>& TypedCommands()
 
 void RunQueuedConsoleCommands()
 {
+    static bool wasOnline = false;
+    const bool online = net::OnlineSession();
+    if (online && !wasOnline)
+        EndCheats();
+    wasOnline = online;
     std::vector<Queued> queue;
     {
         std::lock_guard<std::mutex> lock(g_Lock);

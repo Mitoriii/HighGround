@@ -138,7 +138,7 @@ void InstallWeaponSounds()
         LOG_WARN("Weapon sounds: the game's sound calls are not as expected; custom characters keep the game's");
         return;
     }
-    static uint8_t* stub = [] { // once: the port's memory outlives the game's reboots
+    uint8_t* stub = [] { // made again at every start (ResetStubsForBoot)
         uint8_t* s = AllocStub(sizeof kPlaySoundBytes + 5);
         std::memcpy(s, reinterpret_cast<const void*>(uintptr_t(kPlaySound)), sizeof kPlaySoundBytes);
         s[sizeof kPlaySoundBytes] = 0xE9;

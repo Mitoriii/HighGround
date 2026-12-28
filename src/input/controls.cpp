@@ -11,6 +11,7 @@
 
 #include "core/log.h"
 #include "core/window.h"
+#include "debug/chat.h"
 #include "debug/menu.h"
 
 namespace swrots::input {
@@ -65,6 +66,8 @@ Action g_Actions[] = {
     { L"RightStickClick", XB_RIGHT_THUMB, XB_NONE, NoStick, "" },
     // Not a controller input: while held, keyboard movement is a walk instead of a run.
     { L"Walk", 0, XB_NONE, NoStick, "LCtrl" },
+    // Nor this: it opens the online chat's line (debug/chat.h).
+    { L"Chat", 0, XB_NONE, NoStick, "Y" },
 };
 
 // While walking, keyboard movement deflects the left stick this far ([Keyboard] WalkSpeed).
@@ -199,6 +202,8 @@ const char* ActionButton(int index)
     case XB_RIGHT_THUMB: return "Right stick click";
     case XB_LEFT_THUMB | XB_RIGHT_THUMB: return "Left + right stick click";
     }
+    if (wcscmp(a.name, L"Chat") == 0)
+        return "(none)";
     return "Left stick, pushed part of the way"; // Walk
 }
 
@@ -244,6 +249,7 @@ void LoadControls(const std::wstring& path)
                   "; Keys: A-Z, 0-9, F1-F24, Numpad0-9, Space, Enter, Escape, Tab, Backspace, Shift, Ctrl, Alt\n"
                   "; (L/R variants too), Up, Down, Left, Right, Insert, Delete, Home, End, PageUp, PageDown,\n"
                   "; Mouse1-Mouse5. Leave an action empty to unbind it. Controllers keep their normal layout.\n"
+                  "; Chat: opens the chat during online play (a key, not a mouse button).\n"
                   "; Walk: held with the movement keys, walk instead of run.\n"
                   "; [Mouse] RightStick=1: mouse movement moves the right stick (circle it to deflect blaster\n"
                   "; bolts while blocking); Sensitivity scales it.\n\n",
@@ -257,6 +263,13 @@ void LoadControls(const std::wstring& path)
         GetPrivateProfileStringW(L"Keyboard", a.name, L"\x1", value, 256, path.c_str());
         if (!exists || value[0] == 1) {
             std::wstring def(a.defaults, a.defaults + strlen(a.defaults));
+            if (exists && wcscmp(a.name, L"Chat") == 0) { // (a file from before it: a key the player uses stays theirs)
+                const auto used = [](int vk) {
+                    return std::any_of(std::begin(g_Actions), std::end(g_Actions), [vk](const Action& other) {
+                        return std::find(other.keys.begin(), other.keys.end(), vk) != other.keys.end(); });
+                };
+                def = !used('Y') ? L"Y" : !used('T') ? L"T" : L"";
+            }
             WritePrivateProfileStringW(L"Keyboard", a.name, def.c_str(), path.c_str());
             wcsncpy_s(value, def.c_str(), _TRUNCATE);
         }
@@ -335,15 +348,26 @@ static void MouseStick(KeyboardPad& pad, bool active)
         pad.ry = SHORT(g_StickY * 32767.0f);
 }
 
+std::atomic<bool> g_IgnoreHeld = false;
+bool g_Ignored[256] = {}; // held since then
+
+void IgnoreHeldKeys() { g_IgnoreHeld = true; }
+
 KeyboardPad ReadKeyboardPad()
 {
     KeyboardPad pad = {};
-    if (!GameWindowActive() || debug::MenuOpen()) { // the console takes the keyboard
+    if (!GameWindowActive() || debug::MenuOpen() || debug::ChatOpen()) { // the console, the chat take the keyboard
         MouseStick(pad, false);
         return pad;
     }
     const bool mouse = MouseButtonsAreGameInput();
-    auto down = [mouse](int vk) { return (!IsMouseButton(vk) || mouse) && (GetAsyncKeyState(vk) & 0x8000) != 0; };
+    const bool ignoreHeld = g_IgnoreHeld.exchange(false);
+    for (int vk = 1; vk < 256; ++vk)
+        if (ignoreHeld || g_Ignored[vk])
+            g_Ignored[vk] = (GetAsyncKeyState(vk) & 0x8000) != 0;
+    auto down = [mouse](int vk) {
+        return (!IsMouseButton(vk) || mouse) && !g_Ignored[vk & 0xFF] && (GetAsyncKeyState(vk) & 0x8000) != 0;
+    };
     bool walk = false;
     for (const Action& a : g_Actions) {
         if (!std::any_of(a.keys.begin(), a.keys.end(), down))

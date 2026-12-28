@@ -21,8 +21,10 @@ struct Ui {
     ImFont* bold = nullptr;
     ImFont* title = nullptr;
     ImFont* caption = nullptr;
-    int page = 0;         // 0 Play / Install, 1 Settings, 2 Controls, 3 Mods
+    int page = 0;         // 0 Play / Install, 1 Online, 2 Settings, 3 Controls, 4 Mods
     bool play = false;    // start the game and close
+    std::string join;     // with it: the room to join (its code's 15 characters), empty for a plain start
+    std::wstring save;    // and the saved game to join it with (its folder's name), when there are several
     bool closing = false; // the window was asked to close
     bool locked = false;  // an installation is running: no other page until it ends
 };
@@ -72,6 +74,8 @@ void LogBox(const char* id, const std::vector<std::wstring>& lines, const ImVec2
 void PlayPage();
 bool PlayPageBusy();  // an installation or removal is running
 void PlayPageStop();  // asks it to stop (an installation is cancelled; a removal finishes)
+bool PlayPageReady(); // the game is installed, a release the port supports
+void OnlinePage();
 void SettingsPage();
 void ControlsPage();
 void ModsPage();

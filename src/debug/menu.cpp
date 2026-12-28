@@ -12,6 +12,8 @@
 
 #include "backends/imgui_impl_dx9.h"
 #include "backends/imgui_impl_win32.h"
+#include "core/log.h"
+#include "debug/chat.h"
 #include "debug/charmenu.h"
 #include "debug/console.h"
 #include "game/achievements.h"
@@ -20,7 +22,12 @@
 #include "game/borrowedmoves.h"
 #include "game/devmap.h"
 #include "game/session.h"
+#include "debug/gamefont.h"
+#include "debug/onlinehud.h"
+#include "game/game.h"
 #include "imgui.h"
+#include "kernel/kernel.h"
+#include "net/session.h"
 #include "version.h"
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
@@ -336,39 +343,71 @@ void ApplyTheme()
 
 // The console's pixel font is only sharp at whole multiples of its 13 px, rendered at that size
 // (stretching it with FontGlobalScale blurs it): 1x up to about 1440 lines, then 2x, 3x.
+ImFont* g_ChatFont = nullptr;
+int g_ChatHeight = 0; // its pixels: 25.6 at 720 lines
 IDirect3DDevice9* g_MenuDevice = nullptr;
 ImGuiStyle g_BaseStyle;
 HWND g_MenuWindow = nullptr;
 
-void UpdateScale()
+// The picture's size; a minimised window (unattended test runs) has none: the render target's then.
+ImVec2 PictureSize()
 {
     RECT client = {};
     GetClientRect(g_MenuWindow, &client);
-    const float height = float(client.bottom - client.top);
+    ImVec2 size(float(client.right - client.left), float(client.bottom - client.top));
+    IDirect3DSurface9* target = nullptr;
+    if ((size.x <= 0 || size.y <= 0) && g_MenuDevice && SUCCEEDED(g_MenuDevice->GetRenderTarget(0, &target))) {
+        D3DSURFACE_DESC desc;
+        if (SUCCEEDED(target->GetDesc(&desc)))
+            size = ImVec2(float(desc.Width), float(desc.Height));
+        target->Release();
+    }
+    return size;
+}
+
+void UpdateScale()
+{
+    const float height = PictureSize().y;
     const int scale = std::clamp(int(height / 720.0f + 0.25f), 1, 4);
-    if (scale == g_Scale)
+    const int chat = std::clamp(int(height * 25.6f / 720.0f + 0.5f), 14, 160);
+    if (scale == g_Scale && chat == g_ChatHeight)
         return;
+    const bool scaled = scale != g_Scale;
     g_Scale = scale;
+    g_ChatHeight = chat;
     ImGuiIO& io = ImGui::GetIO();
     io.Fonts->Clear();
     ImFontConfig font;
     font.SizePixels = 13.0f * float(scale);
     io.Fonts->AddFontDefault(&font);
+    ImFontConfig line; // the chat's
+    line.SizePixels = float(chat);
+    line.OversampleH = line.OversampleV = 2; // (no whole multiple of 13: its edges are smoothed)
+    g_ChatFont = io.Fonts->AddFontDefault(&line);
     ImGui_ImplDX9_InvalidateDeviceObjects(); // the font texture is rebuilt by the next NewFrame
-    ImGui::GetStyle() = g_BaseStyle;
-    ImGui::GetStyle().ScaleAllSizes(float(scale));
+    if (scaled) {
+        ImGui::GetStyle() = g_BaseStyle;
+        ImGui::GetStyle().ScaleAllSizes(float(scale));
+    }
 }
 
 } // namespace
 
 bool MenuOpen() { return g_ConsoleOpen; }
+void CloseConsole() { g_ConsoleOpen = false; }
 
 bool MenuWindowMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, LRESULT* result)
 {
     // The console: Shift and the key left of 1, whatever the layout prints on it. Open, the key alone closes
     // it (it is not a character to type there), and so does Esc.
-    const bool consoleKey = msg == WM_KEYDOWN && ((lParam >> 16) & 0xFF) == kConsoleScanCode && !(lParam & (1 << 24)) &&
-        (GetKeyState(VK_SHIFT) < 0 || g_ConsoleOpen);
+    // (by its place, or by its meaning in the layout: a remote desktop or a keyboard tool may send no place)
+    const bool thatKey = msg == WM_KEYDOWN && !(lParam & (1 << 24)) && (((lParam >> 16) & 0xFF) == kConsoleScanCode ||
+        (((lParam >> 16) & 0xFF) == 0 && wParam == MapVirtualKeyW(kConsoleScanCode, MAPVK_VSC_TO_VK)));
+    const bool shift = GetKeyState(VK_SHIFT) < 0 || GetAsyncKeyState(VK_SHIFT) < 0;
+    const bool consoleKey = thatKey && (shift || g_ConsoleOpen);
+    if (thatKey && !(lParam & (1 << 30)))
+        LOG_INFO("Console key: Shift %s, the console %s", shift ? "held" : "not held",
+            g_ConsoleOpen ? "closes" : consoleKey ? "opens" : "stays closed");
     if (consoleKey || (msg == WM_KEYDOWN && wParam == VK_ESCAPE && g_ConsoleOpen)) {
         if (!(lParam & (1 << 30))) { // not an auto-repeat
             g_ConsoleOpen = !g_ConsoleOpen;
@@ -416,6 +455,7 @@ void MenuDeviceCreated(IDirect3DDevice9* device, HWND window)
         ImGui_ImplWin32_Init(window);
     }
     ImGui_ImplDX9_Init(device);
+    GameFontDeviceCreated(device);
     g_MenuDevice = device;
     g_MenuWindow = window;
     g_Ready = true;
@@ -423,16 +463,25 @@ void MenuDeviceCreated(IDirect3DDevice9* device, HWND window)
 
 void MenuDeviceReleasing()
 {
+    GameFontDeviceReleasing();
     if (g_Ready)
         ImGui_ImplDX9_Shutdown();
     g_Ready = false;
+}
+
+bool OverlayShown()
+{
+    // online play's notices
+    return g_Ready && OnlineHudWanted();
 }
 
 void RenderMenu()
 {
     if (!g_ConsoleOpen)
         g_ConsoleDrop = 0.0f;
-    if (!g_Ready || !MenuOpen())
+    // With the menu and the console closed, only for the overlay: no window of ImGui's own is made then, so it takes
+    // no input (the window's messages are queued only while one of them is open).
+    if (!g_Ready || (!MenuOpen() && !OverlayShown()))
         return;
     if (g_OpenedSinceLastFrame.exchange(false)) {
         g_JustOpened = true;
@@ -450,26 +499,25 @@ void RenderMenu()
     UpdateScale();
     ImGui_ImplDX9_NewFrame();
     ImGui_ImplWin32_NewFrame();
-    // a minimised window (unattended test runs) has no size: the overlay is sized to the picture instead
     ImGuiIO& io = ImGui::GetIO();
-    IDirect3DSurface9* target = nullptr;
-    if ((io.DisplaySize.x <= 0 || io.DisplaySize.y <= 0) && g_MenuDevice &&
-        SUCCEEDED(g_MenuDevice->GetRenderTarget(0, &target))) {
-        D3DSURFACE_DESC desc;
-        if (SUCCEEDED(target->GetDesc(&desc)))
-            io.DisplaySize = ImVec2(float(desc.Width), float(desc.Height));
-        target->Release();
-    }
+    if (io.DisplaySize.x <= 0 || io.DisplaySize.y <= 0)
+        io.DisplaySize = PictureSize();
     ImGui::NewFrame();
-    BuildConsole();
+    DrawOnlineHud();
+    if (g_ConsoleOpen)
+        BuildConsole();
     g_JustOpened = false;
     ImGui::Render();
     ImGui_ImplDX9_RenderDrawData(ImGui::GetDrawData());
 }
 
+ImFont* ChatFont() { return g_ChatFont ? g_ChatFont : ImGui::GetFont(); }
+float ChatFontHeight() { return float(std::max(g_ChatHeight, 14)); }
+
 void MenuAfterFrame()
 {
     RunQueuedConsoleCommands();
+    ChatFrame();
     CharactersMenuFrame(!MenuOpen());
     game::GameTimeFrame();
     game::CharactersFrame();

@@ -31,7 +31,7 @@ void QueueConsoleCommand(const std::string& line);
 // Queues a line typed in the console (any thread): a command starts with "/", and all but a few need the
 // cheats turned on first (/helpusobi 1).
 void QueueTypedCommand(const std::string& line);
-// Whether /helpusobi 1 was typed since the game started.
+// Whether /helpusobi 1 was typed since the game started; never during an online session (its start turns them off).
 bool CheatsEnabled();
 // What can be typed after the "/", sorted by name: for the console's Tab key and its suggestions.
 struct TypedCommandInfo {

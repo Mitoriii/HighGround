@@ -15,18 +15,21 @@
 #include <cstdlib>
 #include <intrin.h>
 #include <cstring>
+#include <atomic>
 #include <map>
 #include <mutex>
 #include <string>
 #include <vector>
 
 #include "core/log.h"
+#include "core/saves.h"
 #include "core/modroots.h"
 #include "game/game.h"
 #include "game/widescreen.h"
 #include "kernel/exports.h"
 #include "kernel/host_nt.h"
 #include "kernel/kernel.h"
+#include "kernel/sched.h"
 #include "kernel/reboot.h"
 
 namespace swrots::kernel {
@@ -131,12 +134,84 @@ void FileSystemInit(const Paths& paths)
 // Host folder for an Xbox hard disk partition: 1 is the save drive (E:),
 // 3 the utility drive (Z:); the others (the system partition and the other
 // cache partitions) are created under the cache folder if a title uses them.
+static std::wstring g_SessionSaves, g_SessionUtility; // an online match's own (SetSessionDrives)
+
+void SetSessionDrives(const std::wstring& saves, const std::wstring& utility)
+{
+    g_SessionSaves = saves;
+    g_SessionUtility = utility;
+    for (const std::wstring& dir : { saves, utility })
+        if (!dir.empty())
+            CreateDirectoryW(dir.c_str(), nullptr);
+    if (!saves.empty()) {
+        CreateDirectoryW((saves + L"\\TDATA").c_str(), nullptr);
+        CreateDirectoryW((saves + L"\\UDATA").c_str(), nullptr);
+    }
+    LOG_INFO("Drives: the save drive is %ls, the utility drive %ls", (saves.empty() ? g_Saves : saves).c_str(),
+        (utility.empty() ? g_Cache : utility).c_str());
+}
+
+static std::atomic<uint32_t> g_FoldersVersion{ 1 };
+uint32_t SessionFoldersVersion() { return g_FoldersVersion; }
+
+static std::wstring g_DefaultMods, g_DefaultCache; // the PC's own, while a match has its own (SetSessionFolders)
+
+void SetSessionFolders(const std::wstring& mods, const std::wstring& cache)
+{
+    if (g_DefaultMods.empty()) {
+        g_DefaultMods = g_Mods;
+        g_DefaultCache = g_Cache;
+    }
+    g_Mods = mods.empty() ? g_DefaultMods : mods;
+    g_Cache = cache.empty() ? g_DefaultCache : cache;
+    CreateDirectoryW(g_Mods.c_str(), nullptr);
+    CreateDirectoryW(g_Cache.c_str(), nullptr);
+    ++g_FoldersVersion;
+    modroots::Set(g_Mods); // a match reads none of this PC's mods, their own folders included
+    LOG_INFO("Folders: mods %ls, cache %ls", g_Mods.c_str(), g_Cache.c_str());
+}
+
+std::wstring ModsPath() { return g_Mods; }
+std::wstring CachePath() { return g_Cache; }
+
+static std::mutex g_OnlySaveLock;
+static std::wstring g_OnlySave; // the one saved game shown (empty: all)
+
+void ShowOnlySave(const std::wstring& folder)
+{
+    std::lock_guard<std::mutex> lock(g_OnlySaveLock);
+    if (g_OnlySave != folder)
+        LOG_INFO("Saves: %s", folder.empty() ? "all shown" : "the chosen one alone is shown");
+    g_OnlySave = folder;
+}
+
+// A directory entry the game is not shown: another saved game than the chosen one.
+static bool HiddenSave(HANDLE directory, const HostDirectoryInformation& entry)
+{
+    if (!(entry.FileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+        return false;
+    const std::wstring name(entry.FileName, entry.FileNameLength / sizeof(wchar_t));
+    if (!SavedGameFolderName(name))
+        return false;
+    {
+        std::lock_guard<std::mutex> lock(g_OnlySaveLock);
+        if (g_OnlySave.empty() || _wcsicmp(name.c_str(), g_OnlySave.c_str()) == 0)
+            return false;
+    }
+    wchar_t path[1024];
+    const DWORD length = GetFinalPathNameByHandleW(directory, path, DWORD(std::size(path)), 0);
+    return length && length < std::size(path) && wcsstr(path, L"\\UDATA\\");
+}
+
+std::wstring SaveDrivePath() { return g_SessionSaves.empty() ? g_Saves : g_SessionSaves; }
+std::wstring UtilityDrivePath() { return g_SessionUtility.empty() ? g_Cache : g_SessionUtility; }
+
 static std::wstring PartitionRoot(const std::string& number)
 {
     if (number == "1")
-        return g_Saves;
+        return SaveDrivePath();
     if (number == "3")
-        return g_Cache;
+        return UtilityDrivePath();
     std::wstring root = g_Cache + L"\\partition" + Widen(number);
     CreateDirectoryW(root.c_str(), nullptr);
     return root;
@@ -263,7 +338,7 @@ static NTSTATUS TranslateAttributes(const xbox::OBJECT_ATTRIBUTES* xoa, ::OBJECT
     std::wstring& storage, std::string* xboxPathOut = nullptr)
 {
     std::string xpath = FromObjectString(xoa->ObjectName);
-    HANDLE root = xoa->RootDirectory;
+    HANDLE root = ToHostHandle(xoa->RootDirectory);
 
     if (root == reinterpret_cast<HANDLE>(-3)) { // ObDosDevicesDirectory()
         xpath = "\\??\\" + xpath;
@@ -298,6 +373,7 @@ void ResetLinkHandlesForReboot()
 {
     std::lock_guard<std::mutex> lock(g_PseudoLock);
     g_LinkHandles.clear();
+    g_NextPseudo = 0x7F000000; // the same numbers after each start (netplay: the same on every PC)
 }
 
 static bool IsPseudoHandle(HANDLE h)
@@ -448,8 +524,10 @@ NTSTATUS XBAPI NtCreateFile(HANDLE* FileHandle, ACCESS_MASK DesiredAccess, xbox:
     if (!QuietFileLog(xpath))
         LOG_DEBUG("NtCreateFile '%s' disp %lu opts %08lX -> %08lX handle %p", xpath.c_str(), CreateDisposition, CreateOptions,
             status, status >= 0 ? *FileHandle : nullptr);
-    if (status >= 0)
+    if (status >= 0) {
         TrackGameHandle(*FileHandle);
+        *FileHandle = ToGameHandle(*FileHandle);
+    }
     // A movie: the size of its picture, for its place on a wide screen (game/widescreen.h).
     if (status >= 0 && !oa.RootDirectory && xpath.size() > 4 && _stricmp(xpath.c_str() + xpath.size() - 4, ".sfd") == 0)
         game::NoteMovieOpened(storage.c_str());
@@ -463,9 +541,32 @@ NTSTATUS XBAPI NtOpenFile(HANDLE* FileHandle, ACCESS_MASK DesiredAccess, xbox::O
     return NtCreateFile(FileHandle, DesiredAccess, ObjectAttributes, IoStatusBlock, nullptr, 0, ShareAccess, FILE_OPEN, OpenOptions);
 }
 
+// The deterministic scheduler (kernel/sched.h): an asynchronous read or write is finished before it returns (when
+// the PC finishes it is not deterministic), its event set then, and its completion routine run at the thread's
+// next alertable wait, by the scheduler.
+static NTSTATUS FinishIo(NTSTATUS status, xbox::IO_STATUS_BLOCK* IoStatusBlock, xbox::PIO_APC_ROUTINE ApcRoutine,
+    void* ApcContext)
+{
+    if (status == STATUS_PENDING) {
+        auto* iosb = reinterpret_cast<volatile IO_STATUS_BLOCK*>(IoStatusBlock);
+        while (iosb->Status == STATUS_PENDING)
+            SwitchToThread();
+        status = iosb->Status;
+    }
+    if (ApcRoutine && status >= 0)
+        SchedQueueApc(reinterpret_cast<ApcFunction>(ApcRoutine), ApcContext, IoStatusBlock);
+    return status;
+}
+
 NTSTATUS XBAPI NtReadFile(HANDLE FileHandle, HANDLE Event, xbox::PIO_APC_ROUTINE ApcRoutine, void* ApcContext,
     xbox::IO_STATUS_BLOCK* IoStatusBlock, void* Buffer, ULONG Length, LARGE_INTEGER* ByteOffset)
 {
+    FileHandle = ToHostHandle(FileHandle);
+    Event = ToHostHandle(Event);
+    if (SchedHolding())
+        return FinishIo(Check("NtReadFile", FileHandle, ::NtReadFile(FileHandle, Event, nullptr, nullptr,
+            reinterpret_cast<PIO_STATUS_BLOCK>(IoStatusBlock), Buffer, Length, ByteOffset, nullptr)),
+            IoStatusBlock, ApcRoutine, ApcContext);
     return Check("NtReadFile", FileHandle, ::NtReadFile(FileHandle, Event, reinterpret_cast<PIO_APC_ROUTINE>(ApcRoutine),
         ApcContext, reinterpret_cast<PIO_STATUS_BLOCK>(IoStatusBlock), Buffer, Length, ByteOffset, nullptr));
 }
@@ -473,6 +574,12 @@ NTSTATUS XBAPI NtReadFile(HANDLE FileHandle, HANDLE Event, xbox::PIO_APC_ROUTINE
 NTSTATUS XBAPI NtWriteFile(HANDLE FileHandle, HANDLE Event, xbox::PIO_APC_ROUTINE ApcRoutine, void* ApcContext,
     xbox::IO_STATUS_BLOCK* IoStatusBlock, void* Buffer, ULONG Length, LARGE_INTEGER* ByteOffset)
 {
+    FileHandle = ToHostHandle(FileHandle);
+    Event = ToHostHandle(Event);
+    if (SchedHolding())
+        return FinishIo(Check("NtWriteFile", FileHandle, ::NtWriteFile(FileHandle, Event, nullptr, nullptr,
+            reinterpret_cast<PIO_STATUS_BLOCK>(IoStatusBlock), Buffer, Length, ByteOffset, nullptr)),
+            IoStatusBlock, ApcRoutine, ApcContext);
     return Check("NtWriteFile", FileHandle, ::NtWriteFile(FileHandle, Event, reinterpret_cast<PIO_APC_ROUTINE>(ApcRoutine),
         ApcContext, reinterpret_cast<PIO_STATUS_BLOCK>(IoStatusBlock), Buffer, Length, ByteOffset, nullptr));
 }
@@ -480,6 +587,7 @@ NTSTATUS XBAPI NtWriteFile(HANDLE FileHandle, HANDLE Event, xbox::PIO_APC_ROUTIN
 NTSTATUS XBAPI NtQueryInformationFile(HANDLE FileHandle, xbox::IO_STATUS_BLOCK* IoStatusBlock, void* FileInformation,
     ULONG Length, ULONG FileInformationClass)
 {
+    FileHandle = ToHostHandle(FileHandle);
     switch (FileInformationClass) {
     case xbox::XFileBasicInformation:
     case xbox::XFileStandardInformation:
@@ -500,6 +608,7 @@ NTSTATUS XBAPI NtQueryInformationFile(HANDLE FileHandle, xbox::IO_STATUS_BLOCK* 
 NTSTATUS XBAPI NtSetInformationFile(HANDLE FileHandle, xbox::IO_STATUS_BLOCK* IoStatusBlock, void* FileInformation,
     ULONG Length, ULONG FileInformationClass)
 {
+    FileHandle = ToHostHandle(FileHandle);
     if (FileInformationClass == xbox::XFileRenameInformation) {
         // Xbox: { BOOLEAN ReplaceIfExists; HANDLE RootDirectory; OBJECT_STRING FileName; }
         struct XRename {
@@ -533,6 +642,7 @@ NTSTATUS XBAPI NtSetInformationFile(HANDLE FileHandle, xbox::IO_STATUS_BLOCK* Io
 NTSTATUS XBAPI NtQueryVolumeInformationFile(HANDLE FileHandle, xbox::IO_STATUS_BLOCK* IoStatusBlock, void* FsInformation,
     ULONG Length, ULONG FsInformationClass)
 {
+    FileHandle = ToHostHandle(FileHandle);
     NTSTATUS status = ::NtQueryVolumeInformationFile(FileHandle, reinterpret_cast<PIO_STATUS_BLOCK>(IoStatusBlock),
         FsInformation, Length, FsInformationClass);
     if (status >= 0 && FsInformationClass == 3 /*FileFsSizeInformation*/) {
@@ -672,6 +782,8 @@ NTSTATUS XBAPI NtQueryDirectoryFile(HANDLE FileHandle, HANDLE Event, xbox::PIO_A
     xbox::IO_STATUS_BLOCK* IoStatusBlock, void* FileInformation, ULONG Length, ULONG FileInformationClass,
     xbox::OBJECT_STRING* FileMask, BOOLEAN RestartScan)
 {
+    FileHandle = ToHostHandle(FileHandle);
+    Event = ToHostHandle(Event);
     if (ApcRoutine)
         LOG_WARN("NtQueryDirectoryFile: APC completion not supported");
     if (FileInformationClass != xbox::XFileDirectoryInformation) {
@@ -686,6 +798,9 @@ NTSTATUS XBAPI NtQueryDirectoryFile(HANDLE FileHandle, HANDLE Event, xbox::PIO_A
     IO_STATUS_BLOCK iosb = {};
     NTSTATUS status = ::NtQueryDirectoryFile(FileHandle, nullptr, nullptr, nullptr, &iosb, hostBuf, sizeof(hostBuf),
         1 /*FileDirectoryInformation*/, TRUE, mask.empty() ? nullptr : &umask, RestartScan);
+    while (status >= 0 && HiddenSave(FileHandle, *reinterpret_cast<const HostDirectoryInformation*>(hostBuf)))
+        status = ::NtQueryDirectoryFile(FileHandle, nullptr, nullptr, nullptr, &iosb, hostBuf, sizeof(hostBuf), 1, TRUE,
+            nullptr, FALSE); // (the mask stays the first call's)
     // A file only in mods\ or cache\disc\ (not on the disc): a lookup by exact name finds it there,
     // and a listing reports it after the disc's entries.
     auto addEntry = [&](const std::wstring& name) {
@@ -760,6 +875,7 @@ NTSTATUS XBAPI NtQueryDirectoryFile(HANDLE FileHandle, HANDLE Event, xbox::PIO_A
 
 NTSTATUS XBAPI NtFlushBuffersFile(HANDLE FileHandle, xbox::IO_STATUS_BLOCK* IoStatusBlock)
 {
+    FileHandle = ToHostHandle(FileHandle);
     return Check("NtFlushBuffersFile", FileHandle, ::NtFlushBuffersFile(FileHandle, reinterpret_cast<PIO_STATUS_BLOCK>(IoStatusBlock)));
 }
 
@@ -788,6 +904,7 @@ NTSTATUS XBAPI NtClose(HANDLE Handle)
         if (g_LinkHandles.erase(uintptr_t(Handle)))
             return xbox::X_STATUS_SUCCESS;
     }
+    Handle = ForgetGameHandle(Handle); // the host's (netplay's numbering: the number is free again)
     UntrackGameHandle(Handle);
     return Check("NtClose", Handle, ::NtClose(Handle));
 }

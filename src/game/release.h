@@ -25,6 +25,7 @@ enum class Release : uint8_t {
     Europe,       // PAL (English, Spanish, Italian), MD5 a48f65aa84a9848030b8644e1fd35b89
     Germany,      // PAL, MD5 b1dc4943303fcd521b236dad01e432c1
 };
+constexpr Release kLastRelease = Release::Germany;
 
 // The release with this default.xbe MD5, or false if the port does not support it.
 bool FindRelease(const std::string& md5, Release* release);

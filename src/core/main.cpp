@@ -16,6 +16,7 @@
 #include "core/install.h"
 #include "launcher/launcher.h"
 #include "core/log.h"
+#include "core/patch.h"
 #include "core/settings.h"
 #include "core/window.h"
 #include "core/xbe.h"
@@ -36,6 +37,7 @@
 #include "game/fixes.h"
 #include "game/freecam.h"
 #include "game/frontend.h"
+#include "game/onlinemenu.h"
 #include "game/menus.h"
 #include "game/controllerscreen.h"
 #include "game/prompts.h"
@@ -53,6 +55,11 @@
 #include "kernel/kernel.h"
 #include "kernel/mm.h"
 #include "kernel/reboot.h"
+#include "kernel/sched.h"
+#include "net/duelstate.h"
+#include "net/props.h"
+#include "net/rollback.h"
+#include "net/session.h"
 #include "xapi/xapi.h"
 #include "version.h"
 
@@ -177,7 +184,12 @@ static BootConfig g_Boot;
 // On the first boot and after each in-process reboot (kernel/reboot.cpp).
 static void StartGame(const void* launchData)
 {
+    ResetStubsForBoot(); // the same stubs at the same places at every start (netplay)
     kernel::BootInit(launchData);
+    if (kernel::SchedActive()) { // a netplay match's start: the sound model from the start too
+        audio::SetDeterministic(true);
+        kernel::SetSchedTurnHook(&audio::OnFrame); // its streams move on with the fixed clock, at every turn
+    }
     kernel::InstallThunks(g_Xbe.KernelThunkAddress());
     kernel::InstallFsPatches();
     xapi::InstallHooks();
@@ -185,7 +197,8 @@ static void StartGame(const void* launchData)
     game::InstallDevOptions(g_Boot.debugDisplays);
     game::InstallGameFixes();
     game::InstallClassSetup();
-    game::InstallCustomCharacters(g_Boot.paths.mods, g_Boot.paths.gameData, g_Boot.paths.cache);
+    const std::wstring mods = kernel::ModsPath(), cache = kernel::CachePath(); // an online match's own
+    game::InstallCustomCharacters(mods, g_Boot.paths.gameData, cache);
     game::InstallBorrowedMoves();
     game::InstallWeaponSounds();
     game::InstallVersus();
@@ -193,17 +206,25 @@ static void StartGame(const void* launchData)
     game::InstallAnimationAliases();
     game::InstallCharacters();
     game::InstallMenus();
-    game::InstallPrompts(g_Boot.paths.cache);
-    game::InstallControllerScreen();
-    game::InstallCustomMaps(g_Boot.paths.mods);
-    game::InstallDevMap(g_Boot.paths.gameData, g_Boot.paths.mods);
+    // The button prompts and the Controller screen load their own pictures through the game (its allocations and file
+    // reads): not in a netplay match, where the game must run the same on both PCs (one may play with the keyboard, the
+    // other not).
+    if (!kernel::SchedActive()) {
+        game::InstallPrompts(cache);
+        game::InstallControllerScreen();
+    }
+    game::InstallCustomMaps(mods);
+    game::InstallDevMap(g_Boot.paths.gameData, mods);
     game::InstallFrontEnd();
     game::InstallQuitMenu();
     game::InstallSkipMovie();
     game::InstallCharactersScreen();
     game::InstallPauseMenu(&debug::CharactersMenuOffered);
     game::InstallAchievements(g_Boot.paths.saves);
-    game::InstallResourceHooks(g_Boot.paths.gameData, g_Boot.paths.mods, g_Boot.paths.cache, g_Boot.dumpDir,
+    game::InstallOnlineMenu();
+    net::InstallSequenceHold();
+    net::InstallProps();
+    game::InstallResourceHooks(g_Boot.paths.gameData, mods, cache, g_Boot.dumpDir,
         g_Boot.logResources);
     game::ForgetStaleBindings(g_Boot.paths.cache);
     game::InstallFreeCamera();
@@ -227,6 +248,8 @@ static void StartGame(const void* launchData)
 // In-process reboot, once the old instance's threads are gone.
 static void ResetRuntime()
 {
+    net::ResetRollbackForReboot();
+    net::OnlineReboot();
     audio::ResetForReboot();
     d3d::ResetForReboot();
     input::ResetPortsForReboot();
@@ -247,6 +270,10 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
     std::wstring exeDir = ExeDirectory();
     // The disc image to install from: `--install <image>` or `--install=<image>`.
     std::wstring installImage;
+    // The online room to join once the game is up: `--join <code>` or `--join=<code>` (the launcher's Online page).
+    std::wstring joinCode;
+    // The saved game to join it with: `--save=<its folder's name>` (the launcher asks when there are several).
+    std::wstring joinSave;
     bool prepare = false, play = false;
     {
         int argc = 0;
@@ -260,6 +287,12 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
                 prepare = true;
             else if (wcscmp(argv[i], L"--play") == 0)
                 play = true;
+            else if (wcscmp(argv[i], L"--join") == 0 && i + 1 < argc)
+                joinCode = argv[++i];
+            else if (wcsncmp(argv[i], L"--join=", 7) == 0)
+                joinCode = argv[i] + 7;
+            else if (wcsncmp(argv[i], L"--save=", 7) == 0)
+                joinSave = argv[i] + 7;
         }
         LocalFree(argv);
     }
@@ -287,17 +320,23 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
     // itself. Without the game's files, --play has nothing to start: the launcher installs them. The game
     // then runs in a process of its own, so the launcher leaves nothing in its address space; the
     // launcher keeps its own log, so the game's last two (a crash report) are untouched.
-    if (!relaunch && (!play || !GameInstalled(gameData))) {
+    if (!relaunch && ((!play && joinCode.empty()) || !GameInstalled(gameData))) {
         LogInit((logDir + L"\\launcher.log").c_str(), console);
         LOG_INFO("HighGround %s launcher", SWROTS_VERSION);
         LoadSettings(ini);
         input::LoadControls(exeDir + L"\\controls.ini");
-        if (!RunLauncher(exeDir, installImage))
+        std::string join;
+        std::wstring save;
+        if (!RunLauncher(exeDir, installImage, join, save))
             ExitProcess(0);
         LogFlush();
         wchar_t exe[MAX_PATH];
         GetModuleFileNameW(nullptr, exe, MAX_PATH);
         std::wstring command = L"\"" + std::wstring(exe) + L"\" --play";
+        if (!join.empty()) // (15 letters and digits: nothing to quote)
+            command += L" --join=" + std::wstring(join.begin(), join.end());
+        if (!join.empty() && !save.empty()) // (12 hexadecimal digits)
+            command += L" --save=" + save;
         STARTUPINFOW si = { sizeof(si) };
         PROCESS_INFORMATION pi;
         if (!CreateProcessW(exe, command.data(), nullptr, nullptr, FALSE, 0, nullptr, exeDir.c_str(), &si, &pi))
@@ -311,13 +350,40 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
     // One log per session: a new session keeps the last one as swrots.previous.log (so a
     // crash report survives starting the game again); a fallback restart (--relaunch)
     // continues it.
-    const std::wstring logPath = logDir + L"\\swrots.log";
+    // Test switch SWROTS_INSTANCE=<name>: a second copy of the game running from the same folder (online tests on one
+    // PC) has its own log (swrots.<name>.log) and cache folder (cache.<name>).
+    // A copy started while another runs from the same folder (two copies on one PC, e.g. trying online play alone)
+    // takes the next free name itself ("2", "3"...): two copies sharing the log, cache and online play's folder
+    // break each other (one's match start deletes the other's match folder).
+    wchar_t instance[64] = {};
+    GetEnvironmentVariableW(L"SWROTS_INSTANCE", instance, 64);
+    {
+        std::wstring key = exeDir;
+        for (wchar_t& c : key)
+            c = c == L'\\' || c == L':' ? L'_' : wchar_t(towlower(c));
+        for (int n = 1; n <= 8; ++n) {
+            const std::wstring name = instance[0] ? std::wstring(instance) : (n == 1 ? std::wstring() : std::to_wstring(n));
+            HANDLE mutex = CreateMutexW(nullptr, TRUE, (L"Local\\HighGround-" + key + L"-" + name).c_str());
+            const bool taken = mutex && GetLastError() == ERROR_ALREADY_EXISTS;
+            if (!taken || instance[0]) { // kept for the process's life
+                if (!instance[0] && !name.empty()) {
+                    wcsncpy_s(instance, name.c_str(), _TRUNCATE);
+                    SetEnvironmentVariableW(L"SWROTS_INSTANCE", instance); // for the rest (online play's folders)
+                }
+                break;
+            }
+            CloseHandle(mutex);
+        }
+    }
+    const std::wstring suffix = instance[0] ? std::wstring(L".") + instance : std::wstring();
+    const std::wstring logPath = logDir + L"\\swrots" + suffix + L".log";
     if (!relaunch)
-        MoveFileExW(logPath.c_str(), (logDir + L"\\swrots.previous.log").c_str(), MOVEFILE_REPLACE_EXISTING);
+        MoveFileExW(logPath.c_str(), (logDir + L"\\swrots" + suffix + L".previous.log").c_str(), MOVEFILE_REPLACE_EXISTING);
     LogInit(logPath.c_str(), console, relaunch);
     if (relaunch)
         LOG_INFO("---- The game was restarted to reboot (fallback) ----");
     LOG_INFO("Star Wars: Episode III - Revenge of the Sith (PC) starting, HighGround %s", SWROTS_VERSION);
+    LOG_INFO("core.dll at %p", static_cast<void*>(GetModuleHandleW(L"core.dll"))); // fixed for netplay: 60000000
     LogSystem();
     LoadSettings(ini);
 
@@ -331,7 +397,7 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
         paths.saves = testSaves;
         CreateDirectoryW(testSaves, nullptr);
     }
-    paths.cache = exeDir + L"\\cache";
+    paths.cache = exeDir + L"\\cache" + suffix;
     paths.mods = exeDir + L"\\mods";
     paths.logs = logDir;
     LOG_INFO("Game data: %ls", paths.gameData.c_str());
@@ -416,6 +482,10 @@ static void Run(void* reserveBase, unsigned reserveSize, void* contiguousBase, u
     const Settings& settings = GetSettings();
     CreateMainWindow(g_Xbe);
     CreateGameWindow(settings.fullscreen);
+    if (!joinCode.empty() && !relaunch) {
+        game::OnlineJoinAtStart(joinCode, joinSave);
+        kernel::SkipFirstMovies();
+    }
     StartGame(nullptr);
 
     // Development aid: SWROTS_WATCHDOG=<seconds> dumps every game thread after

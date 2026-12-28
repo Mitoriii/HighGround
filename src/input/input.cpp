@@ -26,6 +26,7 @@
 #include "game/release.h"
 #include "input/controls.h"
 #include "input/playstation.h"
+#include "kernel/reboot.h"
 #include "game/game.h"
 #include "xapi/xapi.h"
 
@@ -119,6 +120,10 @@ static std::vector<Source> Sources()
     return sources;
 }
 
+// An online match (SetOnlinePorts): ports 0 and 1 are connected on both PCs whatever their devices, and everything on
+// this PC plays its player (sampled as port 0).
+static std::atomic<bool> g_OnlinePorts = false;
+
 // Test switch SWROTS_TEST_PAD2=<seconds>[:run]: a scripted controller on port 1 (player 2), from that many
 // seconds on: its stick circles and it attacks, or with ":run" it runs straight ahead; with ":shoot" its
 // attacks are heavy attacks (Y); with ":still" it stands and presses a
@@ -177,6 +182,8 @@ static bool TestPad2()
 // Connected-port mask: port 0 always, others by host controller presence.
 static ULONG ConnectedMask()
 {
+    if (g_OnlinePorts)
+        return 3;
     ULONG mask = TestPad2() ? 3 : 1;
     const size_t count = Sources().size();
     for (DWORD i = 1; i < 4; ++i)
@@ -344,10 +351,21 @@ static void ReadKeyboard(XGamepad& g)
 // For unattended tests: SWROTS_TEST_INPUT=<seconds> plays player 1 like a busy player from that many
 // seconds after the first input read on: the left stick turning round, and A, B, X, Y, the triggers
 // and the white and black buttons pressed in turn (never Start or Back); "<seconds>:run" only holds
-// the stick forward. The variable clears itself,
+// the stick forward; "<seconds>:level" plays only in an online level, that long after it began (NoteTestLevel: not in
+// the menus before and after it). The variable clears itself,
 // so a relaunched process does not inherit it.
 static double g_TestInputFrom = -1.0;
 static bool g_TestInputRun = false; // "<seconds>:run": the stick held forward, no buttons
+static bool g_TestInputLevel = false; // "<seconds>:level"
+static std::atomic<ULONGLONG> g_TestLevelFrom = 0, g_TestLevelLast = 0;
+
+void NoteTestLevel()
+{
+    const ULONGLONG now = GetTickCount64();
+    if (now - g_TestLevelLast > 3000) // (a new level: its loading takes longer)
+        g_TestLevelFrom = now;
+    g_TestLevelLast = now;
+}
 
 static void ReadTestInput(XGamepad& g)
 {
@@ -359,6 +377,7 @@ static void ReadTestInput(XGamepad& g)
         if (GetEnvironmentVariableA("SWROTS_TEST_INPUT", value, sizeof(value))) {
             g_TestInputFrom = atof(value);
             g_TestInputRun = std::strstr(value, ":run") != nullptr;
+            g_TestInputLevel = std::strstr(value, ":level") != nullptr;
             SetEnvironmentVariableA("SWROTS_TEST_INPUT", nullptr);
             LOG_INFO("Input: scripted player 1 from %.1f s", g_TestInputFrom);
         }
@@ -366,7 +385,10 @@ static void ReadTestInput(XGamepad& g)
     }
     if (g_TestInputFrom < 0)
         return;
-    const double t = double(GetTickCount64() - start) / 1000.0 - g_TestInputFrom;
+    const ULONGLONG clock = GetTickCount64();
+    if (g_TestInputLevel && (!g_TestLevelLast || clock - g_TestLevelLast > 500))
+        return;
+    const double t = double(clock - (g_TestInputLevel ? g_TestLevelFrom.load() : start)) / 1000.0 - g_TestInputFrom;
     if (t < 0)
         return;
     if (g_TestInputRun) {
@@ -718,13 +740,18 @@ static void __stdcall XbInputClose(HANDLE device)
         static_cast<Port*>(device)->open = false;
 }
 
-static DWORD __stdcall XbInputGetState(HANDLE device, XInputState* state)
+static std::atomic<PadSource> g_PadSource{ nullptr };
+
+void SetPadSource(PadSource source) { g_PadSource = source; }
+
+void SetOnlinePorts(bool on)
 {
-    auto* port = static_cast<Port*>(device);
-    if (!port || !port->open)
-        return ERROR_DEVICE_NOT_CONNECTED;
-    DWORD index = DWORD(port - g_Ports);
-    XGamepad g = {};
+    g_OnlinePorts = on;
+}
+
+// What port `index`'s player holds now (the keyboard and mouse, controllers, the test inputs).
+static void ReadPortLive(DWORD index, XGamepad& g)
+{
     if (index != 0 || !g_HoldPlayer) { // the free camera has player 1's input
         if (!RunningInBackground()) { // an unattended test: a pad in someone's hands on this PC is not its input
             ReadHostPad(index, g);
@@ -769,6 +796,36 @@ static DWORD __stdcall XbInputGetState(HANDLE device, XInputState* state)
             }
         }
     }
+}
+
+static_assert(sizeof(XGamepad) == sizeof(GamePad), "GamePad is XGamepad");
+
+void ReadLivePad(int port, GamePad& pad)
+{
+    XGamepad g = {};
+    if (port >= 0 && port < int(std::size(g_Ports)))
+        ReadPortLive(DWORD(port), g);
+    std::memcpy(&pad, &g, sizeof(pad));
+}
+
+static DWORD __stdcall XbInputGetState(HANDLE device, XInputState* state)
+{
+    auto* port = static_cast<Port*>(device);
+    if (!port || !port->open)
+        return ERROR_DEVICE_NOT_CONNECTED;
+    const DWORD index = DWORD(port - g_Ports);
+    if (const PadSource source = g_PadSource) { // netplay: the frame's input, the same however often it is read
+        GamePad pad;
+        uint32_t packet = 0;
+        if (source(int(index), pad, packet)) {
+            std::memcpy(&port->last, &pad, sizeof(pad));
+            state->dwPacketNumber = packet;
+            std::memcpy(&state->Gamepad, &pad, sizeof(pad));
+            return ERROR_SUCCESS;
+        }
+    }
+    XGamepad g = {};
+    ReadPortLive(index, g);
     if (std::memcmp(&g, &port->last, sizeof(g)) != 0) {
         port->last = g;
         ++port->packet;
@@ -797,7 +854,7 @@ static DWORD __stdcall XbInputSetState(HANDLE device, XFeedback* feedback)
     // Rumble completes asynchronously on the Xbox; here it is done at once.
     feedback->Header.dwStatus = ERROR_SUCCESS;
     if (feedback->Header.hEvent)
-        SetEvent(feedback->Header.hEvent);
+        SetEvent(kernel::ToHostHandle(feedback->Header.hEvent));
     return ERROR_IO_PENDING;
 }
 

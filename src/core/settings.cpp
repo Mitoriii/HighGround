@@ -112,6 +112,9 @@ void LoadSettings(const std::wstring& path)
         s.buttonPrompts = _wcsicmp(prompts, L"Keyboard") == 0 ? 1 : _wcsicmp(prompts, L"Controller") == 0 ? 0 :
                           _wcsicmp(prompts, L"PlayStation") == 0 ? 2 : _wcsicmp(prompts, L"Xbox") == 0 ? 3 : -1;
     }
+    s.drawFps = ReadInt(L"Display", L"DrawFps", d.drawFps, 0, 1) != 0;
+    s.drawPing = ReadInt(L"Online", L"DrawPing", d.drawPing, 0, 1) != 0;
+    s.lagometer = ReadInt(L"Online", L"Lagometer", d.lagometer, 0, 1) != 0;
     SaveSettings(); // writes defaults for missing keys, normalizes values
     static const char* const kShapes[] = { "4:3", "16:9 (anamorphic)", "true widescreen" };
     LOG_INFO("Settings: %dx%d%s%s%s, resolution scale %d%s, %s, %dx anisotropic, bloom %s, %d fps, language %s", s.width,
@@ -152,12 +155,19 @@ float PictureAspect()
 }
 
 bool TrueWidescreen() { return g_Settings.widescreen == 2 && PictureAspect() > 4.0f / 3.0f + 0.01f; }
+static const Settings* g_OwnGameplay = nullptr;
+
+void SetOwnGameplaySettings(const Settings* own) { g_OwnGameplay = own; }
 
 void SaveSettings()
 {
     if (g_Path.empty())
         return;
-    const Settings& s = g_Settings;
+    Settings s = g_Settings;
+    if (const Settings* own = g_OwnGameplay) { // an online match's: the host's gameplay settings are not this PC's
+        s.fpsLimit = own->fpsLimit;
+        s.widescreen = own->widescreen;
+    }
     WriteInt(L"Display", L"Width", s.width);
     WriteInt(L"Display", L"Height", s.height);
     WriteInt(L"Display", L"Fullscreen", s.fullscreen);
@@ -173,6 +183,9 @@ void SaveSettings()
     WriteInt(L"Audio", L"Surround", s.surround);
     WriteInt(L"Game", L"FpsLimit", s.fpsLimit);
     WriteText(L"Game", L"Language", s.language);
+    WriteInt(L"Display", L"DrawFps", s.drawFps);
+    WriteInt(L"Online", L"DrawPing", s.drawPing);
+    WriteInt(L"Online", L"Lagometer", s.lagometer);
     WritePrivateProfileStringW(L"Controls", L"ButtonPrompts",
         s.buttonPrompts == 1 ? L"Keyboard" : s.buttonPrompts == 0 ? L"Controller" : s.buttonPrompts == 2 ? L"PlayStation" :
         s.buttonPrompts == 3 ? L"Xbox" : L"Auto", g_Path.c_str());
