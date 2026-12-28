@@ -32,6 +32,13 @@ Always available:
 | `/cg_drawDebug [1\|0]` | the engine's own debug displays with its frame rate counter: frame profiler, memory; alone, turns them on or off |
 | `/cg_drawPing [1\|0]` | online: the ping in milliseconds, in the top right corner; alone, shows the setting. Kept in `settings.ini` |
 | `/cg_lagometer [1\|0]` | online: a graph of how good the connection is, in the top right corner, while a duel or a mission is played (see below); alone, shows the setting. Kept in `settings.ini` |
+| `/cg_drawTimer [1\|0]` | the mission's time in the top right corner, online or not: it stands still while the game is paused, cutscenes count, and it starts again from 0 when the mission restarts; alone, shows the setting. Kept in `settings.ini` |
+| `/cg_fov [<50-120>]` | how wide the view is: 80, Jedi Outcast's usual value, is the game's own, more shows more (see below); alone, shows the value |
+| `/cg_thirdPersonRange [<40-200>]` | how far the camera stands from you: 80 is the game's own, 160 twice as far (see below); alone, shows the value |
+| `/bind <key> [<command>]`, `/unbind <key\|all>`, `/bindlist` | a key that runs a command, e.g. `/bind F6 say Well played!` (see below) |
+| `/exec <file>` | runs the commands of `<file>.cfg` (see below) |
+| `/condump [<file>]` | saves the console's text to `logs\<file>.txt` (`condump.txt` without a name), to join to a bug report |
+| `/reconnect` | online: joins the last room again, without its code (Jedi Outcast's `reconnect`); as `/connect`, from the menus only, and only while the room is still open. HighGround forgets the room when it is closed |
 | `/connect <room code>` | online: joins the room with that code, as Join Game does (Jedi Outcast's `connect`). Ctrl+V pastes the code. From the menus only: in a mission or a duel it asks to go back to the main menu first |
 | `/disconnect` | online: leaves the room or the match, as Leave Room does (Jedi Outcast's `disconnect`) |
 | `/say <message>` | online: a chat message to the other player, as with the Chat key (see [controls](controls.md#online-chat)) |
@@ -43,6 +50,29 @@ They leave achievements ranked.
 
 The lagometer has a column per frame, the newest at the right. The upper part is how late the other PC's frames come, the
 lower part the ping. Green is good, yellow is slow, and a red column means frames were lost.
+
+**The view.** `/cg_fov` and `/cg_thirdPersonRange` change a share of what the game asks for, so its zooms and the cameras
+it has for each place keep their look. They act in missions and duels, not in cutscenes, in the menus nor online, and last
+until HighGround is closed; `autoexec.cfg` (below) sets them at every start. The camera does not know the walls: far back in
+a narrow place, it can go through them. With a wide view, parts of a level the game does not draw can show, black.
+
+**Keys.** `/bind <key> <command>` makes a key run a command, with or without its slash: `/bind F6 say Well played!`. Several
+commands are separated by `;` (`/bind F7 timescale 0.3; cg_draw2D 0`), except after `say`, whose message goes to the end of the
+line. Keys are named as in [`controls.ini`](controls.md#keyboard-and-mouse), where the binds are kept, under `[Binds]`; Shift,
+Ctrl, Alt and the mouse buttons cannot be used. A key the game uses does both, and the console says so. A bound key does
+nothing while the console or the chat is open, and a cheat still needs the cheats.
+
+**Files of commands.** `/exec <file>` runs the commands of `<file>.cfg`, a text file next to `swrots.exe`: one command a line,
+with or without its slash, `//` at the start of a line for a comment. `autoexec.cfg` is run by itself, once, each time HighGround starts:
+
+```
+// my settings
+cg_fov 95
+cg_drawTimer 1
+```
+
+What belongs to the running level (`/timescale`, `/cg_draw2D`, `/god`...) goes back to normal when a level starts, whether it
+was typed or came from a file.
 
 Cheats are not available online: hosting or joining a room turns them off, puts back what they changed, and
 `/helpusobi 1` answers "Cheats cannot be activated." until the session is over. The pause menu has no Characters entry then
@@ -70,7 +100,9 @@ With the cheats on. The first column is what Jedi Outcast calls it, where it has
 | `/debugdisplays [1\|0]` | | the engine's debug displays: frame profiler and memory; alone, turns them on or off |
 | `/viewpos` | `viewpos` | your class and costume, position and facing, health and Force |
 | `/meminfo` | `meminfo` | the Xbox memory the game uses (of the 128 MiB the port gives it), other memory it allocated, and the characters spawned in this level |
-| `/devmap [<map>]`, `/map <map>` | `devmap`, `map` | the game restarts into the developer map: an empty, lit, flat floor under the sky with nothing on it but you; with a map's name, a [custom map](modding/custom-maps.md) on it |
+| `/devmap [<map>]`, `/map <custom map>` | `devmap`, `map` | the game restarts into the developer map: an empty, lit, flat floor under the sky with nothing on it but you; with a map's name, a [custom map](modding/custom-maps.md) on it |
+| `/map <mission or arena>`, `/dir maps` | `map`, `dir maps` | starts one of the game's missions or Versus arenas; `/dir maps` lists them. The start of a name is enough when only one has it (`/map m05`). It starts without your saved game: nothing you do there is saved, and the menus ask for your saved game again afterwards. An arena is a duel, Anakin against the computer's Obi-Wan (`/versus` picks other fighters, on the developer map or a custom one) |
+| `/thereisnospoon` | `thereisnospoon` | slow motion for four seconds, then the speed it was |
 | `/map_restart` | `map_restart` | restarts the running mission (as the pause menu's Restart Mission does) |
 | `/cvarlist [text]` | `cvarlist` | lists every variable (name, type, current value), or those whose name contains `text` |
 | `/set <variable> <value>`, `/get <variable>`, `/toggle <variable>` | `set` | changes, shows or flips one of the game's variables, e.g. `/set hud 0` |

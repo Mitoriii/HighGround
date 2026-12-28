@@ -68,6 +68,8 @@ Notes:
     was placed (`widescreen: x ... at the left edge`).
 - `DrawFps` (`[Display]`): 1 shows the frames per second in the top right corner, 0 (the default) hides them; also
   `/cg_drawFPS` in the console.
+- `DrawTimer` (`[Display]`): 1 shows the mission's time in the same corner, 0 (the default) hides it; also
+  `/cg_drawTimer` in the console.
 - `Bloom`: many levels add a blurred copy of the scene (about 35%) for a soft glow around bright
   areas, as on the Xbox. Set it to 0 for a sharper, flatter image. Lightsaber glows are part of the
   blades and are unaffected.

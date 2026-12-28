@@ -8,6 +8,19 @@ What changed in each release of HighGround, newest first. Downloads are on the
 - **Join a room from a web link:** a link such as `highground://join/<room code>` opens the launcher, which asks before it
   takes you into the room. Start the launcher once with the game installed, so that Windows knows these links.
 
+### Console
+
+Commands of Jedi Outcast and Jedi Academy ([the console's page](https://github.com/Mitoriii/HighGround/blob/main/docs/debug-menu.md#console)
+has them all):
+
+- **`/bind` makes a key run a command,** for example `/bind F6 say Well played!`; `/unbind` and `/bindlist` go with it.
+- **`/exec` runs a file of commands,** and `autoexec.cfg`, next to `swrots.exe`, is run each time the game starts.
+- **`/cg_fov` widens the view and `/cg_thirdPersonRange` moves the camera back.** 80 is the game's own for both.
+- **`/cg_drawTimer 1` shows the mission's time,** without the pauses.
+- **`/reconnect` joins the last online room again,** and `/condump` saves the console's text to a file.
+- **With the cheats, `/map` starts any mission or arena** (`/dir maps` lists them), and `/thereisnospoon` slows time down for a
+  few seconds.
+
 ## [0.4.0] - 2026-12-28
 
 Play online with a friend, the German version of the game, surround sound, story movies you can skip, the

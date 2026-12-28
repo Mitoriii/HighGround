@@ -14,6 +14,7 @@
 #include "core/icon.h"
 #include "core/log.h"
 #include "core/settings.h"
+#include "debug/binds.h"
 #include "debug/chat.h"
 #include "debug/menu.h"
 #include "game/release.h"
@@ -210,6 +211,7 @@ LRESULT CALLBACK GameProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
             CaptureMouse(hwnd, false);
         return menuResult;
     }
+    debug::BindWindowMessage(msg, wParam, lParam);
     switch (msg) {
     case WM_SETFOCUS:
         g_IgnoreHeldButtons = true;

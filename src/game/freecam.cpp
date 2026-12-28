@@ -15,8 +15,10 @@
 
 #include "core/log.h"
 #include "core/patch.h"
+#include "game/characters.h"
 #include "game/release.h"
 #include "input/controls.h"
+#include "net/session.h"
 
 namespace swrots::game {
 
@@ -126,6 +128,53 @@ DWORD g_AutoStartMs = 0, g_AutoStartTick = 0; // SWROTS_FREECAM
 
 int g_CameraPass = 0, g_FovPass = 0; // the renderer's calls this frame (below)
 
+// --- The player's own view (cg_fov, cg_thirdPersonRange) ---------------------------------------------
+std::atomic<float> g_ViewFov = kViewDefault, g_ViewRange = kViewDefault;
+
+// The player, in a duel too, fallen or not; null in the menus.
+const uint8_t* ViewedPlayer()
+{
+    if (!PlayerInLevel())
+        return nullptr;
+    const uint8_t* player = PlayerObject();
+    return player ? player : GamePlayerSlot(0);
+}
+
+// In play only. Online the game's own camera stays: both PCs play the same game.
+bool OwnView()
+{
+    return !g_Override && !net::OnlineSession() && !CutscenePlaying() && ViewedPlayer();
+}
+
+float OwnFov(float fov)
+{
+    const float wanted = g_ViewFov;
+    if (wanted == kViewDefault || !(fov > 0.05f && fov < 3.0f) || (!g_Flying && !OwnView()))
+        return fov;
+    constexpr float kHalfDegree = 3.14159265f / 360.0f;
+    const float scale = std::tan(wanted * kHalfDegree) / std::tan(kViewDefault * kHalfDegree);
+    return std::min(2.0f * std::atan(std::tan(fov * 0.5f) * scale), 2.6f);
+}
+
+// Moves the camera along its own line of sight, by a share of its distance to the player: what it looks at stays in
+// the middle. It does not know the level's walls.
+bool OwnRange(Matrix& view)
+{
+    const float share = g_ViewRange / kViewDefault;
+    const uint8_t* player = share == 1.0f || !OwnView() ? nullptr : ViewedPlayer();
+    if (!player)
+        return false;
+    const float* at = reinterpret_cast<const float*>(player + 0x150 + 48); // the position, its transform's last row
+    float distance = 0.0f;
+    for (int c = 0; c < 3; ++c)
+        distance += (at[c] - view.m[3][c]) * view.m[2][c];
+    if (!(distance > 50.0f && distance < 4000.0f)) // a camera that does not show the player
+        return false;
+    for (int c = 0; c < 3; ++c)
+        view.m[3][c] -= view.m[2][c] * distance * (share - 1.0f);
+    return true;
+}
+
 // Starts from the game camera's view.
 void TakeOver()
 {
@@ -197,7 +246,9 @@ void __fastcall SetTransformHook(void* camera, void* edx, const Matrix* transfor
             g_ShownView = *transform;
         g_Adjusted = false;
         const float fov = g_HaveGameFov ? g_GameFov : 0.0f;
-        bool adjusted = transform && !again && g_Adjuster && g_Adjuster(&g_ShownView.m[0][0], fov);
+        bool adjusted = transform && !again && OwnRange(g_ShownView);
+        if (transform && !again && g_Adjuster && g_Adjuster(&g_ShownView.m[0][0], fov))
+            adjusted = true;
         if (transform && !again && g_Override && g_Override(&g_ShownView.m[0][0], fov))
             adjusted = true;
         if (adjusted) {
@@ -241,7 +292,7 @@ char __fastcall RenderCameraHook(void* renderer, void* edx, int kind, const Matr
     const int pass = g_CameraPass++;
     if (!g_Flying) {
         if (pass == 0) {
-            g_ToView = Multiply(Affine(*matrix), Affine(g_GameView));
+            g_ToView = Multiply(Affine(*matrix), Affine(g_ShownView)); // (the placement the game was given)
             g_HaveToView = true;
         }
         return g_OriginalRenderCamera(renderer, edx, kind, matrix);
@@ -274,9 +325,9 @@ char __fastcall RenderFovHook(void* renderer, void* edx, float fov)
     if (!g_Flying) {
         g_GameFov = fov;
         g_HaveGameFov = true;
-        return g_OriginalRenderFov(renderer, edx, fov);
+        return g_OriginalRenderFov(renderer, edx, OwnFov(fov));
     }
-    return g_OriginalRenderFov(renderer, edx, g_HaveGameFov ? g_GameFov : fov);
+    return g_OriginalRenderFov(renderer, edx, OwnFov(g_HaveGameFov ? g_GameFov : fov));
 }
 
 } // namespace
@@ -327,6 +378,11 @@ void InstallFreeCamera()
     g_OriginalRenderFov = reinterpret_cast<RenderFovFn>(Detour(kRenderFov, sizeof(kRenderFovPrologue),
         reinterpret_cast<const void*>(&RenderFovHook)));
 }
+
+void SetViewFov(float fov) { g_ViewFov = std::clamp(fov, kLeastFov, kMostFov); }
+float ViewFov() { return g_ViewFov; }
+void SetViewRange(float range) { g_ViewRange = std::clamp(range, kLeastRange, kMostRange); }
+float ViewRange() { return g_ViewRange; }
 
 void SetFreeCamera(bool on)
 {

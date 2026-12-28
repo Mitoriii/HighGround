@@ -113,6 +113,8 @@ void OnlineGoodbye();
 bool OnlineHost();
 // The guest joins with a room code, or an address "host[:port]" (a local network, a test on one PC).
 bool OnlineJoin(const std::string& codeOrAddress);
+// The code of the last room joined since HighGround started (/reconnect); empty without one.
+std::string OnlineLastCode();
 // Leaves (the other PC is told); the game goes back to its title when a match was on.
 void OnlineLeave();
 OnlineStatusInfo OnlineStatus();
