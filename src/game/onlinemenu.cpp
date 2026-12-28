@@ -1080,10 +1080,10 @@ std::string FitText(std::string text, float width, float scale)
     return text + "...";
 }
 
-// A line under a screen's rows (`line` 0 or 1), after its `rows` rows.
-void HelpLine(uint8_t* handler, int rows, int line, const std::string& text, uint32_t colour = kTextBlue)
+// A line under a screen's rows (`line` 0 or 1; less than 1: closer to the first), after its `rows` rows.
+void HelpLine(uint8_t* handler, int rows, float line, const std::string& text, uint32_t colour = kTextBlue)
 {
-    MenuTextAt(handler, kLabelColumn, 138.0f + kRowStep * float(rows) + 8.0f + 20.0f * float(line),
+    MenuTextAt(handler, kLabelColumn, 138.0f + kRowStep * float(rows) + 8.0f + 20.0f * line,
         FitText(text, kRightEdge - kLabelColumn, kHelpScale), colour, kHelpScale);
 }
 
@@ -1210,7 +1210,8 @@ void PublicRow(uint8_t* handler, int row, bool focused)
         bool differs;
         const std::string version = RoomVersion(*r, differs);
         if (!version.empty())
-            HelpLine(handler, 1 + kPubRows, 1, version, differs ? kTextWhite : kTextBlue);
+            HelpLine(handler, 1 + kPubRows, 0.7f, version, // (clear of the footer's edge, under eight rows)
+                differs ? kTextWhite : kTextBlue);
     }
 }
 
