@@ -49,7 +49,8 @@ anything else than a room code is refused.
 Windows learns to open these links with your `swrots.exe` when its launcher starts with the game installed, or when it
 installs the game (for your Windows account only: `HKEY_CURRENT_USER\Software\Classes\highground`). With several copies of
 HighGround, the last launcher started opens them. **Uninstall** removes this. If you only ever start the game with
-`--play`, or from RecompLauncher, open the launcher once.
+`--play`, or from RecompLauncher, open the launcher once
+(RecompLauncher's [**Play opens**](install.md#recomplauncher) setting can do it).
 
 ## Settings
 

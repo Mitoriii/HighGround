@@ -50,7 +50,9 @@ files, shows the main [settings](settings.md) and the [key bindings](controls.md
 `swrots.exe --prepare --install=<image or folder>`: the same setup as above, without a window or questions (no
 shortcuts are created), writing its progress to standard output and its log to `logs\setup.log`. It
 does nothing when `GameData\` is already installed, and exits without starting the game. RecompLauncher
-starts the game with `swrots.exe --play`, without HighGround's own launcher. It also brings the updates, so
+starts the game with `swrots.exe --play`, without HighGround's own launcher. To open that launcher instead, for its
+mods and online play, set **Play opens** to **HighGround's launcher** in the game's settings there: RecompLauncher then
+adds `--launcher`, which opens it even with `--play`. RecompLauncher also brings the updates, so
 HighGround's launcher, when started from it, has no **Check for update** and does not tick the shortcuts.
 
 ## Folder layout
