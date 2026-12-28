@@ -19,7 +19,7 @@ work as it went: the parts below that speak of a phase to come were written befo
 | Question | Decision |
 |---|---|
 | Rollback library | Our own, built after GGPO's design (input queue with prediction, a save and load per frame, time sync by frame advantage, redundant inputs in each packet, SyncTest). No GGPO code is copied. |
-| Reaching the other player | LAN discovery, IPv6 when both have it, UPnP / NAT-PMP on the host's router, then **STUN on by default, can be turned off**: a public STUN server tells each game its public address, the players swap room codes, and both games send at once (UDP hole punching). Only that exchange touches the STUN server; it sees the player's address and nothing of the game. A list of servers in `settings.ini`. |
+| Reaching the other player | LAN discovery, IPv6 when both have it, UPnP / NAT-PMP on the host's router, then **STUN on by default, can be turned off**: a public STUN server tells each game its public address, the host's goes in the room code and the guest's through the lobby, and both games send at once (UDP hole punching). Only that exchange touches the STUN server; it sees the player's address and nothing of the game. A list of servers in `settings.ini`. |
 | What cannot connect | Symmetric NAT and carrier-grade NAT over IPv4 (mobile networks, some shared-IPv4 offers): only a relay server would help, and there is none. IPv6 often gets around it. |
 | Co-op scope | Story missions too, after the bonus missions. |
 
@@ -457,6 +457,18 @@ Result on one PC (2026-10-31, `online-ui.bat`, both copies driven by scripted pr
 (UPnP mapped the port on the test PC's router; the code shown and copied), the guest's Join Game, the code pasted with Y
 on the game's keyboard, Done: joined, profile sent, both started again at the main menu (which shows the Online row)
 and played 3,000+ frames in lockstep with the same checks.
+
+Calls (2026-12-28, protocol 15; a public room nobody outside could join, "no answer from the host"): when UPnP is off or
+refused, the host's router drops the guest's Hellos, since the host never sent anything to that guest. After 1 s without
+an answer the guest asks STUN for its public address and leaves it, with its Hello's nonce, at the lobby
+(`POST /calls/<code>`); the waiting host, listening there (`GET /calls/<code>`, kept open 20 s by the lobby), sends it a
+`Call` every 250 ms for 20 s. Each side's packets open its own router to the other's, and the next Hello gets through. A
+`Call` from an address the code does not have (the host's router gave it another port) is one more address to call, if its
+nonce is right. The waiting host also asks STUN again every 15 s, only so that its router keeps the port the code holds.
+Private rooms do it too: the lobby then sees their code, in memory only. Without a lobby, or with one that has no calls,
+the join goes as before. Routers that give each destination another port on both sides (symmetric NAT) still need a relay.
+One room waiting all day keeps the lobby's Durable Object in memory: about 10,800 of the free plan's 13,000 GB-s a day,
+shared by all the rooms.
 
 ### Matches without mods (2026-11-01)
 

@@ -394,11 +394,11 @@ uint32_t LocalAddress(bool* vpn)
     return best;
 }
 
-bool StunPublicAddress(UdpSocket& socket, const Endpoint& server, Endpoint& out, uint32_t timeoutMs)
+// A STUN binding request.
+static void MakeStunRequest(uint8_t (&request)[20])
 {
-    constexpr uint32_t kCookie = 0x2112A442;
-    uint8_t request[20] = {};
-    request[1] = 0x01; // binding request
+    std::memset(request, 0, sizeof(request));
+    request[1] = 0x01;
     request[4] = 0x21;
     request[5] = 0x12;
     request[6] = 0xA4;
@@ -406,6 +406,27 @@ bool StunPublicAddress(UdpSocket& socket, const Endpoint& server, Endpoint& out,
     const uint64_t now = uint64_t(std::chrono::steady_clock::now().time_since_epoch().count());
     for (int i = 0; i < 12; ++i)
         request[8 + i] = uint8_t(now >> ((i % 8) * 8)) ^ uint8_t(i * 37);
+}
+
+void StunKeepAlive(UdpSocket& socket, const Endpoint& server)
+{
+    uint8_t request[20];
+    MakeStunRequest(request);
+    socket.SendTo(server, request, sizeof(request));
+}
+
+bool IsPublic(const Endpoint& e)
+{
+    const uint32_t a = e.ip >> 24, ab = e.ip >> 16;
+    return e.Valid() && a != 0 && a != 10 && a != 127 && a < 224 && (ab & 0xFFC0) != 0x6440 && ab != 0xA9FE &&
+        (ab & 0xFFF0) != 0xAC10 && ab != 0xC0A8;
+}
+
+bool StunPublicAddress(UdpSocket& socket, const Endpoint& server, Endpoint& out, uint32_t timeoutMs)
+{
+    constexpr uint32_t kCookie = 0x2112A442;
+    uint8_t request[20];
+    MakeStunRequest(request);
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
     uint8_t reply[600];
     for (int attempt = 0; std::chrono::steady_clock::now() < deadline; ++attempt) {
@@ -500,6 +521,15 @@ bool ReadRoomCode(const std::string& code, uint16_t defaultPort, Endpoint& publi
         localAddress.port = samePort ? publicAddress.port : defaultPort;
     }
     return publicAddress.Valid() || localAddress.Valid();
+}
+
+std::string PlainFormOf(const std::string& code)
+{
+    std::string plain;
+    for (char c : code)
+        if (const int v = AlphabetValue(c); v >= 0)
+            plain += kAlphabet[v];
+    return plain;
 }
 
 bool PlainRoomCode(const std::string& code)
