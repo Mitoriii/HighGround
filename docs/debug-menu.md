@@ -6,7 +6,7 @@ add to a mission's pause menu.
 ## Console
 
 Press **Shift + ²** (the key left of 1: `²` on a French keyboard, `~` on a US one) in game to slide the console
-down over the top half of the picture, as in Jedi Outcast; **²** alone, the same keys or **Esc** slide it back up. While it is
+down over the top half of the picture; **²** alone, the same keys or **Esc** slide it back up. While it is
 open the game gets no keyboard or mouse input.
 
 - A command starts with a slash: `/help`.
@@ -27,20 +27,20 @@ Always available:
 | `/help` (or `/cmdlist`) | lists the commands, and every command the game registered |
 | `/clear` | empties the console |
 | `/screenshot [name]` | saves the game's picture, without the console, to `screenshots\<name>.png` (no name: the date and time) |
-| `/cg_draw2D [<0-1>]` | the HUD (the game's `hud`, Jedi Outcast's `cg_draw2D`): 0 hides it, for clean screenshots, 1 shows it, between the two it is see-through; alone, shows the value |
-| `/cg_drawFPS [1\|0]` | the frames per second, in the top right corner, online or not (Jedi Outcast's `cg_drawFPS`); alone, shows the setting. Kept in `settings.ini` |
+| `/cg_draw2D [<0-1>]` | the HUD (the game's `hud`): 0 hides it, for clean screenshots, 1 shows it, between the two it is see-through; alone, shows the value |
+| `/cg_drawFPS [1\|0]` | the frames per second, in the top right corner, online or not; alone, shows the setting. Kept in `settings.ini` |
 | `/cg_drawDebug [1\|0]` | the engine's own debug displays with its frame rate counter: frame profiler, memory; alone, turns them on or off |
 | `/cg_drawPing [1\|0]` | online: the ping in milliseconds, in the top right corner; alone, shows the setting. Kept in `settings.ini` |
 | `/cg_lagometer [1\|0]` | online: a graph of how good the connection is, in the top right corner, while a duel or a mission is played (see below); alone, shows the setting. Kept in `settings.ini` |
 | `/cg_drawTimer [1\|0]` | the mission's time in the top right corner, online or not: it stands still while the game is paused, cutscenes count, and it starts again from 0 when the mission restarts; alone, shows the setting. Kept in `settings.ini` |
-| `/cg_fov [<50-120>]` | how wide the view is: 80, Jedi Outcast's usual value, is the game's own, more shows more (see below); alone, shows the value |
+| `/cg_fov [<50-120>]` | how wide the view is: 80 is the game's own, more shows more (see below); alone, shows the value |
 | `/cg_thirdPersonRange [<40-200>]` | how far the camera stands from you: 80 is the game's own, 160 twice as far (see below); alone, shows the value |
 | `/bind <key> [<command>]`, `/unbind <key\|all>`, `/bindlist` | a key that runs a command, e.g. `/bind F6 say Well played!` (see below) |
 | `/exec <file>` | runs the commands of `<file>.cfg` (see below) |
 | `/condump [<file>]` | saves the console's text to `logs\<file>.txt` (`condump.txt` without a name), to join to a bug report |
-| `/reconnect` | online: joins the last room again, without its code (Jedi Outcast's `reconnect`); as `/connect`, from the menus only, and only while the room is still open. HighGround forgets the room when it is closed |
-| `/connect <room code>` | online: joins the room with that code, as Join Game does (Jedi Outcast's `connect`). Ctrl+V pastes the code. From the menus only: in a mission or a duel it asks to go back to the main menu first |
-| `/disconnect` | online: leaves the room or the match, as Back does in the room (Jedi Outcast's `disconnect`) |
+| `/reconnect` | online: joins the last room again, without its code; as `/connect`, from the menus only, and only while the room is still open. HighGround forgets the room when it is closed |
+| `/connect <room code>` | online: joins the room with that code, as Join Game does. Ctrl+V pastes the code. From the menus only: in a mission or a duel it asks to go back to the main menu first |
+| `/disconnect` | online: leaves the room or the match, as Back does in the room |
 | `/say <message>` | online: a chat message to the other player, as with the Chat key (see [controls](controls.md#online-chat)) |
 | `/quit` | closes the game |
 
@@ -78,49 +78,49 @@ Cheats are not available online: hosting or joining a room turns them off, puts 
 `/helpusobi 1` answers "Cheats cannot be activated." until the session is over. The pause menu has no Characters entry then
 either. (The commands of `SWROTS_COMMANDS`, for `tools/online_test.py`, still run.)
 
-With the cheats on. The first column is what Jedi Outcast calls it, where it has such a command:
+With the cheats on:
 
-| Command | Jedi Outcast | What it does |
-|---|---|---|
-| `/god` | `god` | you take no damage; again, back to normal |
-| `/give health`, `/give force`, `/give all` | `give ...` | fills your health, your Force, or both |
-| `/give health <100-1000>` | `give health <n>` | sets your maximum health and fills it (a clone or droid has 50, a Jedi 1000), until the mission restarts |
-| `/notarget [1\|0]` | `notarget` | every other character stops acting, your allies too (the game's `aiDisabled`); alone, turns it on or off |
-| `/kill` | `kill` | your character falls at once, as by a killing blow (a mission's Game Over) |
-| `/setforceall <0-3>` | `setForceAll` | your Force powers' level (the game's `forcelevel` and `forcepowerlevel`) |
-| `/setsaberoffense <0-3>` | `setSaberOffense` | your combat moves' level (the game's `combatskilllevel`) |
-| `/sabercolor <red\|green\|blue\|purple\|<r> <g> <b>\|off>` | `saberColor` | your saber's colour, its own only, at once (see below) |
-| `/npc spawn <class> [<count>] [default\|ally\|neutral\|enemy\|riot] [costume <costume>] [skin <set>] [mesh <mesh>] [scale <size>]` | `npc spawn` | one or several characters (1 to 10) in front of you, at once, on the side you give them (see below) |
-| `/npc kill all` | `npc kill all` | every other character of the level falls |
-| `/npc remove` | | removes the characters you spawned in this level |
-| `/npc list` | | every character in the level: side, AI controller, health, distance, target |
-| `/playermodel [<class>\|- [<costume>] [skin <set>] [mesh <mesh>\|off]\|off]` | `playermodel` | plays story levels as another character, costume, texture set or body (see below) |
-| `/timescale [<speed>]` | `timescale` | the game's speed: 1 normal, 0.5 half |
-| `/g_spskill [<0-3>]` | `g_spskill` | the difficulty (the game's `difficultyLevel`); alone, shows it |
-| `/debugdisplays [1\|0]` | | the engine's debug displays: frame profiler and memory; alone, turns them on or off |
-| `/viewpos` | `viewpos` | your class and costume, position and facing, health and Force |
-| `/meminfo` | `meminfo` | the Xbox memory the game uses (of the 128 MiB the port gives it), other memory it allocated, and the characters spawned in this level |
-| `/devmap [<map>]`, `/map <custom map>` | `devmap`, `map` | the game restarts into the developer map: an empty, lit, flat floor under the sky with nothing on it but you; with a map's name, a [custom map](modding/custom-maps.md) on it |
-| `/map <mission or arena>`, `/dir maps` | `map`, `dir maps` | starts one of the game's missions or Versus arenas; `/dir maps` lists them. The start of a name is enough when only one has it (`/map m05`). It starts without your saved game: nothing you do there is saved, and the menus ask for your saved game again afterwards. An arena is a duel, Anakin against the computer's Obi-Wan (`/versus` picks other fighters, on the developer map or a custom one) |
-| `/thereisnospoon` | `thereisnospoon` | slow motion for four seconds, then the speed it was |
-| `/map_restart` | `map_restart` | restarts the running mission (as the pause menu's Restart Mission does) |
-| `/cvarlist [text]` | `cvarlist` | lists every variable (name, type, current value), or those whose name contains `text` |
-| `/set <variable> <value>`, `/get <variable>`, `/toggle <variable>` | `set` | changes, shows or flips one of the game's variables, e.g. `/set hud 0` |
-| `/infiniteforce [1\|0]` | | your Force stays full; alone, says whether it does |
-| `/scale [<size>] [spawned]` | | your size (or the last spawned character's): `/scale 2` a giant, 1 your own |
-| `/freecam [1\|0]` | | the free camera (see below); alone, turns it on or off |
-| `/versus <class> <class> [map <map>] [rounds <n>]` | | a Versus duel, you against the computer, on the developer map or a [custom map](modding/custom-maps.md#in-versus) |
-| `/duelist [<slot> <class>]` | | lists the versus select screen's fighters, or puts a character class in a slot (see below) |
-| `/variants <class>` | | lists a character class's costumes and texture sets |
-| `/meshes [text]` | | lists the character bodies on the disc and under `mods\` (those containing the text) |
-| `/autorestart [1\|0]` | | whether a `/playermodel` change applies at once during a mission: live, or by restarting it (on by default) |
-| `/unlockprofile` | | the game's developer cheat: unlocks everything in the signed-in profile (story, fighters, arenas, bonus missions, concept art); the game saves it with the profile, so back up `saves\` first to keep your progress |
-| `/peek <hex offset> [count]`, `/team [spawned] [<hex teams>]`, `/findrefs [spawned]` | | research: your character's raw fields, teams and AI data, and where the game keeps pointers to a character |
-| `/synctest [<distance> [<every>] \| off]` | | netplay's rollback check: every `<every>` frames, back `<distance>` frames and played again; the checksums must come out the same (results in the log, see [netplay](research/netplay.md#phase-1-synctest)); alone, its state |
-| anything else | | runs through the game's own console: the game's commands |
+| Command | What it does |
+|---|---|
+| `/god` | you take no damage; again, back to normal |
+| `/give health`, `/give force`, `/give all` | fills your health, your Force, or both |
+| `/give health <100-1000>` | sets your maximum health and fills it (a clone or droid has 50, a Jedi 1000), until the mission restarts |
+| `/notarget [1\|0]` | every other character stops acting, your allies too (the game's `aiDisabled`); alone, turns it on or off |
+| `/kill` | your character falls at once, as by a killing blow (a mission's Game Over) |
+| `/setforceall <0-3>` | your Force powers' level (the game's `forcelevel` and `forcepowerlevel`) |
+| `/setsaberoffense <0-3>` | your combat moves' level (the game's `combatskilllevel`) |
+| `/sabercolor <red\|green\|blue\|purple\|<r> <g> <b>\|off>` | your saber's colour, its own only, at once (see below) |
+| `/npc spawn <class> [<count>] [default\|ally\|neutral\|enemy\|riot] [costume <costume>] [skin <set>] [mesh <mesh>] [scale <size>]` | one or several characters (1 to 10) in front of you, at once, on the side you give them (see below) |
+| `/npc kill all` | every other character of the level falls |
+| `/npc remove` | removes the characters you spawned in this level |
+| `/npc list` | every character in the level: side, AI controller, health, distance, target |
+| `/playermodel [<class>\|- [<costume>] [skin <set>] [mesh <mesh>\|off]\|off]` | plays story levels as another character, costume, texture set or body (see below) |
+| `/timescale [<speed>]` | the game's speed: 1 normal, 0.5 half |
+| `/g_spskill [<0-3>]` | the difficulty (the game's `difficultyLevel`); alone, shows it |
+| `/debugdisplays [1\|0]` | the engine's debug displays: frame profiler and memory; alone, turns them on or off |
+| `/viewpos` | your class and costume, position and facing, health and Force |
+| `/meminfo` | the Xbox memory the game uses (of the 128 MiB the port gives it), other memory it allocated, and the characters spawned in this level |
+| `/devmap [<map>]`, `/map <custom map>` | the game restarts into the developer map: an empty, lit, flat floor under the sky with nothing on it but you; with a map's name, a [custom map](modding/custom-maps.md) on it |
+| `/map <mission or arena>`, `/dir maps` | starts one of the game's missions or Versus arenas; `/dir maps` lists them. The start of a name is enough when only one has it (`/map m05`). It starts without your saved game: nothing you do there is saved, and the menus ask for your saved game again afterwards. An arena is a duel, Anakin against the computer's Obi-Wan (`/versus` picks other fighters, on the developer map or a custom one) |
+| `/thereisnospoon` | slow motion for four seconds, then the speed it was |
+| `/map_restart` | restarts the running mission (as the pause menu's Restart Mission does) |
+| `/cvarlist [text]` | lists every variable (name, type, current value), or those whose name contains `text` |
+| `/set <variable> <value>`, `/get <variable>`, `/toggle <variable>` | changes, shows or flips one of the game's variables, e.g. `/set hud 0` |
+| `/infiniteforce [1\|0]` | your Force stays full; alone, says whether it does |
+| `/scale [<size>] [spawned]` | your size (or the last spawned character's): `/scale 2` a giant, 1 your own |
+| `/freecam [1\|0]` | the free camera (see below); alone, turns it on or off |
+| `/versus <class> <class> [map <map>] [rounds <n>]` | a Versus duel, you against the computer, on the developer map or a [custom map](modding/custom-maps.md#in-versus) |
+| `/duelist [<slot> <class>]` | lists the versus select screen's fighters, or puts a character class in a slot (see below) |
+| `/variants <class>` | lists a character class's costumes and texture sets |
+| `/meshes [text]` | lists the character bodies on the disc and under `mods\` (those containing the text) |
+| `/autorestart [1\|0]` | whether a `/playermodel` change applies at once during a mission: live, or by restarting it (on by default) |
+| `/unlockprofile` | the game's developer cheat: unlocks everything in the signed-in profile (story, fighters, arenas, bonus missions, concept art); the game saves it with the profile, so back up `saves\` first to keep your progress |
+| `/peek <hex offset> [count]`, `/team [spawned] [<hex teams>]`, `/findrefs [spawned]` | research: your character's raw fields, teams and AI data, and where the game keeps pointers to a character |
+| `/synctest [<distance> [<every>] \| off]` | netplay's rollback check: every `<every>` frames, back `<distance>` frames and played again; the checksums must come out the same (results in the log, see [netplay](research/netplay.md#phase-1-synctest)); alone, its state |
+| anything else | runs through the game's own console: the game's commands |
 
-Jedi Outcast's `noclip` and `undying` have no equivalent in this game: `/freecam` flies the view without moving
-you. Its `notarget` hides you from the enemies; this game has no such switch, so here every character stands idle.
+`/freecam` flies the view without moving you. `/notarget` makes every other character stand idle: the game has no
+switch to hide you from the enemies alone.
 Command names can be typed in capitals or not.
 
 The rest of this page writes the commands by the port's own names, which the console understands too, except
@@ -419,7 +419,7 @@ and in the console. Using the menu makes achievements unranked until the game is
 - Console tables (variables at console +0x1C, commands at +0x2B4) are hash tables of 37 buckets of
   `{value, name, next}` nodes.
 - Commands are queued and run on the game thread after a frame is presented. A line typed in the console goes
-  through `RunTyped` first (the slash, the cheats, Jedi Outcast's names); the Characters menu
+  through `RunTyped` first (the slash, the cheats, the commands' typed names); the Characters menu
   queues the port's commands as they are.
 - New port commands go in `RunPortCommand`, those with a typed form only in `RunTyped` (`src/debug/console.cpp`);
   `kTyped` lists what can be typed, for the suggestions.
