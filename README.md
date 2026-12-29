@@ -233,6 +233,7 @@ The game itself is not included and is not distributed by this project; you must
 ## Credits
 
 - **LucasArts** and **The Collective**, who made the game and its engine, *Slayer*.
+- **[SWROTS-PC](https://github.com/jedijosh920/SWROTS-PC)** by jedijosh920, the port HighGround is based on (v0.6.0).
 - **Cxbx-Reloaded** and its contributors, whose research into the Xbox and its libraries this port builds on, and
   whose shader translation it adapts.
 - **Dear ImGui** by Omar Cornut and contributors, for the launcher, the console and the menus the port adds.
