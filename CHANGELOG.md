@@ -5,6 +5,13 @@ What changed in each release of HighGround, newest first. Downloads are on the
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-29
+
+Rooms that are easier to join over the internet, the film's lightsabers for General Grievous, and a HUD that stays whole
+in wide-screen.
+
+**Playing online? Both players need this version:** it cannot play with 0.4.2 or earlier.
+
 ### Characters
 
 - **General Grievous's lightsabers are green and blue, as in the film,** when you play him in Versus or in his bonus
