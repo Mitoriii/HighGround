@@ -106,7 +106,7 @@ same download runs through Proton: see [Linux and Steam Deck](docs/linux.md).
 - **[Custom characters](docs/modding/custom-characters.md)** with their own select-screen slot, model, voice,
   sabers, Force powers and intro (`mods\characters`).
 - **[Custom maps](docs/modding/custom-maps.md)** for Versus and the developer map (`mods\maps`).
-- **[Console](docs/debug-menu.md)** as in Jedi Outcast (Shift + ², `/helpusobi 1` for the cheats), with the game's own hidden
+- **[Console](docs/debug-menu.md)** (Shift + ², `/helpusobi 1` for the cheats), with the game's own hidden
   variables and debug displays, and a Characters menu in the pause menu.
 
 ## Controls

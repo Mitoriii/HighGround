@@ -18,6 +18,8 @@ What changed in each release of HighGround, newest first. Downloads are on the
 - **Rooms are easier to join over the internet:** when the host's internet box did not let the other player in, joining
   ended with "No answer from the host". The two games now reach out to each other at the same time, which most boxes
   accept. A few connections still cannot host (some mobile and shared ones): let the other player host then.
+- **Back works in a room with two players.** It did nothing there. It now asks first, alone in the room too: the host,
+  whether to close the room; the other player, whether to leave it. The Leave Room row is gone.
 
 ### Settings
 
@@ -65,9 +67,9 @@ rare crash.
 
 ### Console
 
-- **The console slides** down when it opens and back up when it closes, as in Jedi Outcast.
+- **The console slides** down when it opens and back up when it closes.
 
-New commands from Jedi Outcast and Jedi Academy
+New commands
 ([the console's page](https://github.com/Mitoriii/HighGround/blob/main/docs/debug-menu.md#console) has them all):
 
 - **`/bind` makes a key run a command,** for example `/bind F6 say Well played!`; `/unbind` and `/bindlist` go with it.
@@ -155,7 +157,7 @@ PlayStation's own button pictures, and a Characters menu in the pause menu.
 - **`/npc spawn` takes a count and a side.** `/npc spawn ICloneTrooper 5 ally` spawns five at once (up to 10);
   the side is `default` (the class's own, when none is given), `ally`, `neutral`, `enemy` or `riot`. A number
   alone is now the count: a costume by its number is written `costume 2`.
-- **The developer menu is gone, its actions are console commands**, under Jedi Outcast's names where it has them:
+- **The developer menu is gone, its actions are console commands**:
   `/notarget` (the other characters stop acting), `/give health <100-1000>` (your maximum health), `/g_spskill`
   (difficulty), `/cg_draw2D` (HUD), `/cg_drawFPS` (frame rate), `/debugdisplays`, `/viewpos` (who and where you are,
   your health and Force) and `/meminfo` (memory use). The others were there already: `/god`, `/infiniteforce`,
@@ -251,7 +253,7 @@ characters in the PAL game, and fixes for a crash, the pause menu and the intro'
 
 ## [0.2.0] - 2026-12-24
 
-The launcher in five languages, a folder for each mod, a console as in Jedi Outcast and PlayStation button prompts.
+The launcher in five languages, a folder for each mod, a console and PlayStation button prompts.
 
 ### The launcher
 
@@ -271,11 +273,11 @@ The launcher in five languages, a folder for each mod, a console as in Jedi Outc
 
 ### Console and cheats
 
-- **A console as in Jedi Outcast.** **Shift + ²** (the key left of 1) brings the console down over the top of
+- **A console.** **Shift + ²** (the key left of 1) brings the console down over the top of
   the picture in any game, without a setting. Commands start with a slash, and all but a few need the cheats
   turned on first with `/helpusobi 1`. While a command is typed, the console suggests the commands it can become,
   with their arguments.
-- **Jedi Outcast's commands.** `/god`, `/give health|force|all`, `/kill`, `/setforceall`, `/setsaberoffense`,
+- **Console commands.** `/god`, `/give health|force|all`, `/kill`, `/setforceall`, `/setsaberoffense`,
   `/sabercolor`, `/npc spawn`, `/npc kill all`, `/playermodel`, `/timescale`, `/devmap`, `/map_restart`,
   `/cvarlist`. The port's earlier names still work.
 - The developer menu (`[Debug] DebugMenu=1`) keeps its Characters and Game tabs; its Console tab became the

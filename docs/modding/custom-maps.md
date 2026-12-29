@@ -89,9 +89,8 @@ model is (turned and moved with it) and added to the level's brushes, each with 
 then stand on the map's own floors at any height, and the dev map's floor goes down 1150 units, under the map's
 lower parts (a fall there ends on it).
 
-A converter writes these files from Jedi Knight II maps: the JK2 solid and player-clip brushes, one volume each
-(`convert_map.py` in the community JK2 pack, not in the port). Maps without `Brushes=` keep the dev map's floor where
-it is.
+A converter can write these files from another game's map: its solid and player-clip brushes, one volume each (the
+port has none). Maps without `Brushes=` keep the dev map's floor where it is.
 
 The level's load stops in the game's error handler (in `IStaticManager`, as the static's meshes are set up) when
 the model is too large: a model of 19786 vertices loads, one of 30101 does not, whatever its textures.

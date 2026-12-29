@@ -20,7 +20,7 @@ void OnlineJoinAtStart(const std::wstring& code, const std::wstring& save = std:
 const char* OnlineJoinHint();
 void OnlineJoinAtStartFrame();
 // The console's /connect and /disconnect: joins the room with that code as the menu does (from the main menu, gone to
-// first; the game's popups say the rest), leaves the room or the match as Leave Room does. Null when done, else why not
+// first; the game's popups say the rest), leaves the room or the match as Back does there. Null when done, else why not
 // (the console's line).
 const char* OnlineConnect(const std::string& code);
 const char* OnlineDisconnect();
