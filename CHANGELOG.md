@@ -18,6 +18,8 @@ What changed in each release of HighGround, newest first. Downloads are on the
 - **Rooms are easier to join over the internet:** when the host's internet box did not let the other player in, joining
   ended with "No answer from the host". The two games now reach out to each other at the same time, which most boxes
   accept. A few connections still cannot host (some mobile and shared ones): let the other player host then.
+- **Back works in a room with two players.** It did nothing there. It now asks first, alone in the room too: the host,
+  whether to close the room; the other player, whether to leave it. The Leave Room row is gone.
 
 ### Settings
 

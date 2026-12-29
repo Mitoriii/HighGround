@@ -438,6 +438,11 @@ once; a game that stops answering is given up after 10 s. The port's notices are
 shows them (the popup gives the focus back to that row's item and calls its owner's slot 8 or 9 as it closes: the main
 menu's slot 8 starts a new game), and while one is up the port's rows hand it the events they get.
 
+Back (B) in the room (2026-12-29) asks in the game's Yes/No popup: the host, whether to close the room; the guest,
+whether to leave it (`AskToLeave`, game/onlinemenu.cpp; its owner a stand-in too). It is the only way out: the
+Leave Room row is gone. While it is up the player is no longer Ready, X does nothing and the guest does not follow the
+host's screens, so that no match starts under it. `python tools/online_test.py --back` tries it on both sides.
+
 Online play needs a saved game. Without one, A on the main menu's Online row shows the game's popup in place of the
 submenu (`SaveNeeded`, game/onlinemenu.cpp). Host Game, Join Game and Public Rooms ask again, for a save deleted while
 the submenu is open; `--join` and `/connect` show the same popup at the main menu. The console's test commands `online

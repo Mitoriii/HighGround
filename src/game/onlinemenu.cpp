@@ -12,8 +12,9 @@
 // - "online_roomsettings": Host Game's settings before the room is made (name, visibility, mode, arena, rounds, time,
 //   rematch, then Create Room; kept in [Online]), a line under them telling what the row under the cursor does; and in
 //   the room, Room Settings (the host's).
-// - "online_room": the room (both players): the match, the room code (A copies it), Room Settings, Leave, the players'
+// - "online_room": the room (both players): the match, the room code (A copies it), Room Settings, the players'
 //   table (name, connection, Ready), then what is awaited. X: Ready (both ready: the match starts).
+//   B asks, in the game's Yes/No popup, whether to close the room (the host) or leave it (the guest).
 // - "online_public": the public rooms as a table (room, host, mode, players), the open ones first, eight at a time; X
 //   refreshes the list. Without a room, why and what to do.
 // - "online_code": the game's code screen (codes.xbl_xml: the Settings > Codes keyboard, CodesKeyboard: A-Z, 0-9, Back,
@@ -416,7 +417,7 @@ std::string PlayerReason(const std::string& why, const char* otherwise)
 
 // --- The rows of the screens ------------------------------------------------------------------------------------------
 // "online_settings": the player's name. "online_room" (both players, from Host Game or a join on): the mode, the arena,
-// Room Settings, the two players, the room code, Ready (both players ready: the match starts) and Leave.
+// Room Settings, the two players, the room code, Ready (both players ready: the match starts). Back leaves.
 // "online_roomsettings": the room's settings (the host's).
 // "online_public": the public rooms.
 enum Screen { kOnline, kSettingsScreen, kRoom, kPublicScreen, kRoomSettingsScreen, kScreenCount };
@@ -431,7 +432,7 @@ constexpr const char* kRoomSettingsFileName = "interfc\\front_end\\xml\\online_r
 enum Row {
     kHost, kJoin, kSettings, kStatus,
     kName,
-    kMode, kCode, kRoomSettings, kLeave, kGap, kPlayer1, kPlayer2,
+    kMode, kCode, kRoomSettings, kGap, kPlayer1, kPlayer2,
     kRoomName, kPublic, kGameMode, kArena, kRounds, kTime, kRematch, kCreate, // Arena to Rematch: Versus only
     kPubStatus, kPub0, kPubLast = kPub0 + 7,
     kRowCount
@@ -451,7 +452,6 @@ constexpr RowDef kRowDefs[kRowCount] = {
     { "roommode", "IDS_PORT_ROOM_MODE", false, kRoom },
     { "roomcode", "IDS_PORT_ROOM_CODE", false, kRoom },
     { "roomsettings", "IDS_PORT_ROOM_SETTINGS", true, kRoom },
-    { "roomleave", "IDS_PORT_ROOM_LEAVE", true, kRoom },
     { "roomgap", "IDS_PORT_ROOM_GAP", false, kRoom }, // the players' table's header
     { "roomp1", "IDS_PORT_ROOM_P1", false, kRoom },
     { "roomp2", "IDS_PORT_ROOM_P2", false, kRoom },
@@ -732,7 +732,6 @@ bool RowDisabled(int row)
     case kRoomSettings: return !s.host || idle; // the host's alone (greyed for the guest)
     case kPlayer1: case kPlayer2: case kGap: return true;
     case kCode: return !(s.host && !idle && !s.roomCode.empty());
-    case kLeave: return false;
     case kPubStatus: return true;
     default:
         if (row >= kPub0 && row <= kPubLast)
@@ -818,17 +817,41 @@ char DrawDimmed(uint8_t* handler, bool dim, Draw draw)
     return result;
 }
 
-// A row that cannot be chosen is never drawn as the cursor's (the screen's first focus, a list without rooms): its
-// handler's focus mark (+0x18: 1 from its slot 5 on focus, 0 from slot 7) cleared for its draw.
-template <typename Draw>
-char DrawUnfocused(uint8_t* handler, bool unfocused, Draw draw)
+// A row that cannot be chosen never shows the cursor (the screen's first focus, the guest's room, a list without
+// rooms), but keeps the focus: its events still come. Its handler's focus mark (+0x18: 1 from its slot 5 on focus, 0
+// from slot 7) is what its text and its bar (its child, BlueBars: 0x2C4C50, 0x2C9240 read the row's) are drawn by: off
+// while the row is disabled, back once it can be chosen, unless the focus went elsewhere meanwhile. The glow behind
+// the row is the screen's own item (GlowingBar, 0x2C7FF0), which asks the focused row's slot 13 whether to show.
+using BlurFn = void(__fastcall*)(uint8_t*, void*);
+using GlowFn = char(__fastcall*)(uint8_t*, void*);
+constexpr int kBlurSlot = 7, kGlowSlot = 13;
+BlurFn g_RowBlur = nullptr;
+GlowFn g_RowGlow = nullptr;
+uint8_t* g_FocusHidden = nullptr; // the handler with the focus whose mark is off, or null
+
+void __fastcall RowBlur(uint8_t* handler, void*)
 {
-    if (!unfocused || !handler[0x18])
-        return draw();
-    handler[0x18] = 0;
-    const char result = draw();
-    handler[0x18] = 1;
-    return result;
+    if (handler == g_FocusHidden)
+        g_FocusHidden = nullptr;
+    g_RowBlur(handler, nullptr);
+}
+
+char __fastcall RowGlow(uint8_t* handler, void*)
+{
+    const int row = RowOf(handler);
+    return row >= 0 && RowDisabled(row) ? 0 : g_RowGlow(handler, nullptr);
+}
+
+void MarkFocus(uint8_t* handler, int row)
+{
+    if (RowDisabled(row)) {
+        if (handler[0x18])
+            g_FocusHidden = handler;
+        handler[0x18] = 0;
+    } else if (handler == g_FocusHidden) {
+        handler[0x18] = 1;
+        g_FocusHidden = nullptr;
+    }
 }
 
 // A row's label as its text is now: an item takes its label once, as its screen comes ([item+0x44]: the length, then
@@ -1229,7 +1252,7 @@ void RoomLines(uint8_t* handler)
         now = T("You are ready. Waiting for the other player...");
     else
         now = s.remoteReady ? T("The other player is ready. Your turn!") : T("The match starts once both players are ready.");
-    HelpLine(handler, 7, 0, now, kTextWhite);
+    HelpLine(handler, 6, 0, now, kTextWhite);
     const std::string rounds = std::to_string(s.room.rounds), time = std::to_string(s.room.time);
     const bool one = s.room.rounds == 1;
     std::string rules;
@@ -1237,7 +1260,7 @@ void RoomLines(uint8_t* handler)
         rules = one ? Tf("First to 1 round, {0} s a round.", { time }) : Tf("First to {0}, {1} s a round.", { rounds, time });
     else
         rules = one ? std::string(T("First to 1 round, no time limit.")) : Tf("First to {0}, no time limit.", { rounds });
-    HelpLine(handler, 7, 1, s.room.mode == 1 ? std::string(T("The host picks the mission.")) :
+    HelpLine(handler, 6, 1, s.room.mode == 1 ? std::string(T("The host picks the mission.")) :
         rules + " " + ArenaHelp(s.room));
 }
 
@@ -1285,8 +1308,11 @@ uint8_t* CurrentProfile()
 // While a screen of ours is up: the session's state takes this PC to the right one (a room once in one, the Online
 // screen once it is over).
 ULONGLONG g_LastRedirect = 0;
+bool LeaveAsked();
 void KeepOnRightScreen(int row)
 {
+    if (LeaveAsked()) // (the room's question is answered first)
+        return;
     const net::OnlineStatusInfo s = net::OnlineStatus();
     const Screen screen = kRowDefs[row].screen;
     const bool inRoom = !Idle(s);
@@ -1504,8 +1530,15 @@ bool NoticeOpen()
 // A row's event while a notice is up: the notice's (true: taken).
 bool g_NoticeHeld = false; // the notice up has no legend: nothing closes it (the join's: the match's start does)
 
+void LeaveQuestionEvent(int event, int value);
+
 bool NoticeTakes(int event, int value)
 {
+    if (LeaveAsked()) { // the room's question: the same, with its two answers' left and right
+        if (event == kChosen || event == kB || event == kLeft || event == kRight)
+            LeaveQuestionEvent(event, value);
+        return true;
+    }
     if (!NoticeOpen())
         return false;
     if (g_NoticeHeld)
@@ -1565,8 +1598,9 @@ bool ShowNotice(uint8_t* owner, const std::string& text, const char* name = "Def
 }
 
 // The game's Yes/No popup (the screen's YesNoPopup item): shown with its slot 27 (+0x6C: (owner, 0)); once closed it
-// calls its owner's slot 8 (+0x20) for Yes, slot 9 (+0x24) for No (0x2E6C80).
-bool ShowYesNo(uint8_t* owner, const char* titleId, const char* messageId, bool yesFirst = false)
+// calls its owner's slot 8 (+0x20) for Yes, slot 9 (+0x24) for No (0x2E6C80). It opens on No (its own choice).
+// `shown`: given the popup.
+bool ShowYesNo(uint8_t* owner, const char* titleId, const char* messageId, uint8_t** shown = nullptr)
 {
     __try {
         uint8_t* shell = *reinterpret_cast<uint8_t**>(uintptr_t(kShellObject));
@@ -1576,16 +1610,85 @@ bool ShowYesNo(uint8_t* owner, const char* titleId, const char* messageId, bool 
             return false;
         reinterpret_cast<void(__fastcall*)(uint8_t*, void*, uint8_t*, int)>(
             (*reinterpret_cast<void* const* const*>(popup))[0x6C / 4])(popup, nullptr, owner, 0);
-        (void)yesFirst; // the game's popup opens on No (its own choice)
         reinterpret_cast<void(__fastcall*)(uint8_t*, void*, const void*)>(uintptr_t(kPopupTitle))(popup, nullptr,
             GameText(titleId));
         reinterpret_cast<void(__fastcall*)(uint8_t*, void*, const void*)>(uintptr_t(kPopupMessage))(popup, nullptr,
             GameText(messageId));
+        if (shown)
+            *shown = popup;
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         LOG_WARN("Online menu: the Yes/No popup could not be shown");
         return false;
     }
+}
+
+// Back in a room: the game's Yes/No popup asks first (the host: to close the room, the guest: to leave it). Its owner is
+// a stand-in for the row the cursor was on, as a notice's is, for the rows' own answers are for other questions. While
+// it is up this player is not ready (no match starts under it), and the guest does not follow the host's screens.
+uint32_t g_LeaveOwnerVtable[kVtableSlots];
+NoticeOwner g_LeaveOwner = {};
+uint8_t* g_LeaveQuestion = nullptr; // the popup while it asks, or null
+
+void LeaveRoom()
+{
+    const net::OnlineStatusInfo s = net::OnlineStatus();
+    g_Note.clear();
+    g_CopiedAt = 0;
+    LOG_INFO("Online menu: Leave Room");
+    net::OnlineLeave(); // in a match the game goes back to its main menu
+    if (!s.matchOn)
+        GoToShellScreen(kScreenNames[kOnline]);
+}
+
+void __fastcall LeaveYes(uint8_t*, void*)
+{
+    g_LeaveQuestion = nullptr;
+    LeaveRoom();
+}
+
+void __fastcall LeaveNo(uint8_t*, void*)
+{
+    g_LeaveQuestion = nullptr;
+    LOG_INFO("Online menu: staying in the room");
+}
+
+bool LeaveAsked()
+{
+    if (g_LeaveQuestion && LastShellScreen() != MenuKey(kScreenNames[kRoom]))
+        g_LeaveQuestion = nullptr; // (its screen gone, the popup with it)
+    return g_LeaveQuestion != nullptr;
+}
+
+void LeaveQuestionEvent(int event, int value)
+{
+    __try {
+        reinterpret_cast<ItemEventFn>((*reinterpret_cast<void* const* const*>(g_LeaveQuestion))[4])(g_LeaveQuestion,
+            nullptr, event, value);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_LeaveQuestion = nullptr;
+    }
+}
+
+// False when the popup cannot be shown.
+bool AskToLeave(uint8_t* row, bool host)
+{
+    if (!g_LeaveOwnerVtable[0]) {
+        std::memcpy(g_LeaveOwnerVtable, g_ValueVtable, sizeof g_LeaveOwnerVtable);
+        g_LeaveOwnerVtable[8] = uint32_t(reinterpret_cast<uintptr_t>(&LeaveYes));
+        g_LeaveOwnerVtable[9] = uint32_t(reinterpret_cast<uintptr_t>(&LeaveNo));
+    }
+    g_LeaveOwner.vtable = g_LeaveOwnerVtable;
+    g_LeaveOwner.item = *reinterpret_cast<uint8_t**>(row + 8);
+    SetMenuText("IDS_PORT_LEAVE_TITLE", host ? Tw("Close Room") : Tw("Leave Room"));
+    SetMenuText("IDS_PORT_LEAVE_TEXT", host ? Tw("Do you really want to close the room?") :
+        Tw("Do you really want to leave this room?"));
+    if (!ShowYesNo(reinterpret_cast<uint8_t*>(&g_LeaveOwner), "IDS_PORT_LEAVE_TITLE", "IDS_PORT_LEAVE_TEXT", &g_LeaveQuestion))
+        return false;
+    net::SetOnlineReady(false);
+    UpdateTexts();
+    LOG_INFO("Online menu: asked whether to %s the room", host ? "close" : "leave");
+    return true;
 }
 
 // The game's popup over the room while the match is being set up (both games then restart for it, the last picture
@@ -1621,7 +1724,7 @@ void ShowRoomNotice(uint8_t* handler, const char* popupName = "DefaultPopup")
     }
     if (!settingUp && s.phase != net::OnlinePhase::Playing)
         g_JoinNotice = g_JoinNotice && s.phase == net::OnlinePhase::Off; // a join that ended: nothing to say
-    if (s.host && s.guestHere && !g_GuestNoticeShown &&
+    if (s.host && s.guestHere && !g_GuestNoticeShown && !LeaveAsked() &&
         (s.phase == net::OnlinePhase::Preparing || s.phase == net::OnlinePhase::Starting)) {
         g_GuestNoticeShown = true;
         SetMenuText("IDS_PORT_JOINING_TEXT", Wide(Tf("{0} is joining your room...",
@@ -1645,7 +1748,7 @@ struct XButton {
     {
         input::GamePad pad = {};
         input::ReadLivePad(0, pad);
-        const bool down = pad.analog[2] > 0x40 && !NoticeOpen(); // (not under a notice)
+        const bool down = pad.analog[2] > 0x40 && !NoticeOpen() && !LeaveAsked(); // (not under a notice)
         const ULONGLONG now = GetTickCount64();
         const bool pressed = down && !held && now - seenAt <= 300;
         seenAt = now;
@@ -1761,7 +1864,8 @@ char __fastcall ValueDraw(uint8_t* handler, void*, uint32_t value)
         }
         return 1;
     }
-    const bool focused = Focused(handler) && !RowDisabled(row);
+    MarkFocus(handler, row);
+    const bool focused = Focused(handler);
     if (focused && row >= kPub0 && row <= kPubLast) {
         g_PubCursor = row - kPub0;
         g_PubSelected = RoomOfRow(row)->code;
@@ -1772,10 +1876,8 @@ char __fastcall ValueDraw(uint8_t* handler, void*, uint32_t value)
         profile[0x2A] = 1;
     const std::string text = ValueId(row);
     SetOnOffTexts(text.c_str(), text.c_str());
-    const char result = DrawUnfocused(handler, RowDisabled(row), [&] {
-        return DrawDimmed(handler, RowDimmed(row), [&] {
-            return DrawLabelled(handler, row, [&] { return g_OnOffDraw(handler, nullptr, value); });
-        });
+    const char result = DrawDimmed(handler, RowDimmed(row), [&] {
+        return DrawLabelled(handler, row, [&] { return g_OnOffDraw(handler, nullptr, value); });
     });
     SetOnOffTexts(nullptr, nullptr);
     if (profile)
@@ -1798,19 +1900,19 @@ char __fastcall ValueDraw(uint8_t* handler, void*, uint32_t value)
 
 
 
-// B: back as the game's screens go, except in a room once the match is on (Leave is the way out).
+// B: back as the game's screens go; out of a room, once the player said yes.
 char Back(uint8_t* handler, int event, int value)
 {
     const int row = RowOf(handler);
     if (row >= 0 && kRowDefs[row].screen == kRoom) {
         const net::OnlineStatusInfo s = net::OnlineStatus();
-        if (s.matchOn)
-            return 1;
-        if (!Idle(s)) { // the host's room before a guest, or a guest still calling: leave it
-            net::OnlineLeave();
-            g_Note.clear();
+        if (Idle(s)) {
+            GoToShellScreen(kScreenNames[kOnline]);
+        } else {
+            HandlerSound(handler, kChosenSound);
+            if (!AskToLeave(handler, s.host))
+                LeaveRoom();
         }
-        GoToShellScreen(kScreenNames[kOnline]);
         return 1;
     }
     if (row >= 0 && (kRowDefs[row].screen == kSettingsScreen || kRowDefs[row].screen == kPublicScreen)) {
@@ -1894,7 +1996,7 @@ char __fastcall ValueEvent(uint8_t* handler, void*, int event, int value)
         g_PendingJoin = r.code;
         g_PendingJoinName = r.name;
         SetMenuText("IDS_PORT_JOIN_TEXT", Wide(Tf("Join {0}?", { Shorten(r.name, 24) })));
-        if (!ShowYesNo(handler, "IDS_PORT_JOIN_TITLE", "IDS_PORT_JOIN_TEXT", true))
+        if (!ShowYesNo(handler, "IDS_PORT_JOIN_TITLE", "IDS_PORT_JOIN_TEXT"))
             g_PendingJoin.clear();
         return 1;
     }
@@ -2027,7 +2129,6 @@ char __fastcall ButtonEvent(uint8_t* handler, void*, int event, int value)
         return g_ButtonEvent(handler, nullptr, event, value);
     if (RowDisabled(row))
         return 1;
-    const net::OnlineStatusInfo s = net::OnlineStatus();
     switch (row) {
     case kHost:
         g_Note.clear();
@@ -2053,14 +2154,6 @@ char __fastcall ButtonEvent(uint8_t* handler, void*, int event, int value)
     case kCreate:
         HostGame(handler);
         return 1;
-    case kLeave:
-        g_Note.clear();
-        g_CopiedAt = 0;
-        LOG_INFO("Online menu: Leave Room");
-        net::OnlineLeave(); // in a match the game goes back to its main menu
-        if (!s.matchOn)
-            GoToShellScreen(kScreenNames[kOnline]);
-        return 1;
     default:
         return 1;
     }
@@ -2076,13 +2169,12 @@ char __fastcall ButtonDraw(uint8_t* handler, void*, uint32_t value)
     if (row == kHost)
         UpdateTexts();
     LinkRow(handler, row);
+    MarkFocus(handler, row);
     if (row == kCreate && !g_HostForm) // (Host Game's alone)
         return 1;
     if (row == kCreate && Focused(handler))
         HelpLine(handler, 8, 0, RowHelp(row));
-    return DrawUnfocused(handler, RowDisabled(row), [&] {
-        return DrawDimmed(handler, RowDimmed(row), [&] { return g_ButtonDraw(handler, nullptr, value); });
-    });
+    return DrawDimmed(handler, RowDimmed(row), [&] { return g_ButtonDraw(handler, nullptr, value); });
 }
 
 uint8_t* MakeValue()
@@ -2090,6 +2182,8 @@ uint8_t* MakeValue()
     uint8_t* handler = reinterpret_cast<uint8_t*(__cdecl*)()>(uintptr_t(kMakeOnOff))();
     if (handler)
         *reinterpret_cast<uint32_t**>(handler) = g_ValueVtable;
+    if (handler == g_FocusHidden) // (a new row where an old one was)
+        g_FocusHidden = nullptr;
     return handler;
 }
 uint8_t* __fastcall MakeValueSlot(uint8_t*, void*) { return MakeValue(); }
@@ -2098,6 +2192,8 @@ uint8_t* MakeButton()
     uint8_t* handler = reinterpret_cast<uint8_t*(__cdecl*)()>(uintptr_t(kMakeButton))();
     if (handler)
         *reinterpret_cast<uint32_t**>(handler) = g_ButtonVtable;
+    if (handler == g_FocusHidden) // (a new row where an old one was)
+        g_FocusHidden = nullptr;
     return handler;
 }
 uint8_t* __fastcall MakeButtonSlot(uint8_t*, void*) { return MakeButton(); }
@@ -2850,6 +2946,8 @@ bool OnlineStartVersus()
 
 bool OnlineFollowsScreen(uint32_t key)
 {
+    if (LeaveAsked())
+        return false; // the guest is asked whether to leave the room: it follows once it stays
     if (key == MenuKey(kScreenNames[kRoom]) && (LastShellScreen() == MenuKey(kScreenNames[kRoomSettingsScreen]) ||
                                                  LastShellScreen() == MenuKey(kCodeScreen)))
         return false; // the guest looks at the room's settings: it stays there while the host is in the room
@@ -3583,6 +3681,10 @@ void InstallOnlineMenu()
     g_OnOffEvent = reinterpret_cast<ItemEventFn>(uintptr_t(g_ValueVtable[4]));
     g_ValueVtable[3] = uint32_t(reinterpret_cast<uintptr_t>(&ValueDraw));
     g_ValueVtable[4] = uint32_t(reinterpret_cast<uintptr_t>(&ValueEvent));
+    g_RowBlur = reinterpret_cast<BlurFn>(uintptr_t(g_ValueVtable[kBlurSlot]));
+    g_RowGlow = reinterpret_cast<GlowFn>(uintptr_t(g_ValueVtable[kGlowSlot])); // (the buttons' are the same two)
+    g_ValueVtable[kBlurSlot] = uint32_t(reinterpret_cast<uintptr_t>(&RowBlur));
+    g_ValueVtable[kGlowSlot] = uint32_t(reinterpret_cast<uintptr_t>(&RowGlow));
     g_ValueVtable[10] = uint32_t(reinterpret_cast<uintptr_t>(&MakeValueSlot));
     g_ValueVtable[27] = uint32_t(reinterpret_cast<uintptr_t>(&Nothing));
     if (g_ValueVtable[8] == kControlYes && g_ValueVtable[9] == kControlNo) {
@@ -3595,6 +3697,8 @@ void InstallOnlineMenu()
     g_ButtonVtable[4] = uint32_t(reinterpret_cast<uintptr_t>(&ButtonEvent));
     g_ButtonDraw = reinterpret_cast<DrawFn>(uintptr_t(g_ButtonVtable[3]));
     g_ButtonVtable[3] = uint32_t(reinterpret_cast<uintptr_t>(&ButtonDraw));
+    g_ButtonVtable[kBlurSlot] = uint32_t(reinterpret_cast<uintptr_t>(&RowBlur));
+    g_ButtonVtable[kGlowSlot] = uint32_t(reinterpret_cast<uintptr_t>(&RowGlow));
     g_ButtonVtable[10] = uint32_t(reinterpret_cast<uintptr_t>(&MakeButtonSlot));
     std::memcpy(g_KeyboardVtable, reinterpret_cast<const void*>(uintptr_t(kCodesKeyboardVtable)), sizeof g_KeyboardVtable);
     g_KeyboardVtable[kInitSlot] = uint32_t(reinterpret_cast<uintptr_t>(&KeyboardInit));
@@ -3645,7 +3749,8 @@ void InstallOnlineMenu()
     SetMenuText("IDS_PORT_ROOM_NAME", Tw("Room Name"));
     SetMenuText("IDS_PORT_JOINING_TITLE", Tw("Joining Room"));
     SetMenuText("IDS_PORT_GUEST_TITLE", Tw("Player Joining"));
-    SetMenuText("IDS_PORT_ROOM_LEAVE", Tw("Leave Room"));
+    SetMenuText("IDS_PORT_LEAVE_TITLE", Tw("Leave Room"));
+    SetMenuText("IDS_PORT_LEAVE_TEXT", L"");
     SetMenuText("IDS_PORT_LOST_TITLE", Tw("Connection Lost"));
     SetMenuText("IDS_PORT_LOST_TEXT", Tw("The connection to the other player was lost."));
     SetMenuText("IDS_PORT_ONLINE_PASTE", Tw("Paste"));
@@ -3657,7 +3762,7 @@ void InstallOnlineMenu()
     SetMenuText("IDS_PORT_NOTICE_TEXT", L"");
     SetMenuText("IDS_PORT_ONLINE_ENTER_CODE", Tw("Enter the Room Code"));
     g_PasteDown = false;
-    g_OpenNotice = nullptr; // the last start's screens are gone, its popups with them
+    g_OpenNotice = g_LeaveQuestion = g_FocusHidden = nullptr; // the last start's screens are gone, its popups with them
     g_HostForm = false;
     g_CoopAllUnlocked = false; // (a new start: the game's own code)
     for (int i = 0; i < kPictureCount; ++i) { // the last start's pictures are gone with it

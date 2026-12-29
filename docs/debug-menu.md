@@ -40,7 +40,7 @@ Always available:
 | `/condump [<file>]` | saves the console's text to `logs\<file>.txt` (`condump.txt` without a name), to join to a bug report |
 | `/reconnect` | online: joins the last room again, without its code (Jedi Outcast's `reconnect`); as `/connect`, from the menus only, and only while the room is still open. HighGround forgets the room when it is closed |
 | `/connect <room code>` | online: joins the room with that code, as Join Game does (Jedi Outcast's `connect`). Ctrl+V pastes the code. From the menus only: in a mission or a duel it asks to go back to the main menu first |
-| `/disconnect` | online: leaves the room or the match, as Leave Room does (Jedi Outcast's `disconnect`) |
+| `/disconnect` | online: leaves the room or the match, as Back does in the room (Jedi Outcast's `disconnect`) |
 | `/say <message>` | online: a chat message to the other player, as with the Chat key (see [controls](controls.md#online-chat)) |
 | `/quit` | closes the game |
 

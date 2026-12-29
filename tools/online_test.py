@@ -18,6 +18,9 @@ With --routers, only the connection is tried: each game is behind a make-believe
 its own game has sent some to that place; the guest has the room's code, and a lobby and a STUN server here do what the
 real ones do. With calls (net/lobby.h) the guest must get in; with a lobby that has none it must not.
 
+With --back, only the room's Back: alone in the room, then with both players, the host's and the guest's: No stays (and
+Ready works after it), Yes ends the room for both.
+
 The report, both logs, the traces and the screenshots taken at the same states go to <build>\\online-test\\results.
 Exit code 1 when a scenario has a big difference.
 """
@@ -245,6 +248,61 @@ def connect(args, calls):
     good = end == ("joined" if calls else "no answer")
     print(f"=== {os.path.basename(out)}: {'as expected' if good else 'WRONG'}: {end} "
           f"({routers.asked} calls, {routers.kept_out} packets kept out, {routers.passed} let in)")
+    sys.stdout.flush()
+    return good
+
+
+def back(args, leaver):
+    """Back in the room: the host alone (No), then `leaver` with both players in (No, Ready and not, then Yes)."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as k:
+        k.bind(("127.0.0.1", 0))
+        host_port = k.getsockname()[1]
+    folders = {"host": setup(args, "host", host_port, scenario()), "guest": setup(args, "guest", 0, scenario())}
+    logs = {r: os.path.join(f, "logs", f"swrots.{r}.log") for r, f in folders.items()}
+    # (late presses: a screen's first pictures can hold the game up to 9 s, and a press then is lost)
+    alone = HOST_ROOM.split("@online_room;")[0] % "10:Up;11:A;" + "@online_room;5:B;7:Shot=alone;7.5:A;"
+    asks = "@online_room;%s12:X;14:B;16:Shot=question;16.5:A;19:X;21:Shot=ready;22:B;24:Left;25:Shot=yes;25.5:A;"
+    stays = "@online_room;"
+    after = "@main_menu;5:Shot=after"
+    host = alone + (asks % "" + after if leaver == "host" else stays + "@online_room;5:Shot=after")  # (its room again)
+    # (none of the guest's rows can be chosen: Up and Down must not lose its Back and X)
+    guest = (asks % "10:Down;10.5:Down;11:Up;" if leaver == "guest" else stays) + after
+    games, end, began = {}, "nothing after 150 s", time.time()
+    try:
+        games["host"] = start(folders["host"], "host", TO_MENU, host, args.play_from, args.shots)
+        games["guest"] = start(folders["guest"], "guest", f"{TO_MENU};44:online join 127.0.0.1:{host_port}", guest,
+                               args.play_from, args.shots)
+        while time.time() - began < 150 and end.startswith("nothing"):
+            time.sleep(0.5)
+            if any(g.poll() is not None for g in games.values()):
+                end = "CRASH"
+            elif "Online menu: Leave Room" in read(logs[leaver]):
+                until = time.time() + 25  # both back to their menus (the host whose guest left: to its room)
+                while time.time() < until and not all(
+                        os.path.exists(os.path.join(f, "screenshots", "after.png")) for f in folders.values()):
+                    time.sleep(0.5)
+                time.sleep(2)
+                end = "left" if all(g.poll() is None for g in games.values()) else "CRASH after it"
+    finally:
+        for g in games.values():  # these two alone
+            if g.poll() is None:
+                g.kill()
+                g.wait()
+    texts = {r: read(log) for r, log in logs.items()}
+    asked = {r: texts[r].count("asked whether to " + w) for r, w in (("host", "close"), ("guest", "leave"))}
+    stayed = {r: texts[r].count("staying in the room") for r in texts}
+    due = {"host": 1, "guest": 0}
+    good = end == "left" and stayed == {r: due[r] + (r == leaver) for r in due} and \
+        asked == {r: due[r] + 2 * (r == leaver) for r in due} and texts[leaver].count("Online: ready") == 2 and \
+        "both players ready" not in texts["host"]
+    out = os.path.join(args.results, "back-" + leaver)
+    for role, folder in folders.items():
+        os.makedirs(os.path.join(out, role), exist_ok=True)
+        shutil.copy2(logs[role], out)
+        shots = os.path.join(folder, "screenshots")
+        for f in os.listdir(shots) if os.path.isdir(shots) else ():
+            shutil.copy2(os.path.join(shots, f), os.path.join(out, role))
+    print(f"=== back-{leaver}: {'as expected' if good else 'WRONG'}: {end} (asked {asked}, stayed {stayed})")
     sys.stdout.flush()
     return good
 
@@ -529,6 +587,7 @@ def main():
     p.add_argument("--shots", type=int, default=900, help="a screenshot of both games every so many states (60 a second)")
     p.add_argument("--again", metavar="results", help="only compares a finished run's files again")
     p.add_argument("--routers", action="store_true", help="only tries to connect, each game behind a make-believe router")
+    p.add_argument("--back", action="store_true", help="only tries Back in the room, the host's then the guest's")
     args = p.parse_args()
     if args.list:
         for name, s in SCENARIOS.items():
@@ -540,6 +599,10 @@ def main():
     args.results = args.again or os.path.join(args.work, "results", time.strftime("%Y%m%d-%H%M%S"))
     if args.routers:
         good = [connect(args, calls) for calls in (True, False)]
+        print("results:", args.results)
+        return 0 if all(good) else 1
+    if args.back:
+        good = [back(args, leaver) for leaver in ("host", "guest")]
         print("results:", args.results)
         return 0 if all(good) else 1
     failed = 0
